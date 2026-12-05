@@ -1,5 +1,10 @@
 import './styles/main.css';
 import * as THREE from 'three';
+import {
+  ArcadeAudioEngine,
+  type AudioSettings,
+  type BgmTrackId,
+} from './audio/ArcadeAudioEngine';
 import { OffAxisCamera } from './camera/OffAxisCamera';
 import {
   ClawPhysicsWorld,
@@ -8,12 +13,14 @@ import {
 } from './physics/ClawPhysicsWorld';
 import { GlassReflection } from './scene/GlassReflection';
 import { createArcadeEnvironment } from './scene/PlushMaterials';
+import { POKEMON_CAST } from './scene/PokemonPlushies';
 import {
   MAIN_PLUSH_SPECS,
   PokemonThemeCabinet,
   type CabinetController,
 } from './scene/PokemonThemeCabinet';
 import { WhiteboxCabinet } from './scene/WhiteboxCabinet';
+import { PokedexStore } from './storage/PokedexStore';
 import { HeadTracker } from './tracking/HeadTracker';
 import { HeadPoseStabilizer, softClamp } from './tracking/OneEuroFilter';
 import { VirtualHead } from './tracking/VirtualHead';
@@ -26,6 +33,9 @@ import {
 } from './types';
 import { CameraPreview } from './ui/CameraPreview';
 import { DebugPanel } from './ui/DebugPanel';
+import { renderPokemonPortraits } from './ui/PlushPortraitRenderer';
+import { PokedexUI } from './ui/PokedexModal';
+import { VinylPlayerUI } from './ui/VinylPlayerModal';
 
 interface PeekClawDebugApi {
   setSource: (mode: InputSourceMode) => Promise<void>;
@@ -45,6 +55,19 @@ interface PeekClawDebugApi {
   dropClaw: () => boolean;
   resetPlushies: () => void;
   getClawSnapshot: () => ClawSimulationSnapshot | null;
+  // Phase 4 Audio, Blind Vinyl & Pokédex hooks
+  openPokedex: () => void;
+  closePokedex: () => void;
+  getPokedexSnapshot: () => ReturnType<PokedexStore['getSnapshot']>;
+  clearPokedex: () => void;
+  isCaptureCardVisible: () => boolean;
+  hideCaptureCard: () => void;
+  openVinylPlayer: () => void;
+  closeVinylPlayer: () => void;
+  selectBgmTrack: (trackId: BgmTrackId) => void;
+  setStylesRevealed: (revealed: boolean) => void;
+  toggleMute: () => void;
+  getAudioSettings: () => AudioSettings;
 }
 
 declare global {
@@ -129,7 +152,7 @@ function bootstrap(): void {
     'btn-retry-camera'
   ) as HTMLButtonElement;
 
-  const capturePill = document.getElementById('capture-pill') as HTMLElement;
+  const capturePill = document.getElementById('capture-pill') as HTMLButtonElement;
   const clawStatePill = document.getElementById('claw-state-pill') as HTMLElement;
   const fpsPill = document.getElementById('fps-pill') as HTMLElement;
   const jitterPill = document.getElementById('jitter-pill') as HTMLElement;
@@ -139,12 +162,31 @@ function bootstrap(): void {
   const resetPlushBtn = document.getElementById(
     'btn-reset-plush'
   ) as HTMLButtonElement;
+  const openVinylBtn = document.getElementById(
+    'btn-open-vinyl'
+  ) as HTMLButtonElement;
+  const quickMuteBtn = document.getElementById(
+    'btn-quick-mute'
+  ) as HTMLButtonElement;
   const captureToast = document.getElementById('capture-toast') as HTMLElement;
   const captureToastText = document.getElementById(
     'capture-toast-text'
   ) as HTMLElement;
+  const captureCardEl = document.getElementById('capture-card') as HTMLElement;
+  const pokedexModalEl = document.getElementById('pokedex-modal') as HTMLElement;
+  const vinylModalEl = document.getElementById('vinyl-modal') as HTMLElement;
 
   const config: TrackingConfig = { ...DEFAULT_TRACKING_CONFIG };
+
+  // Phase 4: Web Audio Engine & Persistent Pokédex Store
+  const audioEngine = new ArcadeAudioEngine();
+  const pokedexStore = new PokedexStore();
+
+  const unlockAudioOnce = () => {
+    audioEngine.unlock();
+  };
+  window.addEventListener('pointerdown', unlockAudioOnce, { once: true });
+  window.addEventListener('keydown', unlockAudioOnce, { once: true });
 
   // Three.js Renderer & Scene
   const renderer = new THREE.WebGLRenderer({
@@ -161,8 +203,27 @@ function bootstrap(): void {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcce2f8);
-  scene.environment = createArcadeEnvironment(renderer);
+  const arcadeEnv = createArcadeEnvironment(renderer);
+  scene.environment = arcadeEnv;
   scene.environmentIntensity = 0.56;
+
+  // Render crisp 3D studio portraits for all 9 Pokémon plushies (used by Capture Card & Pokédex)
+  const plushPortraits = renderPokemonPortraits(renderer, arcadeEnv);
+  const pokedexUI = new PokedexUI(
+    captureCardEl,
+    pokedexModalEl,
+    pokedexStore,
+    audioEngine,
+    plushPortraits
+  );
+  const vinylPlayerUI = new VinylPlayerUI(vinylModalEl, audioEngine);
+
+  const syncAudioButtons = () => {
+    const s = audioEngine.getSettings();
+    quickMuteBtn.textContent = s.muted ? '🔇' : '🔊';
+  };
+  audioEngine.subscribe(syncAudioButtons);
+  syncAudioButtons();
 
   const pokemonCabinet = new PokemonThemeCabinet();
   const whiteboxCabinet = new WhiteboxCabinet();
@@ -182,7 +243,7 @@ function bootstrap(): void {
   };
   syncThemeVisibility();
 
-  // Toast helper for captures & slips
+  // Toast helper for slips & quick status
   let toastTimeoutId: number | null = null;
   const showGameToast = (message: string, isSlip = false) => {
     captureToastText.textContent = message;
@@ -195,28 +256,53 @@ function bootstrap(): void {
     }, 2600);
   };
 
-  // Phase 3: Rapier3D Physics World + 8-State Claw Machine
+  // Phase 3 + Phase 4: Rapier3D Physics World wired to Audio SFX & Pokédex Showcase
   let latestClawSnapshot: ClawSimulationSnapshot | null = null;
   let syntheticGantryInput = { x: 0, z: 0 };
 
-  const updateClawHud = (phase: ClawPhase, capturedCount: number) => {
+  const syncPokedexPill = () => {
+    const unique = pokedexStore.getUniqueCount();
+    capturePill.innerHTML = `📖 图鉴: <strong class="ok">${unique} / ${MAIN_PLUSH_SPECS.length}</strong>`;
+  };
+  pokedexStore.subscribe(syncPokedexPill);
+  syncPokedexPill();
+
+  const updateClawHud = (phase: ClawPhase) => {
     clawStatePill.innerHTML = `爪态: <strong class="${phase === 'SCORING' ? 'ok' : ''}">${PHASE_LABELS[phase]}</strong>`;
-    capturePill.innerHTML = `捕获: <strong class="ok">${capturedCount} / ${MAIN_PLUSH_SPECS.length}</strong>`;
     dropClawBtn.disabled = phase !== 'IDLE';
+    syncPokedexPill();
   };
 
   const physicsWorld = new ClawPhysicsWorld(MAIN_PLUSH_SPECS, {
-    onPhaseChange(phase, capturedCount) {
-      updateClawHud(phase, capturedCount);
+    onPhaseChange(phase) {
+      updateClawHud(phase);
+      if (phase === 'LOWERING') {
+        audioEngine.setGantryMoving(false);
+        audioEngine.playClawDrop();
+      } else if (phase === 'GRABBING') {
+        audioEngine.playProngClose();
+      } else if (phase === 'LIFTING') {
+        audioEngine.playClawLift();
+      } else if (phase === 'RELEASING') {
+        audioEngine.playClawRelease();
+      }
     },
-    onCapture(_id, nameCn, totalCaptured) {
-      updateClawHud('SCORING', totalCaptured);
+    onCapture(id, nameCn) {
+      const record = pokedexStore.recordCapture(id);
+      const meta = POKEMON_CAST.find((m) => m.id === id);
+      updateClawHud('SCORING');
+      audioEngine.playCaptureFanfare(meta?.rarity ?? 'common');
+      if (meta) {
+        audioEngine.speakCapture(meta.voiceLine);
+      }
+      pokedexUI.showCaptureCard(id, record);
       showGameToast(
-        `🎉 捕获成功！${nameCn} 归你啦！（${totalCaptured}/${MAIN_PLUSH_SPECS.length}）`,
+        `🎉 捕获成功！${nameCn} 归你啦！（图鉴 ${record.uniqueCount}/${record.totalCast}）`,
         false
       );
     },
     onSlip(_id, nameCn) {
+      audioEngine.playSlipSigh();
       showGameToast(`💨 差一点！${nameCn} 滑脱了，试着歪头再对准 Z 轴！`, true);
     },
   });
@@ -224,10 +310,7 @@ function bootstrap(): void {
   void physicsWorld.init().then(() => {
     latestClawSnapshot = physicsWorld.getSnapshot();
     pokemonCabinet.syncFromPhysics(latestClawSnapshot, 0);
-    updateClawHud(
-      latestClawSnapshot.phase,
-      latestClawSnapshot.capturedIds.length
-    );
+    updateClawHud(latestClawSnapshot.phase);
   });
 
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
@@ -264,7 +347,6 @@ function bootstrap(): void {
   let isDragging = false;
   let lastPointer = { x: 0, y: 0 };
 
-  // Keyboard gantry controls
   const keys = new Set<string>();
 
   const showBanner = (text: string | null, showRetry = false) => {
@@ -311,6 +393,7 @@ function bootstrap(): void {
     stabilizer.reset(0, 0, config.defaultEyeZCm, performance.now());
     filteredJitterMeter.reset();
     rawJitterMeter.reset();
+    audioEngine.playUiClick();
   };
 
   const resetCalibration = () => {
@@ -374,25 +457,54 @@ function bootstrap(): void {
   // Wire UI interactions
   for (const chip of modeChips) {
     chip.addEventListener('click', () => {
+      audioEngine.unlock();
+      audioEngine.playUiClick();
       const next = chip.dataset.source as InputSourceMode | undefined;
       if (next) void setSourceMode(next);
     });
   }
 
+  capturePill.addEventListener('click', () => {
+    vinylPlayerUI.close();
+    pokedexUI.togglePokedex();
+  });
+
+  openVinylBtn.addEventListener('click', () => {
+    pokedexUI.closePokedex();
+    vinylPlayerUI.toggle();
+  });
+
+  quickMuteBtn.addEventListener('click', () => {
+    audioEngine.unlock();
+    audioEngine.toggleMute();
+  });
+
+  const triggerDropSafe = (): boolean => {
+    pokedexUI.hideCaptureCard();
+    return physicsWorld.triggerDrop();
+  };
+
   dropClawBtn.addEventListener('click', () => {
-    physicsWorld.triggerDrop();
+    audioEngine.unlock();
+    triggerDropSafe();
   });
 
   resetPlushBtn.addEventListener('click', () => {
+    audioEngine.unlock();
+    audioEngine.playUiClick();
+    pokedexUI.hideCaptureCard();
     physicsWorld.resetAllPlushies();
     captureToast.hidden = true;
-    updateClawHud('IDLE', 0);
+    updateClawHud('IDLE');
   });
 
   document.getElementById('btn-calibrate')?.addEventListener('click', calibrateNow);
   retryCameraBtn.addEventListener('click', () => void setSourceMode('camera'));
 
-  const togglePanel = () => debugPanelEl.classList.toggle('collapsed');
+  const togglePanel = () => {
+    audioEngine.playUiClick();
+    debugPanelEl.classList.toggle('collapsed');
+  };
   document
     .getElementById('btn-toggle-panel')
     ?.addEventListener('click', togglePanel);
@@ -439,18 +551,38 @@ function bootstrap(): void {
   // Keyboard shortcuts & arcade claw controls
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
+    if (e.key === 'Escape') {
+      pokedexUI.closePokedex();
+      pokedexUI.hideCaptureCard();
+      vinylPlayerUI.close();
+      return;
+    }
     if (e.code === 'Space') {
       e.preventDefault();
-      physicsWorld.triggerDrop();
+      if (!pokedexUI.isPokedexOpen() && !vinylPlayerUI.isOpen()) {
+        triggerDropSafe();
+      }
       return;
     }
     keys.add(k);
     if (k === 'c') calibrateNow();
     if (k === 'h') togglePanel();
+    if (k === 'p') {
+      vinylPlayerUI.close();
+      pokedexUI.togglePokedex();
+    }
+    if (k === 'b') {
+      pokedexUI.closePokedex();
+      vinylPlayerUI.toggle();
+    }
+    if (k === 'm') {
+      audioEngine.toggleMute();
+    }
     if (k === 'r') {
+      pokedexUI.hideCaptureCard();
       physicsWorld.resetAllPlushies();
       captureToast.hidden = true;
-      updateClawHud('IDLE', 0);
+      updateClawHud('IDLE');
     }
   });
   window.addEventListener('keyup', (e) => {
@@ -542,13 +674,28 @@ function bootstrap(): void {
     setGantryInput(ix: number, iz: number) {
       syntheticGantryInput = { x: ix, z: iz };
     },
-    dropClaw: () => physicsWorld.triggerDrop(),
+    dropClaw: triggerDropSafe,
     resetPlushies: () => {
+      pokedexUI.hideCaptureCard();
       physicsWorld.resetAllPlushies();
       captureToast.hidden = true;
-      updateClawHud('IDLE', 0);
+      updateClawHud('IDLE');
     },
     getClawSnapshot: () => (physicsWorld.isReady() ? physicsWorld.getSnapshot() : null),
+    // Phase 4 E2E hooks
+    openPokedex: () => pokedexUI.openPokedex(),
+    closePokedex: () => pokedexUI.closePokedex(),
+    getPokedexSnapshot: () => pokedexStore.getSnapshot(),
+    clearPokedex: () => pokedexStore.clearAll(),
+    isCaptureCardVisible: () => !captureCardEl.hidden,
+    hideCaptureCard: () => pokedexUI.hideCaptureCard(),
+    openVinylPlayer: () => vinylPlayerUI.open(),
+    closeVinylPlayer: () => vinylPlayerUI.close(),
+    selectBgmTrack: (trackId: BgmTrackId) => audioEngine.selectTrack(trackId),
+    setStylesRevealed: (revealed: boolean) =>
+      audioEngine.setStylesRevealed(revealed),
+    toggleMute: () => audioEngine.toggleMute(),
+    getAudioSettings: () => audioEngine.getSettings(),
   };
 
   const startClockMs = performance.now();
@@ -655,30 +802,35 @@ function bootstrap(): void {
     );
     const rawJitterPx = rawJitterMeter.push(anchorRaw.x, anchorRaw.y);
 
-    // 6) Step Rapier3D physics & gantry controls
-    const kbMoveX =
-      (keys.has('d') || keys.has('arrowright') ? 1 : 0) -
-      (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-    const kbMoveZ =
-      (keys.has('s') || keys.has('arrowdown') ? 1 : 0) -
-      (keys.has('w') || keys.has('arrowup') ? 1 : 0);
+    // 6) Step Rapier3D physics & gantry controls (paused for keyboard when modal open)
+    const modalBlocking = pokedexUI.isPokedexOpen() || vinylPlayerUI.isOpen();
+    const kbMoveX = modalBlocking
+      ? 0
+      : (keys.has('d') || keys.has('arrowright') ? 1 : 0) -
+        (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+    const kbMoveZ = modalBlocking
+      ? 0
+      : (keys.has('s') || keys.has('arrowdown') ? 1 : 0) -
+        (keys.has('w') || keys.has('arrowup') ? 1 : 0);
     const moveX = kbMoveX !== 0 ? kbMoveX : syntheticGantryInput.x;
     const moveZ = kbMoveZ !== 0 ? kbMoveZ : syntheticGantryInput.z;
+    const isMoving = moveX !== 0 || moveZ !== 0;
 
     if (physicsWorld.isReady()) {
-      if (moveX !== 0 || moveZ !== 0) {
+      if (isMoving) {
         physicsWorld.moveGantry(moveX, moveZ, dtSec);
       }
       physicsWorld.step(dtSec, elapsedSec);
       latestClawSnapshot = physicsWorld.getSnapshot();
+      audioEngine.setGantryMoving(isMoving && latestClawSnapshot.phase === 'IDLE');
       pokemonCabinet.syncFromPhysics(latestClawSnapshot, elapsedSec);
     } else {
-      if (moveX !== 0 || moveZ !== 0) {
+      if (isMoving) {
         pokemonCabinet.updateGantry(moveX, moveZ, dtSec);
       }
       pokemonCabinet.updateAnimation(dtSec, elapsedSec);
     }
-    if (moveX !== 0 || moveZ !== 0) {
+    if (isMoving) {
       whiteboxCabinet.updateGantry(moveX, moveZ, dtSec);
     }
 

@@ -25,23 +25,100 @@
         </div>
 
         <div class="hud-pills">
-          <div class="metric-pill" id="capture-pill">捕获: <strong class="ok">0 / 9</strong></div>
+          <button class="metric-pill clickable" id="capture-pill" title="快捷键 P：打开宝可梦图鉴收藏柜">
+            📖 图鉴: <strong class="ok">0 / 9</strong>
+          </button>
           <div class="metric-pill" id="claw-state-pill">爪态: <strong>加载物理中</strong></div>
           <div class="metric-pill" id="fps-pill">FPS: <strong>--</strong></div>
           <div class="metric-pill" id="jitter-pill">抖动: <strong>-- px</strong></div>
           <div class="metric-pill" id="mode-pill">模式: <strong>初始化中</strong></div>
-          <button class="hud-btn" id="btn-calibrate" title="快捷键 C：以当前坐姿归零校准">
-            🎯 坐姿校准 (C)
+          <button class="hud-btn secondary" id="btn-open-vinyl" title="快捷键 B：黑胶盲听选乐与音效设置">
+            💿 选乐
           </button>
-          <button class="hud-btn" id="btn-toggle-panel" title="快捷键 H：展开/收起调参面板">
-            ⚙️ 调参面板
+          <button class="hud-btn icon-only" id="btn-quick-mute" title="快捷键 M：快速静音/恢复">
+            🔊
+          </button>
+          <button class="hud-btn" id="btn-calibrate" title="快捷键 C：以当前坐姿归零校准">
+            🎯 校准 (C)
+          </button>
+          <button class="hud-btn secondary" id="btn-toggle-panel" title="快捷键 H：展开/收起调参面板">
+            ⚙️ 调参
           </button>
         </div>
       </header>
 
-      <!-- Capture / Slip celebratory toast -->
+      <!-- Slip / Info toast -->
       <div class="capture-toast" id="capture-toast" hidden>
         <span id="capture-toast-text"></span>
+      </div>
+
+      <!-- Celebratory Capture Showcase Card (Phase 4) -->
+      <div class="capture-card" id="capture-card" hidden></div>
+
+      <!-- Persistent Pokédex Collection Modal (Phase 4) -->
+      <div class="modal-backdrop" id="pokedex-modal" hidden>
+        <div class="modal-dialog pokedex-dialog">
+          <div class="modal-header">
+            <div class="modal-title-group">
+              <span class="pokeball-dot" aria-hidden="true"></span>
+              <div>
+                <h2>宝可梦传说 · 玩偶图鉴收藏柜</h2>
+                <div class="modal-sub" id="pokedex-summary">已解锁 0 / 9</div>
+              </div>
+            </div>
+            <div class="modal-header-actions">
+              <button class="modal-ghost-btn" id="btn-clear-pokedex">清空记录</button>
+              <button class="panel-close" id="btn-close-pokedex" aria-label="关闭">✕</button>
+            </div>
+          </div>
+          <div class="pokedex-grid" id="pokedex-grid"></div>
+          <div class="modal-footer-hint">点击已解锁的宝可梦卡片可重播专属捕获庆祝旋律与语音 🎵</div>
+        </div>
+      </div>
+
+      <!-- Blind Vinyl BGM Selector Modal (Phase 4) -->
+      <div class="modal-backdrop" id="vinyl-modal" hidden>
+        <div class="modal-dialog vinyl-dialog">
+          <div class="modal-header">
+            <div class="modal-title-group">
+              <span class="vinyl-header-icon" aria-hidden="true">💿</span>
+              <div>
+                <h2>隐名黑胶盲听选台</h2>
+                <div class="modal-sub">先凭耳朵挑出最顺耳的抓娃娃配乐，再揭晓曲风</div>
+              </div>
+            </div>
+            <button class="panel-close" id="btn-close-vinyl" aria-label="关闭">✕</button>
+          </div>
+
+          <div class="vinyl-track-list" id="vinyl-track-list"></div>
+
+          <div class="vinyl-toolbar">
+            <button class="hud-btn" id="btn-reveal-styles">👁️ 揭晓 3 套黑胶曲风</button>
+            <button class="modal-ghost-btn" id="btn-bgm-play-toggle">⏸ 暂停配乐</button>
+            <button class="modal-ghost-btn" id="btn-audio-mute-toggle">🔊 声音已开启</button>
+          </div>
+
+          <div class="vinyl-sliders">
+            <div class="slider-row">
+              <div class="slider-meta">
+                <span>背景配乐音量 (BGM)</span>
+                <strong id="val-bgm-vol">42%</strong>
+              </div>
+              <input type="range" id="slider-bgm-vol" min="0" max="1" step="0.02" value="0.42" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-meta">
+                <span>机械与捕获音效音量 (SFX)</span>
+                <strong id="val-sfx-vol">72%</strong>
+              </div>
+              <input type="range" id="slider-sfx-vol" min="0" max="1" step="0.02" value="0.72" />
+            </div>
+            <label class="toggle-row">
+              <input type="checkbox" id="check-voice-enabled" checked />
+              <span>捕获成功后播放中文趣味语音播报</span>
+            </label>
+          </div>
+        </div>
       </div>
 
       <!-- Bottom controls hint / arcade drop trigger -->

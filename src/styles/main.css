@@ -139,8 +139,19 @@ body,
   color: var(--warn);
 }
 
+.metric-pill.clickable {
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.metric-pill.clickable:hover {
+  transform: translateY(-1px);
+  border-color: rgba(112, 214, 255, 0.65);
+  background: rgba(24, 44, 78, 0.86);
+}
+
 .hud-btn {
-  padding: 7px 12px;
+  padding: 7px 11px;
   border-radius: 10px;
   border: 1px solid rgba(130, 190, 255, 0.35);
   background: rgba(59, 108, 183, 0.85);
@@ -149,6 +160,17 @@ body,
   font-weight: 600;
   cursor: pointer;
   transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.hud-btn.secondary {
+  background: rgba(20, 34, 58, 0.78);
+  border-color: var(--border-glass);
+}
+
+.hud-btn.icon-only {
+  padding: 7px 9px;
+  background: rgba(20, 34, 58, 0.78);
+  border-color: var(--border-glass);
 }
 
 .hud-btn:hover {
@@ -564,4 +586,608 @@ body,
 
 .pip-placeholder[hidden] {
   display: none;
+}
+
+/* ==================== PHASE 4: CAPTURE SHOWCASE CARD ==================== */
+.capture-card {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 40;
+  cursor: pointer;
+  animation: cardReveal 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.capture-card[hidden] {
+  display: none;
+}
+
+@keyframes cardReveal {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -44%) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.capture-card-inner {
+  width: 344px;
+  padding: 18px 20px 16px;
+  border-radius: 22px;
+  background: linear-gradient(160deg, rgba(16, 32, 64, 0.94) 0%, rgba(22, 46, 88, 0.94) 100%);
+  backdrop-filter: blur(18px);
+  border: 2px solid rgba(132, 198, 255, 0.55);
+  box-shadow:
+    0 20px 55px rgba(8, 20, 48, 0.58),
+    0 0 28px rgba(78, 166, 255, 0.25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.capture-card.rarity-rare .capture-card-inner {
+  border-color: #c29dff;
+  box-shadow:
+    0 20px 55px rgba(26, 14, 64, 0.62),
+    0 0 36px rgba(176, 122, 255, 0.36);
+}
+
+.capture-card.rarity-legendary .capture-card-inner {
+  background: linear-gradient(155deg, rgba(32, 24, 72, 0.95) 0%, rgba(74, 34, 96, 0.94) 100%);
+  border-color: #ffd966;
+  box-shadow:
+    0 22px 62px rgba(42, 16, 62, 0.65),
+    0 0 42px rgba(255, 214, 94, 0.48);
+}
+
+.capture-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rarity-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  background: rgba(94, 174, 255, 0.22);
+  color: #bce0ff;
+  border: 1px solid rgba(126, 194, 255, 0.4);
+}
+
+.rarity-pill.rare {
+  background: rgba(178, 132, 255, 0.24);
+  color: #e4d1ff;
+  border-color: rgba(202, 166, 255, 0.5);
+}
+
+.rarity-pill.legendary {
+  background: rgba(255, 216, 94, 0.24);
+  color: #ffe89e;
+  border-color: rgba(255, 218, 102, 0.65);
+}
+
+.new-badge {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: linear-gradient(90deg, #ff7c43, #ffbe3d);
+  color: #1c1610;
+}
+
+.count-badge {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.12);
+  color: #dcebff;
+}
+
+.capture-portrait-wrap {
+  position: relative;
+  width: 146px;
+  height: 146px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 2px 0;
+}
+
+.portrait-halo {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--plush-accent, #70b5ff) 0%, rgba(255, 255, 255, 0.08) 60%, transparent 72%);
+  opacity: 0.48;
+  animation: haloPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes haloPulse {
+  0%,
+  100% {
+    transform: scale(0.95);
+    opacity: 0.44;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.62;
+  }
+}
+
+.capture-portrait-img {
+  position: relative;
+  width: 138px;
+  height: 138px;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.35));
+}
+
+.capture-card-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.capture-name-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.capture-name-row .dex-no {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffd86b;
+  font-variant-numeric: tabular-nums;
+}
+
+.capture-name-row h2 {
+  font-size: 22px;
+  font-weight: 800;
+  color: #fff;
+}
+
+.capture-name-row .name-en {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.plush-subtitle {
+  font-size: 12.5px;
+  color: #d9ebff;
+}
+
+.capture-meta-tags {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.capture-meta-tags span {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #e6f2ff;
+}
+
+.capture-voice-quote {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #ffe9a8;
+}
+
+.capture-progress-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.capture-progress-row strong {
+  color: var(--ok);
+}
+
+.capture-progress-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.capture-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4ce3a8, #ffd966);
+  transition: width 0.35s ease;
+}
+
+.capture-dismiss-hint {
+  font-size: 10.5px;
+  color: rgba(186, 210, 240, 0.72);
+}
+
+/* ==================== PHASE 4: MODALS (POKÉDEX & VINYL) ==================== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 16, 32, 0.56);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 20px;
+}
+
+.modal-backdrop[hidden] {
+  display: none;
+}
+
+.modal-dialog {
+  width: 100%;
+  border-radius: 20px;
+  background: rgba(15, 26, 48, 0.94);
+  border: 1px solid rgba(152, 202, 255, 0.34);
+  box-shadow: 0 24px 64px rgba(6, 14, 30, 0.62);
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: modalFade 0.2s ease;
+}
+
+@keyframes modalFade {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.pokedex-dialog {
+  max-width: 680px;
+}
+
+.vinyl-dialog {
+  max-width: 500px;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(173, 211, 255, 0.16);
+}
+
+.modal-title-group {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.modal-title-group h2 {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.modal-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.modal-sub strong {
+  color: var(--ok);
+}
+
+.modal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.modal-ghost-btn {
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(173, 211, 255, 0.26);
+  background: rgba(255, 255, 255, 0.07);
+  color: #dbeaff;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.modal-ghost-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.modal-footer-hint {
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Pokédex 3x3 grid */
+.pokedex-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.dex-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(164, 204, 255, 0.2);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-main);
+  cursor: default;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.dex-tile.unlocked {
+  cursor: pointer;
+  background: linear-gradient(165deg, rgba(32, 58, 104, 0.72), rgba(20, 36, 68, 0.8));
+  border-color: rgba(120, 192, 255, 0.45);
+}
+
+.dex-tile.unlocked.rarity-rare {
+  border-color: rgba(196, 152, 255, 0.65);
+}
+
+.dex-tile.unlocked.rarity-legendary {
+  border-color: rgba(255, 216, 102, 0.8);
+  background: linear-gradient(165deg, rgba(66, 36, 98, 0.78), rgba(32, 26, 72, 0.85));
+}
+
+.dex-tile.unlocked:hover {
+  transform: translateY(-2px);
+  border-color: var(--plush-accent, #70b5ff);
+}
+
+.dex-tile-top {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.dex-tile-count {
+  color: #ffd86b;
+  font-weight: 700;
+}
+
+.dex-tile-lock {
+  color: rgba(173, 196, 228, 0.55);
+}
+
+.dex-tile-img-wrap {
+  width: 82px;
+  height: 82px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 4px 0;
+}
+
+.dex-tile-img {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.32));
+}
+
+.dex-tile-img.silhouette {
+  filter: brightness(0) invert(0.82) opacity(0.24);
+}
+
+.dex-tile-name {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.dex-tile-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* Blind Vinyl BGM Selector */
+.vinyl-header-icon {
+  font-size: 24px;
+}
+
+.vinyl-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.vinyl-card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(164, 204, 255, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.vinyl-card:hover {
+  background: rgba(255, 255, 255, 0.1);
+  transform: translateY(-1px);
+}
+
+.vinyl-card.selected {
+  background: linear-gradient(135deg, rgba(36, 68, 122, 0.78), rgba(24, 42, 82, 0.85));
+  border-color: var(--vinyl-accent, #70b5ff);
+  box-shadow: 0 0 18px rgba(82, 162, 255, 0.22);
+}
+
+.vinyl-disc {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #181e2a 0% 34%, #0f131b 35% 100%);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.vinyl-card.spinning .vinyl-disc {
+  animation: spinVinyl 2.8s linear infinite;
+}
+
+@keyframes spinVinyl {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vinyl-grooves {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+}
+
+.vinyl-label {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--vinyl-accent, #4fa3ff);
+  color: #101828;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vinyl-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.vinyl-meta strong {
+  font-size: 14px;
+}
+
+.vinyl-meta span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.vinyl-eq {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 18px;
+}
+
+.vinyl-eq i {
+  display: block;
+  width: 3px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--vinyl-accent, #70b5ff);
+  opacity: 0.4;
+}
+
+.vinyl-card.spinning .vinyl-eq i {
+  opacity: 1;
+  animation: eqBounce 0.7s ease-in-out infinite alternate;
+}
+
+.vinyl-card.spinning .vinyl-eq i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.vinyl-card.spinning .vinyl-eq i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.vinyl-card.spinning .vinyl-eq i:nth-child(4) {
+  animation-delay: 0.48s;
+}
+
+@keyframes eqBounce {
+  from {
+    height: 4px;
+  }
+  to {
+    height: 17px;
+  }
+}
+
+.vinyl-badge {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.1);
+  color: #e6f2ff;
+}
+
+.vinyl-card.selected .vinyl-badge {
+  background: var(--vinyl-accent, #4fa3ff);
+  color: #101828;
+}
+
+.vinyl-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vinyl-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(173, 211, 255, 0.14);
 }
