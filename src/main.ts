@@ -1,0 +1,586 @@
+import './styles/main.css';
+import * as THREE from 'three';
+import { OffAxisCamera } from './camera/OffAxisCamera';
+import { GlassReflection } from './scene/GlassReflection';
+import { WhiteboxCabinet } from './scene/WhiteboxCabinet';
+import { HeadTracker } from './tracking/HeadTracker';
+import { HeadPoseStabilizer, softClamp } from './tracking/OneEuroFilter';
+import { VirtualHead } from './tracking/VirtualHead';
+import {
+  DEFAULT_TRACKING_CONFIG,
+  type HeadPose,
+  type InputSourceMode,
+  type RuntimeMetrics,
+  type TrackingConfig,
+} from './types';
+import { CameraPreview } from './ui/CameraPreview';
+import { DebugPanel } from './ui/DebugPanel';
+
+interface PeekClawDebugApi {
+  setSource: (mode: InputSourceMode) => Promise<void>;
+  setManualHeadPose: (x: number, y: number, z: number) => void;
+  setStabilizationEnabled: (enabled: boolean) => void;
+  setDummyNoiseAmplitude: (cm: number) => void;
+  calibrateNow: () => void;
+  resetJitterWindow: () => void;
+  getMetrics: () => RuntimeMetrics;
+  getConfig: () => TrackingConfig;
+}
+
+declare global {
+  interface Window {
+    __PEEK_CLAW__?: PeekClawDebugApi;
+  }
+}
+
+class SlidingJitterMeter {
+  private readonly maxSamples: number;
+  private readonly xs: number[] = [];
+  private readonly ys: number[] = [];
+
+  constructor(maxSamples = 60) {
+    this.maxSamples = maxSamples;
+  }
+
+  push(x: number, y: number): number {
+    this.xs.push(x);
+    this.ys.push(y);
+    if (this.xs.length > this.maxSamples) {
+      this.xs.shift();
+      this.ys.shift();
+    }
+    if (this.xs.length < 4) return 0;
+
+    let meanX = 0;
+    let meanY = 0;
+    for (let i = 0; i < this.xs.length; i++) {
+      meanX += this.xs[i];
+      meanY += this.ys[i];
+    }
+    meanX /= this.xs.length;
+    meanY /= this.ys.length;
+
+    let sumSq = 0;
+    for (let i = 0; i < this.xs.length; i++) {
+      const dx = this.xs[i] - meanX;
+      const dy = this.ys[i] - meanY;
+      sumSq += dx * dx + dy * dy;
+    }
+    return Math.sqrt(sumSq / this.xs.length);
+  }
+
+  reset(): void {
+    this.xs.length = 0;
+    this.ys.length = 0;
+  }
+}
+
+function bootstrap(): void {
+  const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement;
+  const video = document.getElementById('webcam-video') as HTMLVideoElement;
+  const overlayCanvas = document.getElementById(
+    'overlay-canvas'
+  ) as HTMLCanvasElement;
+  const pipDot = document.getElementById('pip-dot') as HTMLElement;
+  const pipLabel = document.getElementById('pip-label') as HTMLElement;
+  const pipPlaceholder = document.getElementById(
+    'pip-placeholder'
+  ) as HTMLElement;
+  const cameraPip = document.getElementById('camera-pip') as HTMLElement;
+  const debugPanelEl = document.getElementById('debug-panel') as HTMLElement;
+  const debugPanelBody = document.getElementById(
+    'debug-panel-body'
+  ) as HTMLElement;
+  const statusBanner = document.getElementById('status-banner') as HTMLElement;
+  const statusBannerText = document.getElementById(
+    'status-banner-text'
+  ) as HTMLElement;
+  const retryCameraBtn = document.getElementById(
+    'btn-retry-camera'
+  ) as HTMLButtonElement;
+
+  const fpsPill = document.getElementById('fps-pill') as HTMLElement;
+  const jitterPill = document.getElementById('jitter-pill') as HTMLElement;
+  const modePill = document.getElementById('mode-pill') as HTMLElement;
+
+  const config: TrackingConfig = { ...DEFAULT_TRACKING_CONFIG };
+
+  // Three.js Renderer & Scene
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xd5e4f5);
+
+  const cabinet = new WhiteboxCabinet();
+  scene.add(cabinet.root);
+
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const camera = new OffAxisCamera(config.screenHeightCm, aspect, 1.0, 320.0);
+  // Separate shadow camera instance used solely to compute raw unfiltered jitter for telemetry
+  const rawCompareCamera = new OffAxisCamera(
+    config.screenHeightCm,
+    aspect,
+    1.0,
+    320.0
+  );
+
+  const glassReflection = new GlassReflection(
+    camera.screenWidth,
+    camera.screenHeight
+  );
+  scene.add(glassReflection.group);
+
+  // Tracking subsystems
+  const stabilizer = new HeadPoseStabilizer();
+  const virtualHead = new VirtualHead();
+  let sourceMode: InputSourceMode = 'camera';
+  let calibrationOffset = { x: 0, y: 0, z: 0 };
+  let lastDetectedTimeMs = performance.now();
+  let lastValidRawPose: HeadPose = {
+    x: 0,
+    y: 0,
+    z: config.defaultEyeZCm,
+    detected: false,
+    timestamp: performance.now(),
+  };
+
+  // Drag fallback state
+  const dragPose = { x: 0, y: 0, z: config.defaultEyeZCm };
+  let isDragging = false;
+  let lastPointer = { x: 0, y: 0 };
+
+  // Keyboard gantry preview state
+  const keys = new Set<string>();
+
+  const showBanner = (text: string | null, showRetry = false) => {
+    if (!text) {
+      statusBanner.hidden = true;
+      return;
+    }
+    statusBannerText.textContent = text;
+    retryCameraBtn.hidden = !showRetry;
+    statusBanner.hidden = false;
+  };
+
+  const headTracker = new HeadTracker(video, {
+    onStatusChange(status, msg) {
+      if (status === 'requesting-camera' || status === 'loading-model') {
+        showBanner(msg ?? '正在初始化摄像头追踪...', false);
+      } else if (status === 'running') {
+        showBanner(null);
+      } else if (status === 'error') {
+        showBanner(msg ?? '摄像头不可用，已切换为鼠标拖拽视角', true);
+        if (sourceMode === 'camera') {
+          void setSourceMode('drag');
+        }
+      }
+    },
+  });
+
+  const cameraPreview = new CameraPreview(
+    overlayCanvas,
+    pipDot,
+    pipLabel,
+    pipPlaceholder
+  );
+
+  const filteredJitterMeter = new SlidingJitterMeter(60);
+  const rawJitterMeter = new SlidingJitterMeter(60);
+
+  const calibrateNow = () => {
+    calibrationOffset = {
+      x: lastValidRawPose.x,
+      y: lastValidRawPose.y,
+      z: lastValidRawPose.z - config.defaultEyeZCm,
+    };
+    stabilizer.reset(0, 0, config.defaultEyeZCm, performance.now());
+    filteredJitterMeter.reset();
+    rawJitterMeter.reset();
+  };
+
+  const resetCalibration = () => {
+    calibrationOffset = { x: 0, y: 0, z: 0 };
+    stabilizer.reset(0, 0, config.defaultEyeZCm, performance.now());
+    filteredJitterMeter.reset();
+    rawJitterMeter.reset();
+  };
+
+  const debugPanel = new DebugPanel(
+    debugPanelBody,
+    config,
+    () => {
+      cabinet.setGridVisible(config.showDepthGrid);
+      filteredJitterMeter.reset();
+      rawJitterMeter.reset();
+    },
+    resetCalibration
+  );
+
+  const modeChips = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('.mode-chip')
+  );
+
+  const updateModeUI = () => {
+    for (const chip of modeChips) {
+      chip.classList.toggle('active', chip.dataset.source === sourceMode);
+    }
+    const labels: Record<InputSourceMode, string> = {
+      camera: '前置摄像头',
+      drag: '鼠标拖拽',
+      'dummy-sweep': '假人扫视',
+      'dummy-static': '假人静止测抖',
+    };
+    modePill.innerHTML = `模式: <strong>${labels[sourceMode]}</strong>`;
+  };
+
+  const setSourceMode = async (mode: InputSourceMode) => {
+    sourceMode = mode;
+    updateModeUI();
+    filteredJitterMeter.reset();
+    rawJitterMeter.reset();
+
+    if (mode === 'camera') {
+      const ok = await headTracker.start();
+      if (!ok && sourceMode === 'camera') {
+        sourceMode = 'drag';
+        updateModeUI();
+      }
+    } else {
+      showBanner(null);
+      if (mode === 'dummy-sweep') {
+        virtualHead.setPattern('sweep');
+      } else if (mode === 'dummy-static') {
+        virtualHead.setPattern('static-noisy');
+      }
+      resetCalibration();
+    }
+  };
+
+  // Wire UI interactions
+  for (const chip of modeChips) {
+    chip.addEventListener('click', () => {
+      const next = chip.dataset.source as InputSourceMode | undefined;
+      if (next) void setSourceMode(next);
+    });
+  }
+
+  document.getElementById('btn-calibrate')?.addEventListener('click', calibrateNow);
+  retryCameraBtn.addEventListener('click', () => void setSourceMode('camera'));
+
+  const togglePanel = () => debugPanelEl.classList.toggle('collapsed');
+  document
+    .getElementById('btn-toggle-panel')
+    ?.addEventListener('click', togglePanel);
+  document
+    .getElementById('btn-close-panel')
+    ?.addEventListener('click', togglePanel);
+
+  document.getElementById('btn-toggle-pip')?.addEventListener('click', () => {
+    cameraPip.classList.toggle('minimized');
+  });
+
+  // Mouse/touch drag fallback + wheel Z zoom
+  canvas.addEventListener('pointerdown', (e) => {
+    if (sourceMode !== 'drag') return;
+    isDragging = true;
+    lastPointer = { x: e.clientX, y: e.clientY };
+    canvas.classList.add('dragging');
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!isDragging || sourceMode !== 'drag') return;
+    const dx = e.clientX - lastPointer.x;
+    const dy = e.clientY - lastPointer.y;
+    lastPointer = { x: e.clientX, y: e.clientY };
+    dragPose.x = Math.max(-26, Math.min(26, dragPose.x + dx * 0.08));
+    dragPose.y = Math.max(-16, Math.min(16, dragPose.y - dy * 0.08));
+  });
+  const endDrag = () => {
+    isDragging = false;
+    canvas.classList.remove('dragging');
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (sourceMode !== 'drag') return;
+      e.preventDefault();
+      dragPose.z = Math.max(28, Math.min(95, dragPose.z + e.deltaY * 0.04));
+    },
+    { passive: false }
+  );
+
+  // Keyboard shortcuts & Phase 1 gantry preview controls
+  window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    keys.add(k);
+    if (k === 'c') calibrateNow();
+    if (k === 'h') togglePanel();
+  });
+  window.addEventListener('keyup', (e) => {
+    keys.delete(e.key.toLowerCase());
+  });
+
+  // Handle window resize while keeping z = 0 glass plane locked to viewport
+  const onResize = () => {
+    const w = window.innerWidth;
+    const h = Math.max(1, window.innerHeight);
+    renderer.setSize(w, h);
+    camera.setScreenDimensions(config.screenHeightCm, w / h);
+    rawCompareCamera.setScreenDimensions(config.screenHeightCm, w / h);
+    glassReflection.resize(camera.screenWidth, camera.screenHeight);
+    filteredJitterMeter.reset();
+    rawJitterMeter.reset();
+  };
+  window.addEventListener('resize', onResize);
+
+  // URL param support for automated verification (e.g. ?source=dummy-static)
+  const urlParams = new URLSearchParams(window.location.search);
+  const initialSource = urlParams.get('source') as InputSourceMode | null;
+
+  // Metrics state
+  let latestMetrics: RuntimeMetrics = {
+    fps: 60,
+    frameTimeMs: 16.67,
+    filteredJitterPx: 0,
+    rawJitterPx: 0,
+    anchorScreenX: window.innerWidth * 0.5,
+    anchorScreenY: window.innerHeight * 0.5,
+    rawPose: { x: 0, y: 0, z: config.defaultEyeZCm, detected: false, timestamp: 0 },
+    filteredPose: { x: 0, y: 0, z: config.defaultEyeZCm, detected: false, timestamp: 0 },
+    sourceMode,
+    faceDetected: false,
+  };
+
+  let lastFrameMs = performance.now();
+  let fpsSmoothed = 60;
+  let lastHudPaintMs = 0;
+
+  // Expose deterministic test API for Playwright verification scripts
+  window.__PEEK_CLAW__ = {
+    setSource: setSourceMode,
+    setManualHeadPose(x: number, y: number, z: number) {
+      sourceMode = 'dummy-sweep';
+      virtualHead.setManualPose(x, y, z);
+      calibrationOffset = { x: 0, y: 0, z: 0 };
+      const clampedX = softClamp(x * config.parallaxGain, config.maxOffsetXCm);
+      const clampedY = softClamp(y * config.parallaxGain, config.maxOffsetYCm);
+      const clampedZ = Math.max(
+        24,
+        Math.min(
+          115,
+          config.defaultEyeZCm +
+            (z - config.defaultEyeZCm) * config.depthGain
+        )
+      );
+      stabilizer.reset(clampedX, clampedY, clampedZ, performance.now());
+      filteredJitterMeter.reset();
+      rawJitterMeter.reset();
+      updateModeUI();
+    },
+    setStabilizationEnabled(enabled: boolean) {
+      config.stabilizationEnabled = enabled;
+      debugPanel.syncFromConfig();
+      filteredJitterMeter.reset();
+      rawJitterMeter.reset();
+    },
+    setDummyNoiseAmplitude(cm: number) {
+      virtualHead.setNoiseAmplitude(cm);
+      filteredJitterMeter.reset();
+      rawJitterMeter.reset();
+    },
+    calibrateNow,
+    resetJitterWindow() {
+      filteredJitterMeter.reset();
+      rawJitterMeter.reset();
+    },
+    getMetrics: () => ({ ...latestMetrics }),
+    getConfig: () => ({ ...config }),
+  };
+
+  const animate = (nowMs: number) => {
+    requestAnimationFrame(animate);
+
+    const dtMs = Math.max(1, Math.min(100, nowMs - lastFrameMs));
+    lastFrameMs = nowMs;
+    const dtSec = dtMs / 1000;
+    const instantFps = 1000 / dtMs;
+    fpsSmoothed = fpsSmoothed * 0.9 + instantFps * 0.1;
+
+    // 1) Acquire raw eye pose from active source
+    let rawPose: HeadPose;
+    if (sourceMode === 'camera') {
+      rawPose = headTracker.detect(nowMs, config);
+      if (rawPose.detected) {
+        lastDetectedTimeMs = nowMs;
+        lastValidRawPose = rawPose;
+      } else if (nowMs - lastDetectedTimeMs > 500) {
+        // Gracefully drift back to calibrated center when face leaves webcam frame
+        const decay = 1 - Math.exp(-dtSec * 2.5);
+        lastValidRawPose = {
+          x:
+            lastValidRawPose.x +
+            (calibrationOffset.x - lastValidRawPose.x) * decay,
+          y:
+            lastValidRawPose.y +
+            (calibrationOffset.y - lastValidRawPose.y) * decay,
+          z:
+            lastValidRawPose.z +
+            (config.defaultEyeZCm + calibrationOffset.z - lastValidRawPose.z) *
+              decay,
+          detected: false,
+          timestamp: nowMs,
+        };
+        rawPose = lastValidRawPose;
+      } else {
+        rawPose = { ...lastValidRawPose, detected: false, timestamp: nowMs };
+      }
+    } else if (sourceMode === 'drag') {
+      rawPose = {
+        x: dragPose.x,
+        y: dragPose.y,
+        z: dragPose.z,
+        detected: true,
+        timestamp: nowMs,
+      };
+      lastValidRawPose = rawPose;
+    } else {
+      rawPose = virtualHead.sample(nowMs, config.defaultEyeZCm);
+      lastValidRawPose = rawPose;
+    }
+
+    // 2) Apply calibration & physical gain + soft-clamp
+    const calX = (rawPose.x - calibrationOffset.x) * config.parallaxGain;
+    const calY = (rawPose.y - calibrationOffset.y) * config.parallaxGain;
+    const calZ =
+      config.defaultEyeZCm +
+      (rawPose.z - calibrationOffset.z - config.defaultEyeZCm) *
+        config.depthGain;
+
+    const clampedRawX = softClamp(calX, config.maxOffsetXCm);
+    const clampedRawY = softClamp(calY, config.maxOffsetYCm);
+    const clampedRawZ = Math.max(24, Math.min(115, calZ));
+
+    // 3) Run Deadzone + One-Euro stabilization
+    const stabilized = stabilizer.update(
+      clampedRawX,
+      clampedRawY,
+      clampedRawZ,
+      nowMs,
+      {
+        deadzoneCm: config.deadzoneCm,
+        minCutoffHz: config.minCutoffHz,
+        beta: config.beta,
+        dCutoffHz: config.dCutoffHz,
+        enabled: config.stabilizationEnabled,
+      }
+    );
+
+    // 4) Update off-axis projection matrices
+    camera.updateOffAxis(stabilized.x, stabilized.y, stabilized.z);
+    rawCompareCamera.updateOffAxis(clampedRawX, clampedRawY, clampedRawZ);
+
+    // 5) Compute live screen-space jitter metrics at cabinet mid-depth anchor
+    const vw = window.innerWidth;
+    const vh = Math.max(1, window.innerHeight);
+    const anchorFiltered = camera.projectToScreenPx(cabinet.jitterAnchor, vw, vh);
+    const anchorRaw = rawCompareCamera.projectToScreenPx(
+      cabinet.jitterAnchor,
+      vw,
+      vh
+    );
+    const filteredJitterPx = filteredJitterMeter.push(
+      anchorFiltered.x,
+      anchorFiltered.y
+    );
+    const rawJitterPx = rawJitterMeter.push(anchorRaw.x, anchorRaw.y);
+
+    // 6) Preview gantry movement via WASD / Arrow keys
+    const moveX =
+      (keys.has('d') || keys.has('arrowright') ? 1 : 0) -
+      (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+    const moveZ =
+      (keys.has('s') || keys.has('arrowdown') ? 1 : 0) -
+      (keys.has('w') || keys.has('arrowup') ? 1 : 0);
+    if (moveX !== 0 || moveZ !== 0) {
+      cabinet.updateGantry(moveX, moveZ, dtSec);
+    }
+
+    // 7) Update glass reflection & render scene
+    glassReflection.update(
+      stabilized.x,
+      stabilized.y,
+      config.showGlassReflection
+    );
+    renderer.render(scene, camera);
+
+    // 8) Update telemetry & PiP overlay
+    const filteredPose: HeadPose = {
+      x: stabilized.x,
+      y: stabilized.y,
+      z: stabilized.z,
+      detected: rawPose.detected,
+      timestamp: nowMs,
+    };
+
+    latestMetrics = {
+      fps: fpsSmoothed,
+      frameTimeMs: dtMs,
+      filteredJitterPx,
+      rawJitterPx,
+      anchorScreenX: anchorFiltered.x,
+      anchorScreenY: anchorFiltered.y,
+      rawPose: {
+        x: clampedRawX,
+        y: clampedRawY,
+        z: clampedRawZ,
+        detected: rawPose.detected,
+        timestamp: nowMs,
+      },
+      filteredPose,
+      sourceMode,
+      faceDetected: rawPose.detected,
+    };
+
+    cameraPreview.render(
+      sourceMode,
+      headTracker.getLastLandmarks(),
+      filteredPose,
+      headTracker.getStatus() === 'running'
+    );
+
+    if (nowMs - lastHudPaintMs > 100) {
+      lastHudPaintMs = nowMs;
+      const fpsClass = fpsSmoothed >= 55 ? 'ok' : 'warn';
+      const jitterClass = filteredJitterPx < 1.0 ? 'ok' : 'warn';
+      fpsPill.innerHTML = `FPS: <strong class="${fpsClass}">${fpsSmoothed.toFixed(0)}</strong>`;
+      jitterPill.innerHTML = `抖动: <strong class="${jitterClass}">${filteredJitterPx.toFixed(2)} px</strong>`;
+      debugPanel.updateTelemetry(latestMetrics);
+    }
+  };
+
+  // Start chosen source (defaults to live Mac webcam)
+  if (
+    initialSource &&
+    ['camera', 'drag', 'dummy-sweep', 'dummy-static'].includes(initialSource)
+  ) {
+    void setSourceMode(initialSource);
+  } else {
+    void setSourceMode('camera');
+  }
+
+  requestAnimationFrame(animate);
+}
+
+bootstrap();
