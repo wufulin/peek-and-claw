@@ -194,8 +194,8 @@ body,
 .hud-bottom {
   position: fixed;
   left: 16px;
-  bottom: 14px;
-  right: 274px;
+  bottom: 12px;
+  right: 214px;
   display: flex;
   justify-content: flex-start;
   pointer-events: none;
@@ -205,11 +205,11 @@ body,
 .controls-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
-  padding: 8px 12px;
-  border-radius: 14px;
-  background: var(--bg-glass);
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(16, 26, 46, 0.64);
   backdrop-filter: blur(12px);
   border: 1px solid var(--border-glass);
   pointer-events: auto;
@@ -394,15 +394,15 @@ body,
   background: rgba(255, 255, 255, 0.16);
 }
 
-/* Bottom-right PiP camera preview */
+/* Bottom-right PiP camera preview (compact & translucent so sister bay shines through) */
 .camera-pip {
   position: fixed;
-  right: 16px;
-  bottom: 14px;
-  width: 244px;
-  border-radius: 14px;
+  right: 14px;
+  bottom: 12px;
+  width: 184px;
+  border-radius: 12px;
   overflow: hidden;
-  background: var(--bg-glass-strong);
+  background: rgba(14, 22, 38, 0.68);
   backdrop-filter: blur(12px);
   border: 1px solid var(--border-glass);
   z-index: 22;
@@ -411,16 +411,16 @@ body,
 .pip-header {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 10px;
-  font-size: 11px;
+  gap: 6px;
+  padding: 5px 8px;
+  font-size: 10.5px;
   color: var(--text-muted);
   border-bottom: 1px solid rgba(173, 211, 255, 0.14);
 }
 
 .pip-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: #7f8ea3;
   flex-shrink: 0;
@@ -449,14 +449,14 @@ body,
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .pip-stage {
   position: relative;
-  width: 244px;
-  height: 183px;
-  background: #0d1626;
+  width: 184px;
+  height: 138px;
+  background: rgba(13, 22, 38, 0.76);
 }
 
 .camera-pip.minimized .pip-stage {

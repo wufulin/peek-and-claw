@@ -52,6 +52,8 @@ export interface TrackingConfig {
   maxOffsetYCm: number;
   /** Enable stabilization (deadzone + One-Euro). Disable to inspect raw jitter */
   stabilizationEnabled: boolean;
+  /** Render Phase 2 Pokémon Legends polished scene (false = Phase 1 whitebox comparison) */
+  usePokemonTheme: boolean;
   /** Show glass reflection layer */
   showGlassReflection: boolean;
   /** Show depth reference grid inside cabinet */
@@ -72,8 +74,9 @@ export const DEFAULT_TRACKING_CONFIG: TrackingConfig = {
   maxOffsetXCm: 28,
   maxOffsetYCm: 18,
   stabilizationEnabled: true,
+  usePokemonTheme: true,
   showGlassReflection: true,
-  showDepthGrid: true,
+  showDepthGrid: false,
 };
 
 export interface RuntimeMetrics {
