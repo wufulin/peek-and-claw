@@ -1,9 +1,15 @@
 import './styles/main.css';
 import * as THREE from 'three';
 import { OffAxisCamera } from './camera/OffAxisCamera';
+import {
+  ClawPhysicsWorld,
+  type ClawPhase,
+  type ClawSimulationSnapshot,
+} from './physics/ClawPhysicsWorld';
 import { GlassReflection } from './scene/GlassReflection';
 import { createArcadeEnvironment } from './scene/PlushMaterials';
 import {
+  MAIN_PLUSH_SPECS,
   PokemonThemeCabinet,
   type CabinetController,
 } from './scene/PokemonThemeCabinet';
@@ -32,6 +38,13 @@ interface PeekClawDebugApi {
   resetJitterWindow: () => void;
   getMetrics: () => RuntimeMetrics;
   getConfig: () => TrackingConfig;
+  // Phase 3 Rapier3D physics playtest hooks
+  isPhysicsReady: () => boolean;
+  setClawPosition: (x: number, z: number) => void;
+  setGantryInput: (ix: number, iz: number) => void;
+  dropClaw: () => boolean;
+  resetPlushies: () => void;
+  getClawSnapshot: () => ClawSimulationSnapshot | null;
 }
 
 declare global {
@@ -39,6 +52,16 @@ declare global {
     __PEEK_CLAW__?: PeekClawDebugApi;
   }
 }
+
+const PHASE_LABELS: Record<ClawPhase, string> = {
+  IDLE: '待机对准',
+  LOWERING: '下爪中',
+  GRABBING: '合爪抓取',
+  LIFTING: '提升中',
+  RETURNING: '送往捕获口',
+  RELEASING: '开爪释放',
+  SCORING: '捕获成功!',
+};
 
 class SlidingJitterMeter {
   private readonly maxSamples: number;
@@ -106,9 +129,20 @@ function bootstrap(): void {
     'btn-retry-camera'
   ) as HTMLButtonElement;
 
+  const capturePill = document.getElementById('capture-pill') as HTMLElement;
+  const clawStatePill = document.getElementById('claw-state-pill') as HTMLElement;
   const fpsPill = document.getElementById('fps-pill') as HTMLElement;
   const jitterPill = document.getElementById('jitter-pill') as HTMLElement;
   const modePill = document.getElementById('mode-pill') as HTMLElement;
+
+  const dropClawBtn = document.getElementById('btn-drop-claw') as HTMLButtonElement;
+  const resetPlushBtn = document.getElementById(
+    'btn-reset-plush'
+  ) as HTMLButtonElement;
+  const captureToast = document.getElementById('capture-toast') as HTMLElement;
+  const captureToastText = document.getElementById(
+    'capture-toast-text'
+  ) as HTMLElement;
 
   const config: TrackingConfig = { ...DEFAULT_TRACKING_CONFIG };
 
@@ -148,9 +182,56 @@ function bootstrap(): void {
   };
   syncThemeVisibility();
 
+  // Toast helper for captures & slips
+  let toastTimeoutId: number | null = null;
+  const showGameToast = (message: string, isSlip = false) => {
+    captureToastText.textContent = message;
+    captureToast.classList.toggle('slip', isSlip);
+    captureToast.hidden = false;
+    if (toastTimeoutId !== null) window.clearTimeout(toastTimeoutId);
+    toastTimeoutId = window.setTimeout(() => {
+      captureToast.hidden = true;
+      toastTimeoutId = null;
+    }, 2600);
+  };
+
+  // Phase 3: Rapier3D Physics World + 8-State Claw Machine
+  let latestClawSnapshot: ClawSimulationSnapshot | null = null;
+  let syntheticGantryInput = { x: 0, z: 0 };
+
+  const updateClawHud = (phase: ClawPhase, capturedCount: number) => {
+    clawStatePill.innerHTML = `爪态: <strong class="${phase === 'SCORING' ? 'ok' : ''}">${PHASE_LABELS[phase]}</strong>`;
+    capturePill.innerHTML = `捕获: <strong class="ok">${capturedCount} / ${MAIN_PLUSH_SPECS.length}</strong>`;
+    dropClawBtn.disabled = phase !== 'IDLE';
+  };
+
+  const physicsWorld = new ClawPhysicsWorld(MAIN_PLUSH_SPECS, {
+    onPhaseChange(phase, capturedCount) {
+      updateClawHud(phase, capturedCount);
+    },
+    onCapture(_id, nameCn, totalCaptured) {
+      updateClawHud('SCORING', totalCaptured);
+      showGameToast(
+        `🎉 捕获成功！${nameCn} 归你啦！（${totalCaptured}/${MAIN_PLUSH_SPECS.length}）`,
+        false
+      );
+    },
+    onSlip(_id, nameCn) {
+      showGameToast(`💨 差一点！${nameCn} 滑脱了，试着歪头再对准 Z 轴！`, true);
+    },
+  });
+
+  void physicsWorld.init().then(() => {
+    latestClawSnapshot = physicsWorld.getSnapshot();
+    pokemonCabinet.syncFromPhysics(latestClawSnapshot, 0);
+    updateClawHud(
+      latestClawSnapshot.phase,
+      latestClawSnapshot.capturedIds.length
+    );
+  });
+
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
   const camera = new OffAxisCamera(config.screenHeightCm, aspect, 1.0, 320.0);
-  // Separate shadow camera instance used solely to compute raw unfiltered jitter for telemetry
   const rawCompareCamera = new OffAxisCamera(
     config.screenHeightCm,
     aspect,
@@ -183,7 +264,7 @@ function bootstrap(): void {
   let isDragging = false;
   let lastPointer = { x: 0, y: 0 };
 
-  // Keyboard gantry preview state
+  // Keyboard gantry controls
   const keys = new Set<string>();
 
   const showBanner = (text: string | null, showRetry = false) => {
@@ -251,7 +332,7 @@ function bootstrap(): void {
   );
 
   const modeChips = Array.from(
-    document.querySelectorAll<HTMLButtonElement>('.mode-chip')
+    document.querySelectorAll<HTMLButtonElement>('.mode-chip[data-source]')
   );
 
   const updateModeUI = () => {
@@ -262,7 +343,7 @@ function bootstrap(): void {
       camera: '前置摄像头',
       drag: '鼠标拖拽',
       'dummy-sweep': '假人扫视',
-      'dummy-static': '假人静止测抖',
+      'dummy-static': '假人测抖',
     };
     modePill.innerHTML = `模式: <strong>${labels[sourceMode]}</strong>`;
   };
@@ -297,6 +378,16 @@ function bootstrap(): void {
       if (next) void setSourceMode(next);
     });
   }
+
+  dropClawBtn.addEventListener('click', () => {
+    physicsWorld.triggerDrop();
+  });
+
+  resetPlushBtn.addEventListener('click', () => {
+    physicsWorld.resetAllPlushies();
+    captureToast.hidden = true;
+    updateClawHud('IDLE', 0);
+  });
 
   document.getElementById('btn-calibrate')?.addEventListener('click', calibrateNow);
   retryCameraBtn.addEventListener('click', () => void setSourceMode('camera'));
@@ -345,18 +436,27 @@ function bootstrap(): void {
     { passive: false }
   );
 
-  // Keyboard shortcuts & Phase 1 gantry preview controls
+  // Keyboard shortcuts & arcade claw controls
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
+    if (e.code === 'Space') {
+      e.preventDefault();
+      physicsWorld.triggerDrop();
+      return;
+    }
     keys.add(k);
     if (k === 'c') calibrateNow();
     if (k === 'h') togglePanel();
+    if (k === 'r') {
+      physicsWorld.resetAllPlushies();
+      captureToast.hidden = true;
+      updateClawHud('IDLE', 0);
+    }
   });
   window.addEventListener('keyup', (e) => {
     keys.delete(e.key.toLowerCase());
   });
 
-  // Handle window resize while keeping z = 0 glass plane locked to viewport
   const onResize = () => {
     const w = window.innerWidth;
     const h = Math.max(1, window.innerHeight);
@@ -369,11 +469,9 @@ function bootstrap(): void {
   };
   window.addEventListener('resize', onResize);
 
-  // URL param support for automated verification (e.g. ?source=dummy-static)
   const urlParams = new URLSearchParams(window.location.search);
   const initialSource = urlParams.get('source') as InputSourceMode | null;
 
-  // Metrics state
   let latestMetrics: RuntimeMetrics = {
     fps: 60,
     frameTimeMs: 16.67,
@@ -391,7 +489,6 @@ function bootstrap(): void {
   let fpsSmoothed = 60;
   let lastHudPaintMs = 0;
 
-  // Expose deterministic test API for Playwright verification scripts
   window.__PEEK_CLAW__ = {
     setSource: setSourceMode,
     setTheme(theme: 'pokemon' | 'whitebox') {
@@ -409,8 +506,7 @@ function bootstrap(): void {
         24,
         Math.min(
           115,
-          config.defaultEyeZCm +
-            (z - config.defaultEyeZCm) * config.depthGain
+          config.defaultEyeZCm + (z - config.defaultEyeZCm) * config.depthGain
         )
       );
       stabilizer.reset(clampedX, clampedY, clampedZ, performance.now());
@@ -439,6 +535,20 @@ function bootstrap(): void {
     },
     getMetrics: () => ({ ...latestMetrics }),
     getConfig: () => ({ ...config }),
+    isPhysicsReady: () => physicsWorld.isReady(),
+    setClawPosition(x: number, z: number) {
+      physicsWorld.setClawPosition(x, z);
+    },
+    setGantryInput(ix: number, iz: number) {
+      syntheticGantryInput = { x: ix, z: iz };
+    },
+    dropClaw: () => physicsWorld.triggerDrop(),
+    resetPlushies: () => {
+      physicsWorld.resetAllPlushies();
+      captureToast.hidden = true;
+      updateClawHud('IDLE', 0);
+    },
+    getClawSnapshot: () => (physicsWorld.isReady() ? physicsWorld.getSnapshot() : null),
   };
 
   const startClockMs = performance.now();
@@ -453,7 +563,7 @@ function bootstrap(): void {
     const instantFps = 1000 / dtMs;
     fpsSmoothed = fpsSmoothed * 0.9 + instantFps * 0.1;
 
-    // 1) Acquire raw eye pose from active source
+    // 1) Acquire raw eye pose
     let rawPose: HeadPose;
     if (sourceMode === 'camera') {
       rawPose = headTracker.detect(nowMs, config);
@@ -461,7 +571,6 @@ function bootstrap(): void {
         lastDetectedTimeMs = nowMs;
         lastValidRawPose = rawPose;
       } else if (nowMs - lastDetectedTimeMs > 500) {
-        // Gracefully drift back to calibrated center when face leaves webcam frame
         const decay = 1 - Math.exp(-dtSec * 2.5);
         lastValidRawPose = {
           x:
@@ -495,7 +604,7 @@ function bootstrap(): void {
       lastValidRawPose = rawPose;
     }
 
-    // 2) Apply calibration & physical gain + soft-clamp
+    // 2) Calibration, gain & soft-clamp
     const calX = (rawPose.x - calibrationOffset.x) * config.parallaxGain;
     const calY = (rawPose.y - calibrationOffset.y) * config.parallaxGain;
     const calZ =
@@ -507,7 +616,7 @@ function bootstrap(): void {
     const clampedRawY = softClamp(calY, config.maxOffsetYCm);
     const clampedRawZ = Math.max(24, Math.min(115, calZ));
 
-    // 3) Run Deadzone + One-Euro stabilization
+    // 3) Deadzone + One-Euro stabilization
     const stabilized = stabilizer.update(
       clampedRawX,
       clampedRawY,
@@ -526,7 +635,7 @@ function bootstrap(): void {
     camera.updateOffAxis(stabilized.x, stabilized.y, stabilized.z);
     rawCompareCamera.updateOffAxis(clampedRawX, clampedRawY, clampedRawZ);
 
-    // 5) Compute live screen-space jitter metrics at cabinet mid-depth anchor
+    // 5) Compute screen-space jitter metrics
     const activeCabinet = getActiveCabinet();
     const vw = window.innerWidth;
     const vh = Math.max(1, window.innerHeight);
@@ -546,20 +655,34 @@ function bootstrap(): void {
     );
     const rawJitterPx = rawJitterMeter.push(anchorRaw.x, anchorRaw.y);
 
-    // 6) Preview gantry movement via WASD / Arrow keys & subtle ambient motion
-    const moveX =
+    // 6) Step Rapier3D physics & gantry controls
+    const kbMoveX =
       (keys.has('d') || keys.has('arrowright') ? 1 : 0) -
       (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-    const moveZ =
+    const kbMoveZ =
       (keys.has('s') || keys.has('arrowdown') ? 1 : 0) -
       (keys.has('w') || keys.has('arrowup') ? 1 : 0);
+    const moveX = kbMoveX !== 0 ? kbMoveX : syntheticGantryInput.x;
+    const moveZ = kbMoveZ !== 0 ? kbMoveZ : syntheticGantryInput.z;
+
+    if (physicsWorld.isReady()) {
+      if (moveX !== 0 || moveZ !== 0) {
+        physicsWorld.moveGantry(moveX, moveZ, dtSec);
+      }
+      physicsWorld.step(dtSec, elapsedSec);
+      latestClawSnapshot = physicsWorld.getSnapshot();
+      pokemonCabinet.syncFromPhysics(latestClawSnapshot, elapsedSec);
+    } else {
+      if (moveX !== 0 || moveZ !== 0) {
+        pokemonCabinet.updateGantry(moveX, moveZ, dtSec);
+      }
+      pokemonCabinet.updateAnimation(dtSec, elapsedSec);
+    }
     if (moveX !== 0 || moveZ !== 0) {
-      pokemonCabinet.updateGantry(moveX, moveZ, dtSec);
       whiteboxCabinet.updateGantry(moveX, moveZ, dtSec);
     }
-    pokemonCabinet.updateAnimation(dtSec, elapsedSec);
 
-    // 7) Update glass reflection & render scene
+    // 7) Update glass reflection & render
     glassReflection.update(
       stabilized.x,
       stabilized.y,
@@ -567,7 +690,7 @@ function bootstrap(): void {
     );
     renderer.render(scene, camera);
 
-    // 8) Update telemetry & PiP overlay
+    // 8) Telemetry & PiP overlay
     const filteredPose: HeadPose = {
       x: stabilized.x,
       y: stabilized.y,
@@ -612,7 +735,6 @@ function bootstrap(): void {
     }
   };
 
-  // Start chosen source (defaults to live Mac webcam)
   if (
     initialSource &&
     ['camera', 'drag', 'dummy-sweep', 'dummy-static'].includes(initialSource)
