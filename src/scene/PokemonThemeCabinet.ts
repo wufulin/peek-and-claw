@@ -1,5 +1,17 @@
 import * as THREE from 'three';
 import {
+  CABINET_FLOOR_Y,
+  CABINET_PODIUM_Y,
+  CHUTE_CENTER_X,
+  CHUTE_CENTER_Z,
+  CHUTE_HALF_D,
+  CHUTE_HALF_W,
+  CHUTE_SHAFT_DEPTH,
+  CHUTE_WALL_HEIGHT,
+  type ClawSimulationSnapshot,
+  type PlushPhysicsSpec,
+} from '../physics/ClawPhysicsWorld';
+import {
   createArcadeFloorTexture,
   createChuteBadgeTexture,
   createContactShadowMesh,
@@ -21,13 +33,150 @@ export interface CabinetController {
 }
 
 /**
- * Phase 2 — Pokémon Legends Three-Bay Arcade Cabinet (Dream Loop Round 2 Polished).
+ * Authoritative placement & physical dimensions for all 9 Pokémon Legends plushies.
+ * Shared between PokemonThemeCabinet visuals and ClawPhysicsWorld Rapier3D bodies.
+ */
+export const MAIN_PLUSH_SPECS: PlushPhysicsSpec[] = [
+  // Front tier (z = -9.2 to -11.5)
+  {
+    id: 'pikachu',
+    nameCn: '皮卡丘',
+    initialPos: [1.85, CABINET_FLOOR_Y, -9.2],
+    initialRotY: -0.18,
+    scale: 1.06,
+    bodyRadius: 1.52,
+    waistHeight: 1.65,
+    crownHeight: 4.35,
+    totalHeight: 4.85,
+    mass: 1.0,
+    hugProngAngle: 0.16,
+  },
+  {
+    id: 'piplup',
+    nameCn: '波加曼',
+    initialPos: [9.1, CABINET_FLOOR_Y, -10.8],
+    initialRotY: -0.34,
+    scale: 0.96,
+    bodyRadius: 1.42,
+    waistHeight: 1.55,
+    crownHeight: 4.25,
+    totalHeight: 4.35,
+    mass: 0.95,
+    hugProngAngle: 0.14,
+  },
+  {
+    id: 'cyndaquil',
+    nameCn: '火球鼠',
+    initialPos: [-3.5, CABINET_FLOOR_Y, -11.5],
+    initialRotY: 0.46,
+    scale: 0.96,
+    bodyRadius: 1.42,
+    waistHeight: 1.55,
+    crownHeight: 4.05,
+    totalHeight: 4.5,
+    mass: 0.95,
+    hugProngAngle: 0.15,
+  },
+  // Mid tier (z = -18.4 to -18.8)
+  {
+    id: 'rowlet',
+    nameCn: '木木枭',
+    initialPos: [-9.2, CABINET_FLOOR_Y + 1.95, -18.4],
+    initialRotY: 0.28,
+    scale: 0.96,
+    bodyRadius: 1.68,
+    waistHeight: 1.75,
+    crownHeight: 3.55,
+    totalHeight: 3.65,
+    mass: 1.05,
+    hugProngAngle: 0.21,
+  },
+  {
+    id: 'eevee',
+    nameCn: '伊布',
+    initialPos: [-1.5, CABINET_FLOOR_Y, -18.8],
+    initialRotY: 0.16,
+    scale: 1.02,
+    bodyRadius: 1.48,
+    waistHeight: 1.62,
+    crownHeight: 4.35,
+    totalHeight: 5.0,
+    mass: 1.0,
+    hugProngAngle: 0.16,
+  },
+  {
+    id: 'oshawott',
+    nameCn: '水水獭',
+    initialPos: [6.45, CABINET_FLOOR_Y, -18.5],
+    initialRotY: -0.22,
+    scale: 0.98,
+    bodyRadius: 1.44,
+    waistHeight: 1.55,
+    crownHeight: 4.25,
+    totalHeight: 4.4,
+    mass: 0.96,
+    hugProngAngle: 0.14,
+  },
+  // Rear elevated podium tier (z = -29.2 to -30.2)
+  {
+    id: 'gengar',
+    nameCn: '耿鬼',
+    initialPos: [-7.4, CABINET_PODIUM_Y, -29.2],
+    initialRotY: 0.22,
+    scale: 1.05,
+    bodyRadius: 1.95,
+    waistHeight: 1.95,
+    crownHeight: 4.05,
+    totalHeight: 4.55,
+    mass: 1.25,
+    hugProngAngle: 0.28,
+  },
+  {
+    id: 'mew',
+    nameCn: '梦幻',
+    initialPos: [0.0, CABINET_PODIUM_Y + 1.48 + 0.36, -29.5],
+    initialRotY: 0.0,
+    scale: 1.0,
+    bodyRadius: 1.28,
+    waistHeight: 1.75,
+    crownHeight: 4.32,
+    totalHeight: 4.65,
+    mass: 0.82,
+    hugProngAngle: 0.1,
+    isFloating: true,
+  },
+  {
+    id: 'snorlax',
+    nameCn: '卡比兽',
+    initialPos: [7.4, CABINET_PODIUM_Y, -30.2],
+    initialRotY: -0.22,
+    scale: 1.02,
+    bodyRadius: 2.15,
+    waistHeight: 2.1,
+    crownHeight: 5.05,
+    totalHeight: 5.25,
+    mass: 1.55,
+    hugProngAngle: 0.34,
+  },
+];
+
+interface ManagedPlushVisual {
+  instance: PokemonPlushInstance;
+  dynamicShadow: THREE.Mesh;
+  baseShadowOpacity: number;
+  baseShadowScale: THREE.Vector3;
+}
+
+/**
+ * Phase 2 + Phase 3 — Pokémon Legends Three-Bay Arcade Cabinet with Live Rapier3D Sync.
  *
- * - Rich balanced arcade lighting + grounded contact shadows (zero floating plushies)
- * - Contrast-enhanced celestial sky mural so pale plushies (Mew/Oshawott/Rowlet) pop sharply
- * - Sculpted curved chrome 3-prong Pokéball claw + gleaming gantry rails (no stray brackets)
- * - Framed low-profile crystal acrylic prize chute with zero occlusion of Rowlet/Cyndaquil
- * - Full-featured left (Master Ball / Twilight) & right (Great Ball / Golden Plains) sister bays
+ * Visual features upgraded for Phase 3 real physics:
+ * - Main glossy floor constructed with an actual rectangular cutout at the Prize Chute
+ *   leading into a dark recessed drop shaft (captured plushies genuinely plunge down the hole!)
+ * - Dynamic steel suspension cable that pays out cleanly from the winch drum to the Pokéball dome
+ * - 3 independently articulated curved chrome claw prongs hinged at real pivots
+ * - Subtle vertical laser drop guide beam during IDLE for crisp head-peek Z alignment
+ * - Dynamic floor-projected contact shadows under every plushie that fade smoothly when lifted
  */
 export class PokemonThemeCabinet implements CabinetController {
   public readonly root = new THREE.Group();
@@ -42,21 +191,28 @@ export class PokemonThemeCabinet implements CabinetController {
   private readonly xBridge = new THREE.Group();
   private readonly gantryCarriage = new THREE.Group();
   private readonly clawPendulum = new THREE.Group();
+  private readonly cordMesh!: THREE.Mesh;
+  private readonly collarMesh!: THREE.Mesh;
+  private readonly clawHub = new THREE.Group();
+  private readonly prongPivots: THREE.Group[] = [];
+  private readonly dropGuideLine!: THREE.Mesh;
   private readonly targetReticle: THREE.Group;
-  private readonly plushies: PokemonPlushInstance[] = [];
+  private readonly managedPlushies = new Map<string, ManagedPlushVisual>();
   private readonly sparkles: THREE.Group;
 
   private clawPos = { x: 0, z: -18 };
-  private clawBounds = { minX: -9.5, maxX: 9.5, minZ: -31, maxZ: -6.5 };
-  private swayAngle = { x: 0, z: 0 };
-  private swayVel = { x: 0, z: 0 };
+  private clawBounds = { minX: -10.2, maxX: 10.2, minZ: -31.0, maxZ: -4.25 };
 
   constructor() {
     this.buildLighting();
     this.buildMainCabinet();
     this.buildAdjacentCabinets();
     this.buildOptionalDepthGrid();
-    this.targetReticle = this.buildPokeballGantryAndClaw();
+    const gantryParts = this.buildPokeballGantryAndClaw();
+    this.cordMesh = gantryParts.cord;
+    this.collarMesh = gantryParts.collar;
+    this.dropGuideLine = gantryParts.guideLine;
+    this.targetReticle = gantryParts.reticle;
     this.sparkles = this.buildPokemonPlushies();
   }
 
@@ -97,11 +253,9 @@ export class PokemonThemeCabinet implements CabinetController {
   }
 
   private buildLighting(): void {
-    // Balanced cool-sky / slate-blue bounce hemisphere light for crisp 3D shading volume
     const hemi = new THREE.HemisphereLight(0xf6faff, 0x8eaad0, 0.68);
     this.root.add(hemi);
 
-    // Primary overhead studio key light casting clear, grounded plush shadows
     const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.52);
     keyLight.position.set(7.5, 22, 13);
     keyLight.castShadow = true;
@@ -116,7 +270,6 @@ export class PokemonThemeCabinet implements CabinetController {
     keyLight.shadow.radius = 2.5;
     this.root.add(keyLight);
 
-    // Gentle cool-left & warm-right arcade bounce fill (lifts shadows without washing out contrast)
     const leftFill = new THREE.PointLight(0xbce2ff, 11, 48, 1.5);
     leftFill.position.set(-11, 5.5, -5);
     this.root.add(leftFill);
@@ -125,18 +278,50 @@ export class PokemonThemeCabinet implements CabinetController {
     rightFill.position.set(11, 5.5, -5);
     this.root.add(rightFill);
 
-    // Warm golden rim spotlight behind Mew's Legends pedestal
     const legendsRim = new THREE.PointLight(0xffdf85, 11, 22, 1.6);
     legendsRim.position.set(0, -2.8, -28.2);
     this.root.add(legendsRim);
   }
 
-  private buildMainCabinet(): void {
-    const { mainWidth: w, height: h, depth: d } = this.dims;
+  /**
+   * Builds the glossy arcade deck with a real physical & visual rectangular cutout
+   * at the front-left Prize Chute so captured plushies drop straight down into the dark shaft!
+   */
+  private buildHoistCutoutFloor(w: number, d: number, floorY: number): void {
     const halfW = w * 0.5;
-    const halfH = h * 0.5;
+    const shape = new THREE.Shape();
+    // Shape in 2D (x = worldX, y = -worldZ in [0, d])
+    shape.moveTo(-halfW, 0);
+    shape.lineTo(halfW, 0);
+    shape.lineTo(halfW, d);
+    shape.lineTo(-halfW, d);
+    shape.closePath();
 
-    // 1) Glossy pastel tiled arcade deck floor with gleaming clearcoat & readable Pokéball emblem
+    // Rectangular cutout matching the exact Rapier3D Prize Chute hole
+    const holeMinX = CHUTE_CENTER_X - CHUTE_HALF_W;
+    const holeMaxX = CHUTE_CENTER_X + CHUTE_HALF_W;
+    const holeMinY = -(CHUTE_CENTER_Z + CHUTE_HALF_D); // 0.95
+    const holeMaxY = -(CHUTE_CENTER_Z - CHUTE_HALF_D); // 7.55
+
+    const hole = new THREE.Path();
+    hole.moveTo(holeMinX, holeMinY);
+    hole.lineTo(holeMaxX, holeMinY);
+    hole.lineTo(holeMaxX, holeMaxY);
+    hole.lineTo(holeMinX, holeMaxY);
+    hole.closePath();
+    shape.holes.push(hole);
+
+    const geo = new THREE.ShapeGeometry(shape, 4);
+    // Remap planar UVs cleanly to [0, 1] x [0, 1] so the Pokéball floor texture aligns seamlessly
+    const posAttr = geo.attributes.position;
+    const uvAttr = geo.attributes.uv;
+    for (let i = 0; i < posAttr.count; i++) {
+      const px = posAttr.getX(i);
+      const py = posAttr.getY(i);
+      uvAttr.setXY(i, (px + halfW) / w, py / d);
+    }
+    uvAttr.needsUpdate = true;
+
     const floorTex = createArcadeFloorTexture();
     const floorMat = new THREE.MeshPhysicalMaterial({
       map: floorTex,
@@ -145,12 +330,56 @@ export class PokemonThemeCabinet implements CabinetController {
       clearcoat: 0.96,
       clearcoatRoughness: 0.1,
     });
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.8, d), floorMat);
-    floor.position.set(0, -halfH - 0.4, -d * 0.5);
-    floor.receiveShadow = true;
-    this.root.add(floor);
 
-    // 2) Two-tier display podium at rear with royal cobalt skirting, gold molding & ice-blue LED underglow
+    const floorMesh = new THREE.Mesh(geo, floorMat);
+    floorMesh.rotation.x = -Math.PI * 0.5;
+    floorMesh.position.set(0, floorY, 0);
+    floorMesh.receiveShadow = true;
+    this.root.add(floorMesh);
+
+    // Deep recessed dark prize drop shaft matching CHUTE_SHAFT_DEPTH (8.2 cm)
+    const shaftDepth = CHUTE_SHAFT_DEPTH;
+    const shaftMat = new THREE.MeshStandardMaterial({
+      color: 0x0b1526,
+      roughness: 0.94,
+      side: THREE.BackSide,
+    });
+    const shaftBox = new THREE.Mesh(
+      new THREE.BoxGeometry(CHUTE_HALF_W * 2, shaftDepth, CHUTE_HALF_D * 2),
+      shaftMat
+    );
+    shaftBox.position.set(
+      CHUTE_CENTER_X,
+      floorY - shaftDepth * 0.5 - 0.02,
+      CHUTE_CENTER_Z
+    );
+    this.root.add(shaftBox);
+
+    // Crisp glowing cyan perimeter trim lining the open chute drop lip
+    const rimMat = new THREE.MeshBasicMaterial({ color: 0x4db5ff });
+    const rimThickness = 0.14;
+    const rimEdges: Array<[number, number, number, number, number]> = [
+      [CHUTE_CENTER_X, CHUTE_CENTER_Z - CHUTE_HALF_D, CHUTE_HALF_W * 2, rimThickness, 0],
+      [CHUTE_CENTER_X, CHUTE_CENTER_Z + CHUTE_HALF_D, CHUTE_HALF_W * 2, rimThickness, 0],
+      [CHUTE_CENTER_X - CHUTE_HALF_W, CHUTE_CENTER_Z, rimThickness, CHUTE_HALF_D * 2, 0],
+      [CHUTE_CENTER_X + CHUTE_HALF_W, CHUTE_CENTER_Z, rimThickness, CHUTE_HALF_D * 2, 0],
+    ];
+    for (const [rx, rz, rw, rd] of rimEdges) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.12, rd), rimMat);
+      strip.position.set(rx, floorY - 0.04, rz);
+      this.root.add(strip);
+    }
+  }
+
+  private buildMainCabinet(): void {
+    const { mainWidth: w, height: h, depth: d } = this.dims;
+    const halfW = w * 0.5;
+    const halfH = h * 0.5;
+
+    // 1) Glossy pastel tiled arcade deck with real Prize Chute drop shaft cutout
+    this.buildHoistCutoutFloor(w, d, -halfH);
+
+    // 2) Two-tier display podium at rear
     const podiumH = 2.0;
     const podiumD = 13.6;
     const podiumZ = -d + podiumD * 0.5;
@@ -184,7 +413,6 @@ export class PokemonThemeCabinet implements CabinetController {
     podium.castShadow = true;
     this.root.add(podium);
 
-    // Front riser cobalt fascia strip so the step depth reads unmistakably!
     const podiumFrontStrip = new THREE.Mesh(
       new THREE.BoxGeometry(w - 0.45, 0.65, 0.14),
       cobaltMat
@@ -192,7 +420,6 @@ export class PokemonThemeCabinet implements CabinetController {
     podiumFrontStrip.position.set(0, -halfH + podiumH * 0.5, -d + podiumD + 0.04);
     this.root.add(podiumFrontStrip);
 
-    // Champagne-gold front bevel lip
     const podiumGoldLip = new THREE.Mesh(
       new THREE.BoxGeometry(w - 0.4, 0.2, 0.26),
       goldMat
@@ -200,7 +427,6 @@ export class PokemonThemeCabinet implements CabinetController {
     podiumGoldLip.position.set(0, -halfH + podiumH - 0.08, -d + podiumD + 0.06);
     this.root.add(podiumGoldLip);
 
-    // Subtle soft contact shadow on the main floor along the podium base
     const podiumShadow = new THREE.Mesh(
       new THREE.PlaneGeometry(w - 0.6, 1.4),
       new THREE.MeshBasicMaterial({
@@ -214,7 +440,6 @@ export class PokemonThemeCabinet implements CabinetController {
     podiumShadow.position.set(0, -halfH + 0.02, -d + podiumD + 0.72);
     this.root.add(podiumShadow);
 
-    // Glowing ice-blue LED accent strip along podium base
     const podiumLed = new THREE.Mesh(
       new THREE.BoxGeometry(w - 0.8, 0.16, 0.14),
       new THREE.MeshBasicMaterial({ color: 0x72d6ff })
@@ -223,12 +448,9 @@ export class PokemonThemeCabinet implements CabinetController {
     this.root.add(podiumLed);
 
     // Elevated two-step royal-blue velvet + champagne-gold Legends Pedestal for Mew
-    // (clearly visible above Eevee & Pikachu's ears from dead-center view!)
     const pedGroup = new THREE.Group();
     pedGroup.position.set(0, -halfH + podiumH, -29.5);
-
-    const pedShadow = createContactShadowMesh(3.8, 3.8, 0.78);
-    pedGroup.add(pedShadow);
+    pedGroup.add(createContactShadowMesh(3.8, 3.8, 0.78));
 
     const pedLower = new THREE.Mesh(
       new THREE.CylinderGeometry(3.35, 3.65, 0.62, 36),
@@ -291,12 +513,12 @@ export class PokemonThemeCabinet implements CabinetController {
     );
     this.root.add(pedGroup);
 
-    // Authentic decorative Poké Ball, Great Ball, and correctly colored Ultra Ball!
+    // Decorative Poké Ball, Great Ball, Ultra Ball
     this.addPokeBall(-11.4, -halfH + podiumH, -34.0, 'poke');
     this.addPokeBall(11.4, -halfH + podiumH, -34.0, 'great');
     this.addPokeBall(11.1, -halfH, -5.6, 'ultra');
 
-    // 3) Backlit celestial Pokémon Legends backboard mural with richer sky blue behind pink Mew!
+    // 3) Backlit celestial Pokémon Legends backboard mural
     const backMat = this.loadBackdropMaterial(
       '/assets/backdrop-main.jpg',
       ['#3da8eb', '#84d0ff', '#bcdaf8'],
@@ -309,7 +531,7 @@ export class PokemonThemeCabinet implements CabinetController {
     backPlane.position.set(0, 0, -d + 0.05);
     this.root.add(backPlane);
 
-    // Ceiling with recessed LED softbox light strips
+    // Ceiling & LED softbox panels
     const ceilingMat = new THREE.MeshStandardMaterial({
       color: 0xe0ecf9,
       roughness: 0.62,
@@ -334,7 +556,7 @@ export class PokemonThemeCabinet implements CabinetController {
       this.root.add(housing, diffuser);
     }
 
-    // 4) Clear tinted acrylic side partition walls with visible chrome/white frame dividers & glowing LED tubes
+    // 4) Side acrylic partition walls & z = 0 front bezel
     const sideAcrylicMat = new THREE.MeshPhysicalMaterial({
       color: 0xcfe8ff,
       roughness: 0.1,
@@ -364,7 +586,6 @@ export class PokemonThemeCabinet implements CabinetController {
       sidePane.rotation.y = sign === -1 ? Math.PI * 0.5 : -Math.PI * 0.5;
       this.root.add(sidePane);
 
-      // Floor & ceiling aluminum glass channel tracks (strong converging depth perspective lines!)
       for (const yTrack of [-halfH + 0.16, halfH - 0.16]) {
         const track = new THREE.Mesh(
           new THREE.BoxGeometry(0.32, 0.3, d),
@@ -374,7 +595,6 @@ export class PokemonThemeCabinet implements CabinetController {
         this.root.add(track);
       }
 
-      // Mid-depth slim glass mullion rib for extra depth rhythm
       const midRib = new THREE.Mesh(
         new THREE.BoxGeometry(0.18, h, 0.22),
         trimRailMat
@@ -382,7 +602,6 @@ export class PokemonThemeCabinet implements CabinetController {
       midRib.position.set(sign * (halfW - 0.05), 0, -d * 0.52);
       this.root.add(midRib);
 
-      // Front main arcade pillar pinned at z = 0
       const pillar = new THREE.Mesh(
         new THREE.BoxGeometry(1.25, h + 1.4, 1.35),
         bezelWhiteMat
@@ -404,7 +623,6 @@ export class PokemonThemeCabinet implements CabinetController {
       goldTrim.position.set(sign * (halfW + 0.2), 0, -0.35);
       this.root.add(goldTrim);
 
-      // Rear structural column
       const rearCol = new THREE.Mesh(
         new THREE.BoxGeometry(0.95, h, 0.95),
         bezelWhiteMat
@@ -412,7 +630,6 @@ export class PokemonThemeCabinet implements CabinetController {
       rearCol.position.set(sign * (halfW - 0.25), 0, -d + 0.45);
       this.root.add(rearCol);
 
-      // Warm-white inner LED diffuser tubes along front & rear inner corners
       for (const zLed of [-1.25, -d + 1.0]) {
         const ledTube = new THREE.Mesh(
           new THREE.CylinderGeometry(0.14, 0.14, h - 1.0, 10),
@@ -423,7 +640,6 @@ export class PokemonThemeCabinet implements CabinetController {
       }
     }
 
-    // Top & bottom front cabinet bezel pinned at z = 0
     const topBar = new THREE.Mesh(
       new THREE.BoxGeometry(w + 2.5, 1.15, 1.38),
       cobaltMat
@@ -452,13 +668,10 @@ export class PokemonThemeCabinet implements CabinetController {
     bottomBlueTrim.position.set(0, -halfH + 0.28, -0.35);
     this.root.add(bottomBlueTrim);
 
-    // 5) Sleek low-profile framed crystal acrylic prize chute (zero floating bar / zero Rowlet clipping!)
-    this.buildPrizeChute(halfW, halfH, goldMat, cobaltMat, bezelWhiteMat);
+    // 5) Framed crystal acrylic Prize Chute enclosure surrounding the real drop opening
+    this.buildPrizeChute(halfH, goldMat, cobaltMat, bezelWhiteMat);
   }
 
-  /**
-   * Builds authentic glossy Poké Ball, Great Ball, or Ultra Ball with accurate Pokémon canon colors!
-   */
   private addPokeBall(
     x: number,
     floorY: number,
@@ -528,7 +741,6 @@ export class PokemonThemeCabinet implements CabinetController {
 
     ball.add(top, bot, band, btnOuter, btnInner);
 
-    // Great Ball iconic twin red side crests on top dome
     if (kind === 'great') {
       const redCrestMat = new THREE.MeshPhysicalMaterial({
         color: 0xea3c3c,
@@ -546,14 +758,12 @@ export class PokemonThemeCabinet implements CabinetController {
       }
     }
 
-    // Ultra Ball iconic bold yellow "H" arch stripes on glossy jet-black top dome!
     if (kind === 'ultra') {
       const ultraYellowMat = new THREE.MeshPhysicalMaterial({
         color: 0xffd028,
         roughness: 0.18,
         clearcoat: 0.9,
       });
-      // Left & right yellow arch stripes hugging top black dome
       for (const sign of [-1, 1]) {
         const arch = new THREE.Mesh(
           new THREE.TorusGeometry(r * 0.96, 0.085, 8, 20, Math.PI * 0.84),
@@ -564,7 +774,6 @@ export class PokemonThemeCabinet implements CabinetController {
         arch.rotation.z = 0.08;
         ball.add(arch);
       }
-      // Crossbar joining the two yellow arches across the crown (completes the iconic "H"!)
       const cross = new THREE.Mesh(
         new THREE.BoxGeometry(0.68, 0.16, 0.24),
         ultraYellowMat
@@ -587,46 +796,59 @@ export class PokemonThemeCabinet implements CabinetController {
   }
 
   private buildPrizeChute(
-    halfW: number,
     halfH: number,
     goldMat: THREE.Material,
     cobaltMat: THREE.Material,
     whiteMat: THREE.Material
   ): void {
-    const chuteW = 6.0;
-    const chuteH = 2.65; // Sleek low-profile UFO Catcher acrylic enclosure (cleanly below Rowlet & riser!)
-    const chuteD = 6.6;
-    const chuteX = -halfW + chuteW * 0.5 + 0.45;
-    const chuteZ = -chuteD * 0.5 - 0.95;
+    const chuteW = CHUTE_HALF_W * 2;
+    const chuteH = CHUTE_WALL_HEIGHT;
+    const chuteD = CHUTE_HALF_D * 2;
+    const chuteX = CHUTE_CENTER_X;
+    const chuteZ = CHUTE_CENTER_Z;
 
     const acrylicMat = new THREE.MeshPhysicalMaterial({
       color: 0xbfe3ff,
       roughness: 0.08,
       metalness: 0.05,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.34,
       clearcoat: 1.0,
       clearcoatRoughness: 0.06,
+      depthWrite: false,
     });
 
+    // Complete 3-sided interior acrylic guard box (right, back, AND front glass panel!)
+    // so captured plushies visibly drop INSIDE the transparent acrylic box behind the front glass & sign!
     const rightWall = new THREE.Mesh(
       new THREE.BoxGeometry(0.22, chuteH, chuteD),
       acrylicMat
     );
-    rightWall.position.set(chuteX + chuteW * 0.5, -halfH + chuteH * 0.5, chuteZ);
+    rightWall.position.set(chuteX + CHUTE_HALF_W, -halfH + chuteH * 0.5, chuteZ);
+    rightWall.renderOrder = 6;
     this.root.add(rightWall);
 
     const backWall = new THREE.Mesh(
       new THREE.BoxGeometry(chuteW, chuteH, 0.22),
       acrylicMat
     );
-    backWall.position.set(chuteX, -halfH + chuteH * 0.5, chuteZ - chuteD * 0.5);
+    backWall.position.set(chuteX, -halfH + chuteH * 0.5, chuteZ - CHUTE_HALF_D);
+    backWall.renderOrder = 5;
     this.root.add(backWall);
 
+    const frontWall = new THREE.Mesh(
+      new THREE.BoxGeometry(chuteW, chuteH, 0.2),
+      acrylicMat
+    );
+    frontWall.position.set(chuteX, -halfH + chuteH * 0.5, chuteZ + CHUTE_HALF_D);
+    frontWall.renderOrder = 8;
+    this.root.add(frontWall);
+
     const postPositions: Array<[number, number]> = [
-      [chuteX + chuteW * 0.5, chuteZ + chuteD * 0.5],
-      [chuteX + chuteW * 0.5, chuteZ - chuteD * 0.5],
-      [chuteX - chuteW * 0.5, chuteZ - chuteD * 0.5],
+      [chuteX + CHUTE_HALF_W, chuteZ + CHUTE_HALF_D],
+      [chuteX - CHUTE_HALF_W, chuteZ + CHUTE_HALF_D],
+      [chuteX + CHUTE_HALF_W, chuteZ - CHUTE_HALF_D],
+      [chuteX - CHUTE_HALF_W, chuteZ - CHUTE_HALF_D],
     ];
     for (const [px, pz] of postPositions) {
       const post = new THREE.Mesh(
@@ -645,58 +867,52 @@ export class PokemonThemeCabinet implements CabinetController {
       new THREE.BoxGeometry(0.32, 0.26, chuteD + 0.2),
       whiteMat
     );
-    rightBase.position.set(chuteX + chuteW * 0.5, -halfH + 0.13, chuteZ);
+    rightBase.position.set(chuteX + CHUTE_HALF_W, -halfH + 0.13, chuteZ);
     const backBase = new THREE.Mesh(
       new THREE.BoxGeometry(chuteW + 0.2, 0.26, 0.32),
       whiteMat
     );
-    backBase.position.set(chuteX, -halfH + 0.13, chuteZ - chuteD * 0.5);
-    this.root.add(rightBase, backBase);
+    backBase.position.set(chuteX, -halfH + 0.13, chuteZ - CHUTE_HALF_D);
+    const frontBase = new THREE.Mesh(
+      new THREE.BoxGeometry(chuteW + 0.2, 0.26, 0.32),
+      whiteMat
+    );
+    frontBase.position.set(chuteX, -halfH + 0.13, chuteZ + CHUTE_HALF_D);
+    this.root.add(rightBase, backBase, frontBase);
 
     const rightLip = new THREE.Mesh(
       new THREE.BoxGeometry(0.22, 0.18, chuteD),
       cobaltMat
     );
-    rightLip.position.set(chuteX + chuteW * 0.5, -halfH + chuteH + 0.05, chuteZ);
+    rightLip.position.set(chuteX + CHUTE_HALF_W, -halfH + chuteH + 0.05, chuteZ);
     const backLip = new THREE.Mesh(
       new THREE.BoxGeometry(chuteW, 0.18, 0.22),
       cobaltMat
     );
-    backLip.position.set(chuteX, -halfH + chuteH + 0.05, chuteZ - chuteD * 0.5);
-    this.root.add(rightLip, backLip);
-
-    const pit = new THREE.Mesh(
-      new THREE.BoxGeometry(chuteW - 0.45, 0.16, chuteD - 0.45),
-      new THREE.MeshStandardMaterial({ color: 0x132036, roughness: 0.9 })
+    backLip.position.set(chuteX, -halfH + chuteH + 0.05, chuteZ - CHUTE_HALF_D);
+    const frontLip = new THREE.Mesh(
+      new THREE.BoxGeometry(chuteW, 0.18, 0.22),
+      cobaltMat
     );
-    pit.position.set(chuteX, -halfH + 0.05, chuteZ);
-    this.root.add(pit);
+    frontLip.position.set(chuteX, -halfH + chuteH + 0.05, chuteZ + CHUTE_HALF_D);
+    this.root.add(rightLip, backLip, frontLip);
 
-    const pitRim = new THREE.Mesh(
-      new THREE.BoxGeometry(chuteW - 0.28, 0.08, chuteD - 0.28),
-      new THREE.MeshBasicMaterial({ color: 0x4db5ff })
-    );
-    pitRim.position.set(chuteX, -halfH + 0.01, chuteZ);
-    this.root.add(pitRim);
-
-    // Mount crisp PRIZE DROP badge cleanly on the inner back acrylic wall of the chute
-    // so it stays 100% readable & unclipped above the bottom HUD bar across all peek angles!
+    // Mount crisp opaque PRIZE DROP sign in the upper band of the FRONT acrylic guard glass
+    // (flush below the cobalt rim, 100% clear above bottom HUD bar & keeping falling plushies BEHIND the glass!)
     const badgeTex = createChuteBadgeTexture();
     const badge = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.4, 1.52),
+      new THREE.PlaneGeometry(3.45, 1.08),
       new THREE.MeshBasicMaterial({
         map: badgeTex,
         transparent: true,
+        depthWrite: true,
       })
     );
-    badge.position.set(chuteX, -halfH + 1.55, chuteZ - chuteD * 0.5 + 0.15);
+    badge.position.set(chuteX, -halfH + 2.1, chuteZ + CHUTE_HALF_D + 0.13);
+    badge.renderOrder = 10;
     this.root.add(badge);
   }
 
-  /**
-   * Cohesive, richly detailed left (Mystic Twilight / Master Ball) & right (Golden Plains / Great Ball)
-   * sister arcade bays with real floors, display podiums, chrome rails, articulated claws & grounded plushies!
-   */
   private buildAdjacentCabinets(): void {
     const { mainWidth: w, height: h, depth: d } = this.dims;
     const sideBayW = 24;
@@ -712,7 +928,10 @@ export class PokemonThemeCabinet implements CabinetController {
         backdropUrl: '/assets/backdrop-left.jpg',
         fallback: ['#7f66d8', '#b898f2', '#e4cdfc'] as [string, string, string],
         tint: 'rgba(116, 86, 204, 0.35)',
-        bottomLift: ['rgba(94, 70, 186, 0.22)', 'rgba(156, 124, 224, 0.38)'] as [string, string],
+        bottomLift: ['rgba(94, 70, 186, 0.22)', 'rgba(156, 124, 224, 0.38)'] as [
+          string,
+          string,
+        ],
         frameHex: 0x6248ad,
         clawTopHex: 0x7645b8,
         floorPalette: {
@@ -730,7 +949,10 @@ export class PokemonThemeCabinet implements CabinetController {
         backdropUrl: '/assets/backdrop-right.jpg',
         fallback: ['#f5b47c', '#fce0a8', '#c2e8d2'] as [string, string, string],
         tint: 'rgba(232, 146, 78, 0.28)',
-        bottomLift: ['rgba(228, 134, 72, 0.2)', 'rgba(140, 206, 168, 0.34)'] as [string, string],
+        bottomLift: ['rgba(228, 134, 72, 0.2)', 'rgba(140, 206, 168, 0.34)'] as [
+          string,
+          string,
+        ],
         frameHex: 0xd9793e,
         clawTopHex: 0x2673d8,
         floorPalette: {
@@ -776,7 +998,6 @@ export class PokemonThemeCabinet implements CabinetController {
       floor.receiveShadow = true;
       bay.add(floor);
 
-      // Matching rear display podium inside sister bay so plushies sit on tiered stage!
       const podiumH = 1.9;
       const podiumD = 13.0;
       const sisterPodium = new THREE.Mesh(
@@ -801,7 +1022,6 @@ export class PokemonThemeCabinet implements CabinetController {
       ceiling.position.set(0, h * 0.5 + 0.4, -d * 0.5);
       bay.add(ceiling);
 
-      // Contrast-balanced sister backlit mural (slightly dimmer than hero main bay)
       const backMat = this.loadBackdropMaterial(
         cfg.backdropUrl,
         cfg.fallback,
@@ -835,7 +1055,6 @@ export class PokemonThemeCabinet implements CabinetController {
       bottomBar.position.set(0, -h * 0.5 - 0.18, -0.35);
       bay.add(bottomBar);
 
-      // Overhead LED bar + chrome gantry rail + articulated Pokéball-style sister claw!
       const sisterLed = new THREE.Mesh(
         new THREE.BoxGeometry(sideBayW - 4, 0.12, 1.1),
         new THREE.MeshBasicMaterial({ color: 0xfbfdff })
@@ -843,7 +1062,6 @@ export class PokemonThemeCabinet implements CabinetController {
       sisterLed.position.set(0, h * 0.5 - 0.08, -14);
       bay.add(sisterLed);
 
-      // Full-span chrome gantry rail anchored cleanly into BOTH inner & outer bay walls (zero floating ends!)
       const railChrome = new THREE.MeshStandardMaterial({
         color: 0xdde7f4,
         roughness: 0.14,
@@ -862,7 +1080,11 @@ export class PokemonThemeCabinet implements CabinetController {
           new THREE.BoxGeometry(0.55, 1.1, 0.8),
           frameMat
         );
-        endMount.position.set(endSign * (sideBayW * 0.5 - 0.15), h * 0.5 - 0.95, -15.0);
+        endMount.position.set(
+          endSign * (sideBayW * 0.5 - 0.15),
+          h * 0.5 - 0.95,
+          -15.0
+        );
         bay.add(endMount);
       }
 
@@ -870,11 +1092,10 @@ export class PokemonThemeCabinet implements CabinetController {
       sisterClaw.position.set(-cfg.sign * 5.2, h * 0.5 - 1.3, -15.0);
       bay.add(sisterClaw);
 
-      // Diagonally staggered sister plushies so front & mid rows NEVER stack head-on-head!
       const placements: Array<[number, number, number]> = [
-        [-cfg.sign * 5.2, -h * 0.5, -11.2],
-        [-cfg.sign * 2.1, -h * 0.5, -20.4],
-        [-cfg.sign * 8.6, -h * 0.5 + podiumH, -29.2],
+        [-cfg.sign * 4.4, -h * 0.5, -11.2],
+        [-cfg.sign * 8.0, -h * 0.5, -20.4],
+        [-cfg.sign * 6.0, -h * 0.5 + podiumH, -29.2],
       ];
       cfg.plushIds.forEach((id, idx) => {
         const mini = createPokemonPlushie(id);
@@ -889,9 +1110,6 @@ export class PokemonThemeCabinet implements CabinetController {
     }
   }
 
-  /**
-   * Sister bay articulated curved 3-prong Pokéball claw (eliminates simple sphere+sticks look).
-   */
   private createArticulatedMiniClaw(
     topDomeHex: number,
     accentHex: number
@@ -1008,7 +1226,12 @@ export class PokemonThemeCabinet implements CabinetController {
     this.root.add(this.gridGroup);
   }
 
-  private buildPokeballGantryAndClaw(): THREE.Group {
+  private buildPokeballGantryAndClaw(): {
+    cord: THREE.Mesh;
+    collar: THREE.Mesh;
+    guideLine: THREE.Mesh;
+    reticle: THREE.Group;
+  } {
     const { mainWidth: w, height: h, depth: d } = this.dims;
     const railY = h * 0.5 - 1.15;
 
@@ -1029,7 +1252,6 @@ export class PokemonThemeCabinet implements CabinetController {
       metalness: 0.82,
     });
 
-    // Twin gleaming chrome Z-rails anchored flush from front header beam to rear wall (zero floating cut-offs!)
     for (const sign of [-1, 1]) {
       const zRail = new THREE.Mesh(
         new THREE.CylinderGeometry(0.26, 0.26, d, 18),
@@ -1039,7 +1261,6 @@ export class PokemonThemeCabinet implements CabinetController {
       zRail.position.set(sign * (w * 0.5 - 1.25), railY, -d * 0.5);
       this.root.add(zRail);
 
-      // Solid rear & front wall/ceiling mounting brackets seated flush against surfaces
       for (const zBracket of [-0.6, -d + 0.35]) {
         const bracket = new THREE.Mesh(
           new THREE.BoxGeometry(0.76, 1.35, 0.72),
@@ -1050,7 +1271,6 @@ export class PokemonThemeCabinet implements CabinetController {
       }
     }
 
-    // Gleaming chrome X-bridge with cobalt slider trucks
     const bridgeBar = new THREE.Mesh(
       new THREE.CylinderGeometry(0.28, 0.28, w - 2.1, 18),
       chromeMat
@@ -1070,7 +1290,6 @@ export class PokemonThemeCabinet implements CabinetController {
     this.xBridge.position.set(0, railY - 0.45, this.clawPos.z);
     this.root.add(this.xBridge);
 
-    // Sculpted white-and-cobalt carriage housing with visible top pulley wheel
     const carriageMain = new THREE.Mesh(
       new THREE.BoxGeometry(3.25, 1.15, 2.35),
       new THREE.MeshPhysicalMaterial({
@@ -1101,14 +1320,16 @@ export class PokemonThemeCabinet implements CabinetController {
       winchDrum
     );
 
-    // Pendulum pivot under carriage
+    // Pendulum pivot right under winch drum (world y = +8.75)
     this.clawPendulum.position.set(0, -0.65, 0);
 
+    // Dynamically scaled steel suspension cable (unit height 1.0 scaled to cableLength)
     const cord = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.085, 0.085, 2.25, 10),
+      new THREE.CylinderGeometry(0.085, 0.085, 1.0, 10),
       chromeMat
     );
-    cord.position.y = -1.12;
+    cord.scale.y = 2.25;
+    cord.position.y = -1.125;
     this.clawPendulum.add(cord);
 
     const collar = new THREE.Mesh(
@@ -1118,9 +1339,8 @@ export class PokemonThemeCabinet implements CabinetController {
     collar.position.y = -2.25;
     this.clawPendulum.add(collar);
 
-    // Glossy Pokéball Claw Dome
-    const hub = new THREE.Group();
-    hub.position.y = -3.35;
+    // Glossy Pokéball Claw Hub
+    this.clawHub.position.y = -3.35;
 
     const topDome = new THREE.Mesh(
       new THREE.SphereGeometry(1.26, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.47),
@@ -1171,18 +1391,19 @@ export class PokemonThemeCabinet implements CabinetController {
     btnCore.rotation.x = Math.PI * 0.5;
     btnCore.position.z = 1.26;
 
-    hub.add(topDome, botDome, equator, btnRing, btnCore);
+    this.clawHub.add(topDome, botDome, equator, btnRing, btnCore);
 
-    // 3 sculpted CURVED Japanese UFO Catcher chrome prongs + blue silicone grip tips!
+    // 3 articulated curved chrome Japanese UFO Catcher prongs rotated to (-30°, +90°, +210°):
+    // 1 back prong at -Z + 2 symmetric front-left/front-right prongs cleanly framing every plushie's face!
     const gripTipMat = new THREE.MeshPhysicalMaterial({
       color: 0x266bd9,
       roughness: 0.45,
       clearcoat: 0.4,
     });
     for (let i = 0; i < 3; i++) {
-      const angle = (i * Math.PI * 2) / 3 + Math.PI / 6;
-      const arm = new THREE.Group();
-      arm.rotation.y = angle;
+      const angle = (i * Math.PI * 2) / 3 - Math.PI / 6;
+      const armMount = new THREE.Group();
+      armMount.rotation.y = angle;
 
       const hinge = new THREE.Mesh(
         new THREE.CylinderGeometry(0.23, 0.23, 0.34, 14),
@@ -1190,46 +1411,62 @@ export class PokemonThemeCabinet implements CabinetController {
       );
       hinge.rotation.x = Math.PI * 0.5;
       hinge.position.set(0.7, -0.76, 0);
+      armMount.add(hinge);
 
-      // Smooth outward-bowing then inward-hooking Japanese UFO Catcher arc
+      const pivot = new THREE.Group();
+      pivot.position.set(0.7, -0.76, 0);
+
+      // Roomier 3.95cm bowed embrace profile (elbow r = 2.05cm, neutral tip r = 0.92cm)
       const prongCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0.7, -0.78, 0),
-        new THREE.Vector3(1.58, -1.65, 0),
-        new THREE.Vector3(1.74, -2.55, 0),
-        new THREE.Vector3(1.24, -3.55, 0),
-        new THREE.Vector3(0.76, -4.15, 0),
+        new THREE.Vector3(0.0, -0.02, 0),
+        new THREE.Vector3(1.12, -1.05, 0),
+        new THREE.Vector3(1.35, -2.08, 0),
+        new THREE.Vector3(0.82, -3.22, 0),
+        new THREE.Vector3(0.22, -3.92, 0),
       ]);
       const prongMesh = new THREE.Mesh(
-        new THREE.TubeGeometry(prongCurve, 22, 0.135, 10, false),
+        new THREE.TubeGeometry(prongCurve, 24, 0.135, 10, false),
         chromeMat
       );
       prongMesh.castShadow = true;
 
-      // Subtle elbow pivot collar ring
       const elbowCollar = new THREE.Mesh(
         new THREE.SphereGeometry(0.22, 12, 10),
         cobaltMat
       );
-      elbowCollar.position.set(1.72, -2.42, 0);
+      elbowCollar.position.set(1.34, -1.96, 0);
 
-      // Curved silicone grip shoe at claw tip
       const tip = new THREE.Mesh(
         new THREE.CapsuleGeometry(0.18, 0.36, 8, 12),
         gripTipMat
       );
-      tip.position.set(0.7, -4.18, 0);
+      tip.position.set(0.16, -3.95, 0);
       tip.rotation.z = -0.82;
 
-      arm.add(hinge, prongMesh, elbowCollar, tip);
-      hub.add(arm);
+      pivot.add(prongMesh, elbowCollar, tip);
+      armMount.add(pivot);
+      this.clawHub.add(armMount);
+      this.prongPivots.push(pivot);
     }
 
-    this.clawPendulum.add(hub);
+    this.clawPendulum.add(this.clawHub);
     this.gantryCarriage.add(this.clawPendulum);
     this.gantryCarriage.position.set(this.clawPos.x, 0, 0);
     this.xBridge.add(this.gantryCarriage);
 
-    // Subtle glowing positioning reticle + soft drop shadow projected onto floor directly below claw
+    // Subtle translucent vertical alignment beam during IDLE so head-peek Z alignment feels magical!
+    const guideLine = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.04, 0.04, 1.0, 8),
+      new THREE.MeshBasicMaterial({
+        color: 0x4ca2ff,
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+      })
+    );
+    this.root.add(guideLine);
+
+    // Glowing floor target reticle directly beneath claw
     const reticle = new THREE.Group();
     const clawFloorShadow = createContactShadowMesh(1.4, 1.4, 0.38);
     const outerRing = new THREE.Mesh(
@@ -1237,7 +1474,7 @@ export class PokemonThemeCabinet implements CabinetController {
       new THREE.MeshBasicMaterial({
         color: 0x2c78eb,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.68,
         side: THREE.DoubleSide,
       })
     );
@@ -1249,7 +1486,7 @@ export class PokemonThemeCabinet implements CabinetController {
       new THREE.MeshBasicMaterial({
         color: 0xf4be3c,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.88,
         side: THREE.DoubleSide,
       })
     );
@@ -1259,24 +1496,19 @@ export class PokemonThemeCabinet implements CabinetController {
     reticle.add(clawFloorShadow, outerRing, innerRing);
     reticle.position.set(this.clawPos.x, -h * 0.5 + 0.03, this.clawPos.z);
     this.root.add(reticle);
-    return reticle;
+
+    return { cord, collar, guideLine, reticle };
   }
 
-  /**
-   * Arranges all 9 sculpted Pokémon Legends plushies across 3 crisp Z-depth tiers.
-   * Rowlet sits on a sleek pastel acrylic mini-riser behind/clear of the lowered prize chute,
-   * eliminating all chute-bar occlusion from every peek angle!
-   */
   private buildPokemonPlushies(): THREE.Group {
     const floorY = -this.dims.height * 0.5;
     const podiumY = floorY + 2.0;
     const pedestalTopY = podiumY + 1.48;
 
-    // Sleek circular acrylic display riser for Rowlet (lifted cleanly clear of the low 2.65cm chute rim!)
+    // Rowlet's crystal circular acrylic display riser
     const rowletRiserH = 1.95;
-    const rowletPos: [number, number, number] = [-9.2, floorY + rowletRiserH, -18.4];
     const riserGroup = new THREE.Group();
-    riserGroup.position.set(rowletPos[0], floorY, rowletPos[2]);
+    riserGroup.position.set(-9.2, floorY, -18.4);
     riserGroup.add(createContactShadowMesh(2.35, 2.35, 0.65));
     const riserCyl = new THREE.Mesh(
       new THREE.CylinderGeometry(2.05, 2.25, rowletRiserH, 28),
@@ -1304,53 +1536,60 @@ export class PokemonThemeCabinet implements CabinetController {
     riserGroup.add(riserCyl, riserRing);
     this.root.add(riserGroup);
 
-    const placements: Array<{
-      id: string;
-      pos: [number, number, number];
-      scale: number;
-      rotY: number;
-      isFloating?: boolean;
-    }> = [
-      // Front tier (z = -9.2 to -11.5) — strong foreground parallax heroes
-      { id: 'pikachu', pos: [1.85, floorY, -9.2], scale: 1.06, rotY: -0.18 },
-      { id: 'piplup', pos: [9.1, floorY, -10.8], scale: 0.96, rotY: -0.34 },
-      { id: 'cyndaquil', pos: [-3.5, floorY, -11.5], scale: 0.96, rotY: 0.46 },
+    for (const spec of MAIN_PLUSH_SPECS) {
+      const meta = POKEMON_CAST.find((m) => m.id === spec.id) ?? POKEMON_CAST[0];
+      const group = createPokemonPlushie(spec.id);
+      group.name = `plush-${spec.id}`;
+      group.scale.setScalar(spec.scale);
+      group.position.set(
+        spec.initialPos[0],
+        spec.initialPos[1],
+        spec.initialPos[2]
+      );
+      group.rotation.y = spec.initialRotY;
 
-      // Mid tier (z = -18.4 to -18.8) — Oshawott shifted slightly right so Pikachu's tail never blocks its shell!
-      { id: 'rowlet', pos: rowletPos, scale: 0.96, rotY: 0.28 },
-      { id: 'eevee', pos: [-1.5, floorY, -18.8], scale: 1.02, rotY: 0.16 },
-      { id: 'oshawott', pos: [6.45, floorY, -18.5], scale: 0.98, rotY: -0.22 },
-
-      // Rear elevated podium tier (z = -29.2 to -30.2)
-      { id: 'gengar', pos: [-7.4, podiumY, -29.2], scale: 1.05, rotY: 0.22 },
-      {
-        id: 'mew',
-        pos: [0.0, pedestalTopY + 0.36, -29.5],
-        scale: 1.0,
-        rotY: 0.0,
-        isFloating: true,
-      },
-      { id: 'snorlax', pos: [7.4, podiumY, -30.2], scale: 1.02, rotY: -0.22 },
-    ];
-
-    for (const p of placements) {
-      const meta = POKEMON_CAST.find((m) => m.id === p.id) ?? POKEMON_CAST[0];
-      const group = createPokemonPlushie(p.id);
-      group.name = `plush-${p.id}`;
-      group.scale.setScalar(p.scale);
-      group.position.set(p.pos[0], p.pos[1], p.pos[2]);
-      group.rotation.y = p.rotY;
+      // Detach static base shadow into a dynamic floor-projected shadow disc so lifted plushies never carry floating dark discs!
+      const embeddedShadow = group.getObjectByName('contact-shadow') as
+        | THREE.Mesh
+        | undefined;
+      let dynamicShadow: THREE.Mesh;
+      let baseOpacity = 0.85;
+      if (embeddedShadow) {
+        group.remove(embeddedShadow);
+        dynamicShadow = embeddedShadow;
+        dynamicShadow.scale.setScalar(spec.scale);
+        const mat = dynamicShadow.material as THREE.MeshBasicMaterial;
+        baseOpacity = mat.opacity;
+      } else {
+        dynamicShadow = createContactShadowMesh(
+          spec.bodyRadius * 1.1,
+          spec.bodyRadius * 1.1,
+          0.65
+        );
+        baseOpacity = 0.65;
+      }
+      dynamicShadow.position.set(
+        spec.initialPos[0],
+        spec.initialPos[1] + 0.03,
+        spec.initialPos[2]
+      );
+      this.root.add(dynamicShadow);
       this.root.add(group);
-      this.plushies.push({
-        group,
-        meta,
-        baseY: p.pos[1],
-        isFloating: p.isFloating,
+
+      this.managedPlushies.set(spec.id, {
+        instance: {
+          group,
+          meta,
+          baseY: spec.initialPos[1],
+          isFloating: spec.isFloating,
+        },
+        dynamicShadow,
+        baseShadowOpacity: baseOpacity,
+        baseShadowScale: dynamicShadow.scale.clone(),
       });
     }
 
-    // Golden 4-point Legends sparkles arranged cleanly along a REAR-HALO arc behind & flanking Mew
-    // (never crosses in front of Mew's face from any left/right/up peek angle!)
+    // Golden rear halo sparkles behind Mew's pedestal
     const sparkleGroup = new THREE.Group();
     sparkleGroup.position.set(0, pedestalTopY + 2.5, -30.8);
     const starMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
@@ -1372,15 +1611,95 @@ export class PokemonThemeCabinet implements CabinetController {
     return sparkleGroup;
   }
 
+  /**
+   * Synchronizes every 3D visual element (gantry, steel cable, 3 curved prongs,
+   * alignment guide, all 9 plushies & dynamic floor shadows) from live Rapier3D physics.
+   */
+  public syncFromPhysics(
+    snap: ClawSimulationSnapshot,
+    elapsedSec: number
+  ): void {
+    // 1) Gantry X/Z & damped pendulum sway
+    this.clawPos.x = snap.clawX;
+    this.clawPos.z = snap.clawZ;
+    this.xBridge.position.z = snap.clawZ;
+    this.gantryCarriage.position.x = snap.clawX;
+    this.clawPendulum.rotation.x = snap.swayX;
+    this.clawPendulum.rotation.z = snap.swayZ;
+
+    // 2) Continuous taut steel suspension cable & Pokéball hub vertical drop
+    const cableLen = 2.25 + snap.cableDrop;
+    this.cordMesh.scale.y = cableLen;
+    this.cordMesh.position.y = -cableLen * 0.5;
+    this.collarMesh.position.y = -cableLen;
+    this.clawHub.position.y = -3.35 - snap.cableDrop;
+
+    // 3) Articulated 3 curved prongs rotating independently on their hinge pivots
+    for (let i = 0; i < this.prongPivots.length; i++) {
+      this.prongPivots[i].rotation.z = snap.prongAngles[i] ?? snap.prongAngle;
+    }
+
+    // 4) Floor target reticle & subtle vertical drop laser guide during IDLE
+    const surfY = snap.surfaceYBelowClaw;
+    this.targetReticle.position.set(snap.clawX, surfY + 0.03, snap.clawZ);
+    const pulse = 1 + Math.sin(elapsedSec * 3.8) * 0.06;
+    this.targetReticle.scale.set(pulse, 1, pulse);
+    this.targetReticle.visible = snap.phase === 'IDLE' || snap.phase === 'LOWERING';
+
+    const showGuide = snap.phase === 'IDLE';
+    this.dropGuideLine.visible = showGuide;
+    if (showGuide) {
+      const topY = snap.lowestTipY;
+      const botY = surfY + 0.08;
+      const len = Math.max(0.2, topY - botY);
+      this.dropGuideLine.scale.y = len;
+      this.dropGuideLine.position.set(snap.clawX, (topY + botY) * 0.5, snap.clawZ);
+    }
+
+    // 5) Sync all 9 dynamic Rapier3D Pokémon plushies + floor-projected shadows!
+    for (const ps of snap.plushStates) {
+      const managed = this.managedPlushies.get(ps.id);
+      if (!managed) continue;
+
+      const { instance, dynamicShadow, baseShadowOpacity, baseShadowScale } =
+        managed;
+      // Hide cleanly once completely below the chute drop shaft floor rim
+      const disappearedInShaft = ps.captured && ps.pos.y < CABINET_FLOOR_Y - 5.2;
+      instance.group.visible = !disappearedInShaft;
+
+      instance.group.position.set(ps.pos.x, ps.pos.y, ps.pos.z);
+      instance.group.quaternion.set(ps.quat.x, ps.quat.y, ps.quat.z, ps.quat.w);
+
+      // Keep grounded shadow pinned to deck/podium directly under plush, smoothly fading as it rises!
+      const inChuteHole = ps.surfaceY < CABINET_FLOOR_Y - 1.0;
+      dynamicShadow.visible = !ps.captured && !inChuteHole;
+      if (dynamicShadow.visible) {
+        dynamicShadow.position.set(ps.pos.x, ps.surfaceY + 0.03, ps.pos.z);
+        const fade = Math.max(0.14, 1 - ps.liftHeight / 10.5);
+        const shrink = Math.max(0.55, 1 - ps.liftHeight / 24.0);
+        dynamicShadow.scale
+          .copy(baseShadowScale)
+          .multiplyScalar(shrink);
+        (dynamicShadow.material as THREE.MeshBasicMaterial).opacity =
+          baseShadowOpacity * fade;
+      }
+    }
+
+    // 6) Twinkle golden rear halo sparkles behind Mew
+    this.sparkles.children.forEach((star, idx) => {
+      const s = 0.85 + Math.sin(elapsedSec * 3.0 + idx * 1.1) * 0.22;
+      star.scale.set(0.68 * s, 1.4 * s, 0.68 * s);
+      star.rotation.y = elapsedSec * 1.4 + idx;
+    });
+  }
+
   setGridVisible(visible: boolean): void {
     this.gridGroup.visible = visible;
   }
 
   updateGantry(inputX: number, inputZ: number, dtSec: number): void {
+    // Fallback preview gantry movement when Rapier world is still initializing
     const speed = 13.5;
-    const prevX = this.clawPos.x;
-    const prevZ = this.clawPos.z;
-
     this.clawPos.x = Math.min(
       this.clawBounds.maxX,
       Math.max(this.clawBounds.minX, this.clawPos.x + inputX * speed * dtSec)
@@ -1389,54 +1708,15 @@ export class PokemonThemeCabinet implements CabinetController {
       this.clawBounds.maxZ,
       Math.max(this.clawBounds.minZ, this.clawPos.z + inputZ * speed * dtSec)
     );
-
-    const movedX = (this.clawPos.x - prevX) / Math.max(dtSec, 1 / 120);
-    const movedZ = (this.clawPos.z - prevZ) / Math.max(dtSec, 1 / 120);
-
-    this.swayVel.z += movedX * 0.055 * dtSec;
-    this.swayVel.x -= movedZ * 0.055 * dtSec;
-
     this.xBridge.position.z = this.clawPos.z;
     this.gantryCarriage.position.x = this.clawPos.x;
-
-    const onPodium = this.clawPos.z < -this.dims.depth + 13.8;
-    this.targetReticle.position.set(
-      this.clawPos.x,
-      -this.dims.height * 0.5 + (onPodium ? 2.03 : 0.03),
-      this.clawPos.z
-    );
   }
 
-  updateAnimation(dtSec: number, elapsedSec: number): void {
-    const k = 18.0;
-    const damp = 4.2;
-    this.swayVel.x += (-k * this.swayAngle.x - damp * this.swayVel.x) * dtSec;
-    this.swayVel.z += (-k * this.swayAngle.z - damp * this.swayVel.z) * dtSec;
-    this.swayAngle.x = Math.max(
-      -0.25,
-      Math.min(0.25, this.swayAngle.x + this.swayVel.x * dtSec)
-    );
-    this.swayAngle.z = Math.max(
-      -0.25,
-      Math.min(0.25, this.swayAngle.z + this.swayVel.z * dtSec)
-    );
-    this.clawPendulum.rotation.x = this.swayAngle.x;
-    this.clawPendulum.rotation.z = this.swayAngle.z;
-
-    for (const p of this.plushies) {
-      if (p.isFloating) {
-        p.group.position.y = p.baseY + Math.sin(elapsedSec * 2.1) * 0.22;
-        p.group.rotation.y = Math.sin(elapsedSec * 0.9) * 0.1;
-      }
-    }
-    // Gentle vertical twinkle on rear halo sparkles (stays strictly behind Mew!)
+  updateAnimation(_dtSec: number, elapsedSec: number): void {
     this.sparkles.children.forEach((star, idx) => {
       const s = 0.85 + Math.sin(elapsedSec * 3.0 + idx * 1.1) * 0.22;
       star.scale.set(0.68 * s, 1.4 * s, 0.68 * s);
       star.rotation.y = elapsedSec * 1.4 + idx;
     });
-
-    const pulse = 1 + Math.sin(elapsedSec * 3.8) * 0.06;
-    this.targetReticle.scale.set(pulse, 1, pulse);
   }
 }

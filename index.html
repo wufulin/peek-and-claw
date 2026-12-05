@@ -25,6 +25,8 @@
         </div>
 
         <div class="hud-pills">
+          <div class="metric-pill" id="capture-pill">捕获: <strong class="ok">0 / 9</strong></div>
+          <div class="metric-pill" id="claw-state-pill">爪态: <strong>加载物理中</strong></div>
           <div class="metric-pill" id="fps-pill">FPS: <strong>--</strong></div>
           <div class="metric-pill" id="jitter-pill">抖动: <strong>-- px</strong></div>
           <div class="metric-pill" id="mode-pill">模式: <strong>初始化中</strong></div>
@@ -37,24 +39,36 @@
         </div>
       </header>
 
-      <!-- Bottom controls hint / preview claw move -->
+      <!-- Capture / Slip celebratory toast -->
+      <div class="capture-toast" id="capture-toast" hidden>
+        <span id="capture-toast-text"></span>
+      </div>
+
+      <!-- Bottom controls hint / arcade drop trigger -->
       <footer class="hud-bottom">
         <div class="controls-bar">
+          <button class="arcade-drop-btn" id="btn-drop-claw" title="快捷键 Space：下爪抓取">
+            🔴 下爪抓取 (Space)
+          </button>
+          <button class="mode-chip" id="btn-reset-plush" title="快捷键 R：重置全部玩偶">
+            🔄 重置 (R)
+          </button>
+          <span class="divider"></span>
           <button class="mode-chip active" data-source="camera" id="src-camera">
-            📷 前置摄像头
+            📷 摄像头
           </button>
           <button class="mode-chip" data-source="drag" id="src-drag">
-            🖱️ 鼠标拖拽
+            🖱️ 拖拽
           </button>
           <button class="mode-chip" data-source="dummy-sweep" id="src-dummy-sweep">
             🤖 假人扫视
           </button>
           <button class="mode-chip" data-source="dummy-static" id="src-dummy-static">
-            🧪 假人静止测抖
+            🧪 测抖
           </button>
           <span class="divider"></span>
           <span class="hint-text">
-            WASD / 方向键预演天车移动 · <strong>C</strong> 居中校准 · 歪头观察前后深度差
+            <strong>WASD</strong> / 方向键移动天车 · <strong>Space</strong> 抓取 · <strong>C</strong> 校准
           </span>
         </div>
       </footer>
