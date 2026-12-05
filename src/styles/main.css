@@ -107,17 +107,87 @@ body,
   color: var(--text-muted);
 }
 
-.hud-pills {
+.hud-top-tray {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 6px;
   pointer-events: auto;
 }
 
+.hud-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  animation: hudTrayIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hud-top-tray.collapsed .hud-pills {
+  display: none;
+}
+
+.hud-fold-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border-glass);
+  background: var(--bg-glass);
+  backdrop-filter: blur(12px);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.hud-fold-btn strong.ok {
+  color: var(--ok);
+}
+
+.hud-fold-btn:hover {
+  background: rgba(28, 48, 82, 0.88);
+  border-color: rgba(130, 195, 255, 0.55);
+  transform: translateY(-1px);
+}
+
+.hud-top-tray.collapsed .fold-when-expanded,
+.hud-top-tray:not(.collapsed) .fold-when-collapsed,
+.controls-bar.collapsed .fold-when-expanded,
+.controls-bar:not(.collapsed) .fold-when-collapsed {
+  display: none;
+}
+
+@keyframes hudTrayIn {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes hudBottomTrayIn {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 .metric-pill {
-  padding: 7px 11px;
+  padding: 6px 9px;
   border-radius: 10px;
   background: var(--bg-glass);
   backdrop-filter: blur(12px);
@@ -151,7 +221,7 @@ body,
 }
 
 .hud-btn {
-  padding: 7px 11px;
+  padding: 6px 10px;
   border-radius: 10px;
   border: 1px solid rgba(130, 190, 255, 0.35);
   background: rgba(59, 108, 183, 0.85);
@@ -296,7 +366,7 @@ body,
 .controls-bar {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-wrap: wrap;
   padding: 6px 10px;
   border-radius: 12px;
@@ -304,6 +374,39 @@ body,
   backdrop-filter: blur(12px);
   border: 1px solid var(--border-glass);
   pointer-events: auto;
+}
+
+.controls-bar.collapsed {
+  padding: 0;
+  border: none;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.controls-items {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  animation: hudBottomTrayIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.controls-bar.collapsed .controls-items {
+  display: none;
+}
+
+.controls-bar:not(.collapsed) .bottom-fold-btn {
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: transparent;
+  color: var(--text-muted);
+  backdrop-filter: none;
+}
+
+.controls-bar:not(.collapsed) .bottom-fold-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
 }
 
 .mode-chip {
