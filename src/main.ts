@@ -2,6 +2,11 @@ import './styles/main.css';
 import * as THREE from 'three';
 import { OffAxisCamera } from './camera/OffAxisCamera';
 import { GlassReflection } from './scene/GlassReflection';
+import { createArcadeEnvironment } from './scene/PlushMaterials';
+import {
+  PokemonThemeCabinet,
+  type CabinetController,
+} from './scene/PokemonThemeCabinet';
 import { WhiteboxCabinet } from './scene/WhiteboxCabinet';
 import { HeadTracker } from './tracking/HeadTracker';
 import { HeadPoseStabilizer, softClamp } from './tracking/OneEuroFilter';
@@ -18,9 +23,11 @@ import { DebugPanel } from './ui/DebugPanel';
 
 interface PeekClawDebugApi {
   setSource: (mode: InputSourceMode) => Promise<void>;
+  setTheme: (theme: 'pokemon' | 'whitebox') => void;
   setManualHeadPose: (x: number, y: number, z: number) => void;
   setStabilizationEnabled: (enabled: boolean) => void;
   setDummyNoiseAmplitude: (cm: number) => void;
+  setPipVisible: (visible: boolean) => void;
   calibrateNow: () => void;
   resetJitterWindow: () => void;
   getMetrics: () => RuntimeMetrics;
@@ -116,13 +123,30 @@ function bootstrap(): void {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 0.95;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xd5e4f5);
+  scene.background = new THREE.Color(0xcce2f8);
+  scene.environment = createArcadeEnvironment(renderer);
+  scene.environmentIntensity = 0.56;
 
-  const cabinet = new WhiteboxCabinet();
-  scene.add(cabinet.root);
+  const pokemonCabinet = new PokemonThemeCabinet();
+  const whiteboxCabinet = new WhiteboxCabinet();
+  whiteboxCabinet.root.visible = !config.usePokemonTheme;
+  pokemonCabinet.root.visible = config.usePokemonTheme;
+  scene.add(pokemonCabinet.root);
+  scene.add(whiteboxCabinet.root);
+
+  const getActiveCabinet = (): CabinetController =>
+    config.usePokemonTheme ? pokemonCabinet : whiteboxCabinet;
+
+  const syncThemeVisibility = () => {
+    pokemonCabinet.root.visible = config.usePokemonTheme;
+    whiteboxCabinet.root.visible = !config.usePokemonTheme;
+    pokemonCabinet.setGridVisible(config.showDepthGrid);
+    whiteboxCabinet.setGridVisible(config.showDepthGrid);
+  };
+  syncThemeVisibility();
 
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
   const camera = new OffAxisCamera(config.screenHeightCm, aspect, 1.0, 320.0);
@@ -219,7 +243,7 @@ function bootstrap(): void {
     debugPanelBody,
     config,
     () => {
-      cabinet.setGridVisible(config.showDepthGrid);
+      syncThemeVisibility();
       filteredJitterMeter.reset();
       rawJitterMeter.reset();
     },
@@ -370,6 +394,11 @@ function bootstrap(): void {
   // Expose deterministic test API for Playwright verification scripts
   window.__PEEK_CLAW__ = {
     setSource: setSourceMode,
+    setTheme(theme: 'pokemon' | 'whitebox') {
+      config.usePokemonTheme = theme === 'pokemon';
+      syncThemeVisibility();
+      debugPanel.syncFromConfig();
+    },
     setManualHeadPose(x: number, y: number, z: number) {
       sourceMode = 'dummy-sweep';
       virtualHead.setManualPose(x, y, z);
@@ -400,6 +429,9 @@ function bootstrap(): void {
       filteredJitterMeter.reset();
       rawJitterMeter.reset();
     },
+    setPipVisible(visible: boolean) {
+      cameraPip.style.display = visible ? '' : 'none';
+    },
     calibrateNow,
     resetJitterWindow() {
       filteredJitterMeter.reset();
@@ -409,12 +441,15 @@ function bootstrap(): void {
     getConfig: () => ({ ...config }),
   };
 
+  const startClockMs = performance.now();
+
   const animate = (nowMs: number) => {
     requestAnimationFrame(animate);
 
     const dtMs = Math.max(1, Math.min(100, nowMs - lastFrameMs));
     lastFrameMs = nowMs;
     const dtSec = dtMs / 1000;
+    const elapsedSec = (nowMs - startClockMs) / 1000;
     const instantFps = 1000 / dtMs;
     fpsSmoothed = fpsSmoothed * 0.9 + instantFps * 0.1;
 
@@ -492,11 +527,16 @@ function bootstrap(): void {
     rawCompareCamera.updateOffAxis(clampedRawX, clampedRawY, clampedRawZ);
 
     // 5) Compute live screen-space jitter metrics at cabinet mid-depth anchor
+    const activeCabinet = getActiveCabinet();
     const vw = window.innerWidth;
     const vh = Math.max(1, window.innerHeight);
-    const anchorFiltered = camera.projectToScreenPx(cabinet.jitterAnchor, vw, vh);
+    const anchorFiltered = camera.projectToScreenPx(
+      activeCabinet.jitterAnchor,
+      vw,
+      vh
+    );
     const anchorRaw = rawCompareCamera.projectToScreenPx(
-      cabinet.jitterAnchor,
+      activeCabinet.jitterAnchor,
       vw,
       vh
     );
@@ -506,7 +546,7 @@ function bootstrap(): void {
     );
     const rawJitterPx = rawJitterMeter.push(anchorRaw.x, anchorRaw.y);
 
-    // 6) Preview gantry movement via WASD / Arrow keys
+    // 6) Preview gantry movement via WASD / Arrow keys & subtle ambient motion
     const moveX =
       (keys.has('d') || keys.has('arrowright') ? 1 : 0) -
       (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
@@ -514,8 +554,10 @@ function bootstrap(): void {
       (keys.has('s') || keys.has('arrowdown') ? 1 : 0) -
       (keys.has('w') || keys.has('arrowup') ? 1 : 0);
     if (moveX !== 0 || moveZ !== 0) {
-      cabinet.updateGantry(moveX, moveZ, dtSec);
+      pokemonCabinet.updateGantry(moveX, moveZ, dtSec);
+      whiteboxCabinet.updateGantry(moveX, moveZ, dtSec);
     }
+    pokemonCabinet.updateAnimation(dtSec, elapsedSec);
 
     // 7) Update glass reflection & render scene
     glassReflection.update(

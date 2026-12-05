@@ -25,6 +25,7 @@ const SLIDERS: SliderDef[] = [
 ];
 
 const TOGGLES: ToggleDef[] = [
+  { key: 'usePokemonTheme', label: '宝可梦传说精修主题（取消切回白模）' },
   { key: 'stabilizationEnabled', label: '启用 Deadzone + One-Euro 稳像' },
   { key: 'showGlassReflection', label: '显示前玻璃动态反光层' },
   { key: 'showDepthGrid', label: '显示机台内部深度参照网格' },
