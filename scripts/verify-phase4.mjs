@@ -142,6 +142,38 @@ async function main() {
     });
     await page.waitForTimeout(350);
 
+    // === 0. COLLAPSIBLE TOP & BOTTOM HUD BARS ===
+    const defaultHudState = await page.evaluate(() => window.__PEEK_CLAW__.getHudState());
+    assert(
+      defaultHudState.topCollapsed === true && defaultHudState.bottomCollapsed === true,
+      `Expected both HUD bars collapsed by default, got: ${JSON.stringify(defaultHudState)}`
+    );
+    await page.screenshot({
+      path: path.join(ARTIFACT_DIR, 'phase4-hud-collapsed.png'),
+    });
+
+    // Click top & bottom expand pills to verify interactive expansion
+    await page.click('#btn-toggle-top-hud');
+    await page.click('#btn-toggle-bottom-hud');
+    await page.waitForTimeout(220);
+    const expandedHudState = await page.evaluate(() => window.__PEEK_CLAW__.getHudState());
+    assert(
+      expandedHudState.topCollapsed === false && expandedHudState.bottomCollapsed === false,
+      `Expected both HUD bars expanded after clicking fold toggles, got: ${JSON.stringify(expandedHudState)}`
+    );
+    await page.screenshot({
+      path: path.join(ARTIFACT_DIR, 'phase4-hud-expanded.png'),
+    });
+
+    // Press shortcut U to fold both back cleanly
+    await page.keyboard.press('KeyU');
+    await page.waitForTimeout(150);
+    const refoldedHudState = await page.evaluate(() => window.__PEEK_CLAW__.getHudState());
+    assert(
+      refoldedHudState.topCollapsed === true && refoldedHudState.bottomCollapsed === true,
+      `Expected shortcut U to fold both HUD bars, got: ${JSON.stringify(refoldedHudState)}`
+    );
+
     // === 1. BLIND VINYL BGM SELECTOR & AUDIO ENGINE ===
     await page.evaluate(() => window.__PEEK_CLAW__.openVinylPlayer());
     await page.waitForTimeout(300);

@@ -24,25 +24,36 @@
           </div>
         </div>
 
-        <div class="hud-pills">
-          <button class="metric-pill clickable" id="capture-pill" title="快捷键 P：打开宝可梦图鉴收藏柜">
-            📖 图鉴: <strong class="ok">0 / 9</strong>
-          </button>
-          <div class="metric-pill" id="claw-state-pill">爪态: <strong>加载物理中</strong></div>
-          <div class="metric-pill" id="fps-pill">FPS: <strong>--</strong></div>
-          <div class="metric-pill" id="jitter-pill">抖动: <strong>-- px</strong></div>
-          <div class="metric-pill" id="mode-pill">模式: <strong>初始化中</strong></div>
-          <button class="hud-btn secondary" id="btn-open-vinyl" title="快捷键 B：黑胶盲听选乐与音效设置">
-            💿 选乐
-          </button>
-          <button class="hud-btn icon-only" id="btn-quick-mute" title="快捷键 M：快速静音/恢复">
-            🔊
-          </button>
-          <button class="hud-btn" id="btn-calibrate" title="快捷键 C：以当前坐姿归零校准">
-            🎯 校准 (C)
-          </button>
-          <button class="hud-btn secondary" id="btn-toggle-panel" title="快捷键 H：展开/收起调参面板">
-            ⚙️ 调参
+        <div class="hud-top-tray collapsed" id="hud-top-tray">
+          <div class="hud-pills" id="hud-top-items">
+            <button class="metric-pill clickable" id="capture-pill" title="快捷键 P：打开宝可梦图鉴收藏柜">
+              📖 图鉴: <strong class="ok">0 / 9</strong>
+            </button>
+            <div class="metric-pill" id="claw-state-pill">爪态: <strong>加载物理中</strong></div>
+            <div class="metric-pill" id="fps-pill">FPS: <strong>--</strong></div>
+            <div class="metric-pill" id="jitter-pill">抖动: <strong>-- px</strong></div>
+            <div class="metric-pill" id="mode-pill">模式: <strong>初始化中</strong></div>
+            <button class="hud-btn secondary" id="btn-open-vinyl" title="快捷键 B：黑胶盲听选乐与音效设置">
+              💿 选乐
+            </button>
+            <button class="hud-btn icon-only" id="btn-quick-mute" title="快捷键 M：快速静音/恢复">
+              🔊
+            </button>
+            <button class="hud-btn" id="btn-calibrate" title="快捷键 C：以当前坐姿归零校准">
+              🎯 校准 (C)
+            </button>
+            <button class="hud-btn secondary" id="btn-toggle-panel" title="快捷键 H：展开/收起调参面板">
+              ⚙️ 调参
+            </button>
+          </div>
+          <button
+            class="hud-fold-btn"
+            id="btn-toggle-top-hud"
+            aria-expanded="false"
+            title="展开/折叠顶部状态与工具栏（快捷键 U 一键切换全部）"
+          >
+            <span class="fold-when-collapsed">☰ 工具 · <strong class="ok" id="top-hud-mini-dex">0/9</strong></span>
+            <span class="fold-when-expanded">收起 ▸</span>
           </button>
         </div>
       </header>
@@ -121,32 +132,43 @@
         </div>
       </div>
 
-      <!-- Bottom controls hint / arcade drop trigger -->
+      <!-- Bottom controls hint / arcade drop trigger (collapsible) -->
       <footer class="hud-bottom">
-        <div class="controls-bar">
-          <button class="arcade-drop-btn" id="btn-drop-claw" title="快捷键 Space：下爪抓取">
-            🔴 下爪抓取 (Space)
+        <div class="controls-bar collapsed" id="hud-bottom-tray">
+          <button
+            class="hud-fold-btn bottom-fold-btn"
+            id="btn-toggle-bottom-hud"
+            aria-expanded="false"
+            title="展开/折叠底部操控栏（快捷键 U 一键切换全部）"
+          >
+            <span class="fold-when-collapsed">🕹️ 操控 ▸</span>
+            <span class="fold-when-expanded">◂ 收起</span>
           </button>
-          <button class="mode-chip" id="btn-reset-plush" title="快捷键 R：重置全部玩偶">
-            🔄 重置 (R)
-          </button>
-          <span class="divider"></span>
-          <button class="mode-chip active" data-source="camera" id="src-camera">
-            📷 摄像头
-          </button>
-          <button class="mode-chip" data-source="drag" id="src-drag">
-            🖱️ 拖拽
-          </button>
-          <button class="mode-chip" data-source="dummy-sweep" id="src-dummy-sweep">
-            🤖 假人扫视
-          </button>
-          <button class="mode-chip" data-source="dummy-static" id="src-dummy-static">
-            🧪 测抖
-          </button>
-          <span class="divider"></span>
-          <span class="hint-text">
-            <strong>WASD</strong> / 方向键移动天车 · <strong>Space</strong> 抓取 · <strong>C</strong> 校准
-          </span>
+          <div class="controls-items" id="hud-bottom-items">
+            <button class="arcade-drop-btn" id="btn-drop-claw" title="快捷键 Space：下爪抓取">
+              🔴 下爪抓取 (Space)
+            </button>
+            <button class="mode-chip" id="btn-reset-plush" title="快捷键 R：重置全部玩偶">
+              🔄 重置 (R)
+            </button>
+            <span class="divider"></span>
+            <button class="mode-chip active" data-source="camera" id="src-camera">
+              📷 摄像头
+            </button>
+            <button class="mode-chip" data-source="drag" id="src-drag">
+              🖱️ 拖拽
+            </button>
+            <button class="mode-chip" data-source="dummy-sweep" id="src-dummy-sweep">
+              🤖 假人扫视
+            </button>
+            <button class="mode-chip" data-source="dummy-static" id="src-dummy-static">
+              🧪 测抖
+            </button>
+            <span class="divider"></span>
+            <span class="hint-text">
+              <strong>WASD</strong> / 方向键移动天车 · <strong>Space</strong> 抓取 · <strong>C</strong> 校准
+            </span>
+          </div>
         </div>
       </footer>
 
