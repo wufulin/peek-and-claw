@@ -197,8 +197,8 @@ MacBook / 外接摄像头无 TrueDepth 硬件深度传感器，采用纯视觉�
 | **Phase 0** | `main`（初始化） | 目录结构、`README.md`、本落地方案 `docs/IMPLEMENTATION_PLAN.md`、GitHub 仓库初始化与 description | 0.5h | 已完成 |
 | **Phase 1** | PR #1 `feat/phase1-offaxis-tracking` | Vite + Three.js 骨架、白模三联柜娃娃机、Off-Axis 离轴投影、MediaPipe 摄像头追踪、Deadzone + One-Euro 滤波、实时调参面板、摄像头小窗、鼠标拖拽降级、虚拟假人测试脚本与实机报告 | 2~3h | 已合入 `main` |
 | **Phase 2** | PR #2 `feat/phase2-pokemon-visuals` | 宝可梦传说主题机台美术精修、三联柜背板插画、玻璃动态反光、9 款定制 3D 宝可梦毛绒玩偶、多视角截图 + Sub-agent Dream Loop 视觉打分 `6.9 → 8.2 → 8.8 / 10 PASS` | 4~6h | 已合入 `main` |
-| **Phase 3** | PR #3 `feat/phase3-rapier-physics` | Rapier3D WASM 物理引擎接入、8 状态抓取状态机、逐爪独立防穿模抱合、镂空出货井道、偏心滑脱物理、自动试玩录屏 + Sub-agent 看视频自修闭环 `6.8 → 8.2 → 8.9 / 10 PASS` | 4~6h | 当前 PR 交付 |
-| **Phase 4** | PR #4 `feat/phase4-audio-pokedex` | 3 套可切 BGM 盲听选台、Web Audio 交互音效、捕获奖品图鉴卡与语音播报、收藏柜持久化、端到端打磨 | 2~3h | 待启动 |
+| **Phase 3** | PR #3 `feat/phase3-rapier-physics` | Rapier3D WASM 物理引擎接入、8 状态抓取状态机、逐爪独立防穿模抱合、镂空出货井道、偏心滑脱物理、自动试玩录屏 + Sub-agent 看视频自修闭环 `6.8 → 8.2 → 8.9 / 10 PASS` | 4~6h | 已合入 |
+| **Phase 4** | PR #4 `feat/phase4-audio-pokedex` | 3 套可切 BGM 隐名黑胶盲听选台、纯 Web Audio 机械/抓捕音效、全息捕获奖品展示卡（离屏 2× SSAA 3D 立绘 + 中文语音播报）、`localStorage` 持久化 9 格图鉴收藏柜、全 4 阶段端到端回归 | 2~3h | 当前 PR 交付 |
 
 ---
 

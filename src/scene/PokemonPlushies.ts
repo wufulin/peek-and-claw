@@ -9,11 +9,15 @@ export type PlushRarity = 'common' | 'rare' | 'legendary';
 
 export interface PokemonPlushMeta {
   id: string;
+  dexNo: string;
   nameCn: string;
   nameEn: string;
+  plushTitle: string;
   rarity: PlushRarity;
   typeLabel: string;
   accentHex: string;
+  weightLabel: string;
+  voiceLine: string;
 }
 
 export interface PokemonPlushInstance {
@@ -1073,15 +1077,114 @@ function buildMew(): THREE.Group {
 }
 
 export const POKEMON_CAST: PokemonPlushMeta[] = [
-  { id: 'pikachu', nameCn: '皮卡丘', nameEn: 'Pikachu', rarity: 'common', typeLabel: '电', accentHex: '#ffca1f' },
-  { id: 'eevee', nameCn: '伊布', nameEn: 'Eevee', rarity: 'common', typeLabel: '一般', accentHex: '#be7d44' },
-  { id: 'rowlet', nameCn: '木木枭', nameEn: 'Rowlet', rarity: 'common', typeLabel: '草/飞行', accentHex: '#3fb364' },
-  { id: 'cyndaquil', nameCn: '火球鼠', nameEn: 'Cyndaquil', rarity: 'common', typeLabel: '火', accentHex: '#ff5d24' },
-  { id: 'oshawott', nameCn: '水水獭', nameEn: 'Oshawott', rarity: 'common', typeLabel: '水', accentHex: '#6bb8eb' },
-  { id: 'piplup', nameCn: '波加曼', nameEn: 'Piplup', rarity: 'common', typeLabel: '水', accentHex: '#214f9e' },
-  { id: 'gengar', nameCn: '耿鬼', nameEn: 'Gengar', rarity: 'rare', typeLabel: '幽灵/毒', accentHex: '#5c3e96' },
-  { id: 'snorlax', nameCn: '卡比兽', nameEn: 'Snorlax', rarity: 'rare', typeLabel: '一般', accentHex: '#286375' },
-  { id: 'mew', nameCn: '梦幻', nameEn: 'Mew', rarity: 'legendary', typeLabel: '超能力 · 传说', accentHex: '#ff9cc6' },
+  {
+    id: 'pikachu',
+    dexNo: '#025',
+    nameCn: '皮卡丘',
+    nameEn: 'Pikachu',
+    plushTitle: '十万伏特闪电尾棉花娃娃',
+    rarity: 'common',
+    typeLabel: '电',
+    accentHex: '#ffca1f',
+    weightLabel: '240g · 轻巧均衡',
+    voiceLine: '皮卡皮卡！稳稳抓到了皮卡丘，十万伏特的伙伴归你啦！',
+  },
+  {
+    id: 'eevee',
+    dexNo: '#133',
+    nameCn: '伊布',
+    nameEn: 'Eevee',
+    plushTitle: '奶油围脖毛绒小狐玩偶',
+    rarity: 'common',
+    typeLabel: '一般',
+    accentHex: '#be7d44',
+    weightLabel: '260g · 蓬松柔软',
+    voiceLine: '哇哦！抓到了软乎乎的伊布，无限可能的进化伙伴归你啦！',
+  },
+  {
+    id: 'rowlet',
+    dexNo: '#722',
+    nameCn: '木木枭',
+    nameEn: 'Rowlet',
+    plushTitle: '洗翠翠叶领结圆球枭玩偶',
+    rarity: 'common',
+    typeLabel: '草 / 飞行',
+    accentHex: '#3fb364',
+    weightLabel: '280g · 圆润饱满',
+    voiceLine: '好耶！稳稳抓到了洗翠御三家木木枭，归你啦！',
+  },
+  {
+    id: 'cyndaquil',
+    dexNo: '#155',
+    nameCn: '火球鼠',
+    nameEn: 'Cyndaquil',
+    plushTitle: '洗翠暖焰背火毛绒玩偶',
+    rarity: 'common',
+    typeLabel: '火',
+    accentHex: '#ff5d24',
+    weightLabel: '235g · 暖呼呼',
+    voiceLine: '太棒了！抓到了暖呼呼的火球鼠，火焰活力满满，归你啦！',
+  },
+  {
+    id: 'oshawott',
+    dexNo: '#501',
+    nameCn: '水水獭',
+    nameEn: 'Oshawott',
+    plushTitle: '洗翠扇贝贝壳海獭玩偶',
+    rarity: 'common',
+    typeLabel: '水',
+    accentHex: '#6bb8eb',
+    weightLabel: '245g · 清凉元气',
+    voiceLine: '太赞了！抓到了带着金色扇贝的水水獭，归你啦！',
+  },
+  {
+    id: 'piplup',
+    dexNo: '#393',
+    nameCn: '波加曼',
+    nameEn: 'Piplup',
+    plushTitle: '神奥蓝冠企鹅绒毛玩偶',
+    rarity: 'common',
+    typeLabel: '水',
+    accentHex: '#214f9e',
+    weightLabel: '240g · 傲娇可爱',
+    voiceLine: '捕获成功！神奥人气小企鹅波加曼，归你啦！',
+  },
+  {
+    id: 'gengar',
+    dexNo: '#094',
+    nameCn: '耿鬼',
+    nameEn: 'Gengar',
+    plushTitle: '暗影月牙笑稀有幽灵玩偶',
+    rarity: 'rare',
+    typeLabel: '幽灵 / 毒 · 稀有',
+    accentHex: '#6e49b8',
+    weightLabel: '360g · 偏重挑战',
+    voiceLine: '哇塞！居然稳稳抓到了稀有款耿鬼，暗影调皮鬼归你啦！',
+  },
+  {
+    id: 'snorlax',
+    dexNo: '#143',
+    nameCn: '卡比兽',
+    nameEn: 'Snorlax',
+    plushTitle: '特大号瞌睡巨兽抱枕玩偶',
+    rarity: 'rare',
+    typeLabel: '一般 · 超重稀有',
+    accentHex: '#286375',
+    weightLabel: '520g · 极重王者',
+    voiceLine: '厉害！连最重的稀有特大号卡比兽都被你抓起来了！',
+  },
+  {
+    id: 'mew',
+    dexNo: '#151',
+    nameCn: '梦幻',
+    nameEn: 'Mew',
+    plushTitle: '幻之传说樱粉星光限定玩偶',
+    rarity: 'legendary',
+    typeLabel: '超能力 · 传说隐藏款',
+    accentHex: '#ff8cc0',
+    weightLabel: '180g · 传说限定',
+    voiceLine: '奇迹发生啦！成功捕获传说隐藏款梦幻，祝你欧气爆棚！',
+  },
 ];
 
 export function createPokemonPlushie(id: string): THREE.Group {
