@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23fff' stroke='%231d2738' stroke-width='4'/%3E%3Cpath d='M2 32a30 30 0 0 1 60 0Z' fill='%23ef4d4d' stroke='%231d2738' stroke-width='4'/%3E%3Crect x='2' y='29' width='60' height='6' fill='%231d2738'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23fff' stroke='%231d2738' stroke-width='4'/%3E%3C/svg%3E"
+    />
+    <title>Peek &amp; Claw · 宝可梦传说 裸眼3D夹娃娃机 (Phase 1)</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene-canvas"></canvas>
+
+      <!-- Top status bar -->
+      <header class="hud-top">
+        <div class="brand-badge">
+          <span class="pokeball-dot" aria-hidden="true"></span>
+          <div class="brand-text">
+            <strong>PEEK &amp; CLAW · 宝可梦传说</strong>
+            <span>Phase 1 · 白模离轴透视与稳像验证</span>
+          </div>
+        </div>
+
+        <div class="hud-pills">
+          <div class="metric-pill" id="fps-pill">FPS: <strong>--</strong></div>
+          <div class="metric-pill" id="jitter-pill">抖动: <strong>-- px</strong></div>
+          <div class="metric-pill" id="mode-pill">模式: <strong>初始化中</strong></div>
+          <button class="hud-btn" id="btn-calibrate" title="快捷键 C：以当前坐姿归零校准">
+            🎯 坐姿校准 (C)
+          </button>
+          <button class="hud-btn" id="btn-toggle-panel" title="快捷键 H：展开/收起调参面板">
+            ⚙️ 调参面板
+          </button>
+        </div>
+      </header>
+
+      <!-- Bottom controls hint / preview claw move -->
+      <footer class="hud-bottom">
+        <div class="controls-bar">
+          <button class="mode-chip active" data-source="camera" id="src-camera">
+            📷 前置摄像头
+          </button>
+          <button class="mode-chip" data-source="drag" id="src-drag">
+            🖱️ 鼠标拖拽
+          </button>
+          <button class="mode-chip" data-source="dummy-sweep" id="src-dummy-sweep">
+            🤖 假人扫视
+          </button>
+          <button class="mode-chip" data-source="dummy-static" id="src-dummy-static">
+            🧪 假人静止测抖
+          </button>
+          <span class="divider"></span>
+          <span class="hint-text">
+            WASD / 方向键预演天车移动 · <strong>C</strong> 居中校准 · 歪头观察前后深度差
+          </span>
+        </div>
+      </footer>
+
+      <!-- Camera / Tracking status toast -->
+      <div class="status-banner" id="status-banner" hidden>
+        <span id="status-banner-text"></span>
+        <button class="banner-action" id="btn-retry-camera" hidden>开启摄像头</button>
+      </div>
+
+      <!-- Collapsible right debug panel -->
+      <aside class="debug-panel" id="debug-panel">
+        <div class="panel-header">
+          <h3>透视与稳像参数</h3>
+          <button class="panel-close" id="btn-close-panel" aria-label="收起">✕</button>
+        </div>
+        <div class="panel-body" id="debug-panel-body"></div>
+      </aside>
+
+      <!-- Bottom-right camera preview pip -->
+      <div class="camera-pip" id="camera-pip">
+        <div class="pip-header">
+          <span class="pip-dot" id="pip-dot"></span>
+          <span id="pip-label">摄像头追踪预览</span>
+          <button class="pip-toggle" id="btn-toggle-pip" title="最小化/展开">—</button>
+        </div>
+        <div class="pip-stage" id="pip-stage">
+          <video id="webcam-video" autoplay playsinline muted></video>
+          <canvas id="overlay-canvas" width="240" height="180"></canvas>
+          <div class="pip-placeholder" id="pip-placeholder">
+            等待摄像头授权...
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
