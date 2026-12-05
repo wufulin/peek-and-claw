@@ -68,6 +68,8 @@ interface PeekClawDebugApi {
   setStylesRevealed: (revealed: boolean) => void;
   toggleMute: () => void;
   getAudioSettings: () => AudioSettings;
+  setHudCollapsed: (opts: { top?: boolean; bottom?: boolean }) => void;
+  getHudState: () => { topCollapsed: boolean; bottomCollapsed: boolean };
 }
 
 declare global {
@@ -176,6 +178,52 @@ function bootstrap(): void {
   const pokedexModalEl = document.getElementById('pokedex-modal') as HTMLElement;
   const vinylModalEl = document.getElementById('vinyl-modal') as HTMLElement;
 
+  const hudTopTray = document.getElementById('hud-top-tray') as HTMLElement;
+  const hudBottomTray = document.getElementById('hud-bottom-tray') as HTMLElement;
+  const toggleTopHudBtn = document.getElementById(
+    'btn-toggle-top-hud'
+  ) as HTMLButtonElement;
+  const toggleBottomHudBtn = document.getElementById(
+    'btn-toggle-bottom-hud'
+  ) as HTMLButtonElement;
+  const topHudMiniDex = document.getElementById(
+    'top-hud-mini-dex'
+  ) as HTMLElement;
+
+  // Collapsible HUD persistence (collapsed by default for clean unobstructed 3D cabinet)
+  const HUD_STORAGE_KEY = 'peek-and-claw:hud:v1';
+  const hudState = { topCollapsed: true, bottomCollapsed: true };
+  try {
+    const rawHud = window.localStorage.getItem(HUD_STORAGE_KEY);
+    if (rawHud) {
+      const parsed = JSON.parse(rawHud) as Partial<typeof hudState>;
+      if (typeof parsed.topCollapsed === 'boolean') {
+        hudState.topCollapsed = parsed.topCollapsed;
+      }
+      if (typeof parsed.bottomCollapsed === 'boolean') {
+        hudState.bottomCollapsed = parsed.bottomCollapsed;
+      }
+    }
+  } catch {
+    // ignore storage failures
+  }
+
+  const applyHudState = () => {
+    hudTopTray.classList.toggle('collapsed', hudState.topCollapsed);
+    toggleTopHudBtn.setAttribute('aria-expanded', String(!hudState.topCollapsed));
+    hudBottomTray.classList.toggle('collapsed', hudState.bottomCollapsed);
+    toggleBottomHudBtn.setAttribute(
+      'aria-expanded',
+      String(!hudState.bottomCollapsed)
+    );
+    try {
+      window.localStorage.setItem(HUD_STORAGE_KEY, JSON.stringify(hudState));
+    } catch {
+      // ignore storage failures
+    }
+  };
+  applyHudState();
+
   const config: TrackingConfig = { ...DEFAULT_TRACKING_CONFIG };
 
   // Phase 4: Web Audio Engine & Persistent Pokédex Store
@@ -263,6 +311,7 @@ function bootstrap(): void {
   const syncPokedexPill = () => {
     const unique = pokedexStore.getUniqueCount();
     capturePill.innerHTML = `📖 图鉴: <strong class="ok">${unique} / ${MAIN_PLUSH_SPECS.length}</strong>`;
+    topHudMiniDex.textContent = `${unique}/${MAIN_PLUSH_SPECS.length}`;
   };
   pokedexStore.subscribe(syncPokedexPill);
   syncPokedexPill();
@@ -516,6 +565,28 @@ function bootstrap(): void {
     cameraPip.classList.toggle('minimized');
   });
 
+  toggleTopHudBtn.addEventListener('click', () => {
+    audioEngine.unlock();
+    audioEngine.playUiClick();
+    hudState.topCollapsed = !hudState.topCollapsed;
+    applyHudState();
+  });
+
+  toggleBottomHudBtn.addEventListener('click', () => {
+    audioEngine.unlock();
+    audioEngine.playUiClick();
+    hudState.bottomCollapsed = !hudState.bottomCollapsed;
+    applyHudState();
+  });
+
+  const toggleAllHud = () => {
+    audioEngine.playUiClick();
+    const shouldCollapse = !hudState.topCollapsed || !hudState.bottomCollapsed;
+    hudState.topCollapsed = shouldCollapse;
+    hudState.bottomCollapsed = shouldCollapse;
+    applyHudState();
+  };
+
   // Mouse/touch drag fallback + wheel Z zoom
   canvas.addEventListener('pointerdown', (e) => {
     if (sourceMode !== 'drag') return;
@@ -577,6 +648,9 @@ function bootstrap(): void {
     }
     if (k === 'm') {
       audioEngine.toggleMute();
+    }
+    if (k === 'u') {
+      toggleAllHud();
     }
     if (k === 'r') {
       pokedexUI.hideCaptureCard();
@@ -696,6 +770,12 @@ function bootstrap(): void {
       audioEngine.setStylesRevealed(revealed),
     toggleMute: () => audioEngine.toggleMute(),
     getAudioSettings: () => audioEngine.getSettings(),
+    setHudCollapsed: (opts: { top?: boolean; bottom?: boolean }) => {
+      if (typeof opts.top === 'boolean') hudState.topCollapsed = opts.top;
+      if (typeof opts.bottom === 'boolean') hudState.bottomCollapsed = opts.bottom;
+      applyHudState();
+    },
+    getHudState: () => ({ ...hudState }),
   };
 
   const startClockMs = performance.now();
