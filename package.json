@@ -8,20 +8,24 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "start:online": "node scripts/start-online-server.mjs",
     "typecheck": "tsc --noEmit",
     "verify:phase1": "node scripts/verify-phase1.mjs",
     "verify:phase2": "node scripts/verify-phase2.mjs",
     "verify:phase3": "node scripts/verify-phase3.mjs",
     "verify:phase4": "node scripts/verify-phase4.mjs",
-    "verify:phase5a": "node scripts/verify-phase5a.mjs"
+    "verify:phase5a": "node scripts/verify-phase5a.mjs",
+    "verify:phase5b": "node scripts/verify-phase5b.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@mediapipe/tasks-vision": "^0.10.21",
-    "three": "^0.174.0"
+    "three": "^0.174.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/three": "^0.174.0",
+    "@types/ws": "^8.18.2",
     "playwright-core": "^1.51.1",
     "typescript": "^5.8.2",
     "vite": "^6.2.2"

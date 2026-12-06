@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
+import type http from 'node:http';
 import path from 'node:path';
+// @ts-expect-error ESM server module shared with standalone launcher
+import { attachRaceRoomHub } from './server/raceRoomHub.mjs';
 
 /**
  * Serve MediaPipe WASM files directly from node_modules during dev
@@ -63,8 +66,24 @@ function mediapipeWasmPlugin() {
   };
 }
 
+function raceRoomWsPlugin() {
+  return {
+    name: 'peek-claw-race-room-ws',
+    configureServer(server: { httpServer: http.Server | null }) {
+      if (server.httpServer) {
+        attachRaceRoomHub(server.httpServer);
+      }
+    },
+    configurePreviewServer(server: { httpServer: http.Server | null }) {
+      if (server.httpServer) {
+        attachRaceRoomHub(server.httpServer);
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [mediapipeWasmPlugin()],
+  plugins: [mediapipeWasmPlugin(), raceRoomWsPlugin()],
   server: {
     port: 5173,
     host: true,

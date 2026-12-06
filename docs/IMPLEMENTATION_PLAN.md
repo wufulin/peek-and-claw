@@ -199,8 +199,8 @@ MacBook / 外接摄像头无 TrueDepth 硬件深度传感器，采用纯视觉�
 | **Phase 2** | PR #2 `feat/phase2-pokemon-visuals` | 宝可梦传说主题机台美术精修、三联柜背板插画、玻璃动态反光、9 款定制 3D 宝可梦毛绒玩偶、多视角截图 + Sub-agent Dream Loop 视觉打分 `6.9 → 8.2 → 8.8 / 10 PASS` | 4~6h | 已合入 `main` |
 | **Phase 3** | PR #3 `feat/phase3-rapier-physics` | Rapier3D WASM 物理引擎接入、8 状态抓取状态机、逐爪独立防穿模抱合、镂空出货井道、偏心滑脱物理、自动试玩录屏 + Sub-agent 看视频自修闭环 `6.8 → 8.2 → 8.9 / 10 PASS` | 4~6h | 已合入 |
 | **Phase 4** | PR #4 / #5 `feat/phase4-audio-pokedex` | 3 套可切 BGM 隐名黑胶盲听选台、纯 Web Audio 机械/抓捕音效、全息捕获奖品展示卡（离屏 2× SSAA 3D 立绘 + 中文语音播报）、`localStorage` 持久化 9 格图鉴收藏柜、上下 HUD 默认折叠收纳 | 2~3h | 已合入 |
-| **Phase 5A** | PR #6 `feat/phase5a-race-mode-and-rival-bay` | 双人分柜限时竞速基座：同种子公平摆位、60/90/120s 倒计时与压哨保护、自动补货、无准星硬核模式、右侧邻柜升级为完整 9 玩偶实况机台、独立 Rapier3D 智能 AI 对手、对战大厅与结算 UI | 3h | 当前 PR 交付 |
-| **Phase 5B** | PR #7 `feat/phase5b-online-room-race` | 在线 4 位房间码联机对战：Vite 同端口轻量 WebSocket 房间服务、邀请链接直连、双端邻柜 20Hz 实况同步与权威比分判定、双浏览器联机自动化验收 | 3h | 待启动 |
+| **Phase 5A** | PR #6 `feat/phase5a-race-mode-and-rival-bay` | 双人分柜限时竞速基座：同种子公平摆位、30/60/90/120s 倒计时与压哨保护、自动补货、无准星硬核模式、右侧邻柜实况 + 60FPS 3D 监控视窗、独立 Rapier3D 智能 AI 对手、视频裁判自修 `7.9 → 9.1 / 10 PASS` | 3h | 已合入 |
+| **Phase 5B** | PR #7 `feat/phase5b-online-room-race` | 在线 4 位房间码联机对战：Vite 同端口 + 独立 `start:online` WebSocket 房间服务、`?room=XXXX` 邀请链接直连、双端邻柜 20Hz 实况同步 + 60FPS 插值、权威计分与双人再战闭环 | 3h | 当前 PR 交付 |
 
 ---
 
