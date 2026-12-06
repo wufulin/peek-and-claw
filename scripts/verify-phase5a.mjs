@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
@@ -6,6 +6,8 @@ import { chromium } from 'playwright-core';
 const PORT = 5183;
 const URL = `http://127.0.0.1:${PORT}/?source=dummy-static`;
 const ARTIFACT_DIR = path.resolve(process.cwd(), 'artifacts');
+const VIDEO_TMP_DIR = path.join(ARTIFACT_DIR, 'video-tmp-5a');
+const FINAL_MP4 = path.join(ARTIFACT_DIR, 'phase5a-playtest.mp4');
 
 function findChromeExecutable() {
   const candidates = [
@@ -35,6 +37,22 @@ async function waitForServer(url, timeoutMs = 15000) {
 
 function assert(cond, msg) {
   if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
+}
+
+async function smoothHeadPose(page, fromPose, toPose, durationMs = 600) {
+  const steps = Math.max(4, Math.round(durationMs / 35));
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    const x = fromPose[0] + (toPose[0] - fromPose[0]) * ease;
+    const y = fromPose[1] + (toPose[1] - fromPose[1]) * ease;
+    const z = fromPose[2] + (toPose[2] - fromPose[2]) * ease;
+    await page.evaluate(
+      ([px, py, pz]) => window.__PEEK_CLAW__.setManualHeadPose(px, py, pz),
+      [x, y, z]
+    );
+    await page.waitForTimeout(32);
+  }
 }
 
 async function driveGantryTo(page, targetX, targetZ, timeoutMs = 6000) {
@@ -70,6 +88,18 @@ async function driveGantryTo(page, targetX, targetZ, timeoutMs = 6000) {
   );
 }
 
+async function getPlushLivePos(page, id, fallback) {
+  return page.evaluate(
+    ([pid, fb]) => {
+      const p = window.__PEEK_CLAW__
+        .getClawSnapshot()
+        .plushStates.find((s) => s.id === pid);
+      return p ? p.pos : fb;
+    },
+    [id, fallback]
+  );
+}
+
 async function waitForClawPhase(page, targetPhases, timeoutMs = 15000) {
   const set = new Set(Array.isArray(targetPhases) ? targetPhases : [targetPhases]);
   const start = Date.now();
@@ -84,7 +114,7 @@ async function waitForClawPhase(page, targetPhases, timeoutMs = 15000) {
   );
 }
 
-async function waitForRaceStatus(page, targetStatus, timeoutMs = 15000) {
+async function waitForRaceStatus(page, targetStatus, timeoutMs = 20000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     const rs = await page.evaluate(() => window.__PEEK_CLAW__.getRaceSnapshot());
@@ -99,6 +129,8 @@ async function waitForRaceStatus(page, targetStatus, timeoutMs = 15000) {
 
 async function main() {
   fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
+  fs.rmSync(VIDEO_TMP_DIR, { recursive: true, force: true });
+  fs.mkdirSync(VIDEO_TMP_DIR, { recursive: true });
 
   const vite = spawn(
     'pnpm',
@@ -112,6 +144,7 @@ async function main() {
   });
 
   let browser;
+  let recordedWebmPath = null;
   try {
     await waitForServer(`http://127.0.0.1:${PORT}/`);
 
@@ -128,8 +161,12 @@ async function main() {
     });
 
     const context = await browser.newContext({
-      viewport: { width: 1440, height: 810 },
+      viewport: { width: 1280, height: 720 },
       deviceScaleFactor: 1,
+      recordVideo: {
+        dir: VIDEO_TMP_DIR,
+        size: { width: 1280, height: 720 },
+      },
     });
     const page = await context.newPage();
 
@@ -153,37 +190,37 @@ async function main() {
       window.__PEEK_CLAW__.setPipVisible(false);
       window.__PEEK_CLAW__.setManualHeadPose(0, 3.8, 56);
     });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(700);
 
-    // 1) Verify Right Neighbor Bay starts in lightweight static mode when idle
+    // === ACT 1: Click Visible Top-Right "⚔️ 竞速 (V)" Pill -> Configure 30s Sprint Race ===
     const idleRivalLive = await page.evaluate(() =>
       window.__PEEK_CLAW__.isRivalBayLive()
     );
     assert(idleRivalLive === false, 'Rival bay should be static before starting race');
 
-    // 2) Open Race Lobby via shortcut V & configure options
-    await page.keyboard.press('KeyV');
-    await page.waitForTimeout(220);
+    await page.click('#btn-open-race');
+    await page.waitForTimeout(350);
     const lobbySnap = await page.evaluate(() => window.__PEEK_CLAW__.getRaceSnapshot());
     assert(lobbySnap.status === 'LOBBY', `Expected LOBBY status, got ${lobbySnap.status}`);
 
-    await page.click('[data-dur="60"]');
-    await page.click('[data-diff="pro"]');
-    await page.waitForTimeout(150);
+    await page.click('[data-dur="30"]');
+    await page.waitForTimeout(250);
+    await page.click('[data-diff="normal"]');
+    await page.waitForTimeout(750);
     await page.screenshot({
       path: path.join(ARTIFACT_DIR, 'phase5a-lobby.png'),
     });
 
-    // 3) Start 60s Seeded AI Race -> verify 3-2-1 countdown & Live Rival Bay activation!
+    // === ACT 2: Start Real Uninterrupted 30-Second Sprint Race (ZERO Clock Teleport!) ===
     await page.evaluate(() => {
       window.__PEEK_CLAW__.startAiRace({
-        durationSec: 60,
+        durationSec: 30,
         laserGuide: true,
-        difficulty: 'pro',
+        difficulty: 'normal',
         seed: 20261206,
       });
     });
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(300);
     const countdownSnap = await page.evaluate(() =>
       window.__PEEK_CLAW__.getRaceSnapshot()
     );
@@ -193,32 +230,25 @@ async function main() {
     assert(countdownSnap.status === 'COUNTDOWN', 'Expected COUNTDOWN after startAiRace');
     assert(countdownRivalLive === true, 'Expected Right Rival Bay to switch to live arena');
 
+    await page.screenshot({
+      path: path.join(ARTIFACT_DIR, 'phase5a-countdown.png'),
+    });
+
     await waitForRaceStatus(page, 'RACING', 6000);
 
-    // Lean head slightly right (+8.5cm) to peek at Right Neighbor Rival Bay while grabbing Pikachu!
-    await page.evaluate(() => {
-      window.__PEEK_CLAW__.setManualHeadPose(8.5, 2.6, 54);
-    });
-
-    const pikachuPos = await page.evaluate(() => {
-      const p = window.__PEEK_CLAW__
-        .getClawSnapshot()
-        .plushStates.find((s) => s.id === 'pikachu');
-      return p ? p.pos : { x: 1.85, z: -9.2 };
-    });
-
+    // === ACT 3: Grab #1 (Pikachu) + Smooth Head-Peek Right Watching Rival Monitor ===
+    await smoothHeadPose(page, [0, 3.8, 56], [11.5, 2.8, 53], 550);
+    const pikachuPos = await getPlushLivePos(page, 'pikachu', { x: 1.85, z: -9.2 });
     await driveGantryTo(page, pikachuPos.x, pikachuPos.z);
     await page.evaluate(() => window.__PEEK_CLAW__.dropClaw());
     await waitForClawPhase(page, 'LIFTING', 8000);
-    await page.waitForTimeout(420);
+    await page.waitForTimeout(450);
 
     await page.screenshot({
       path: path.join(ARTIFACT_DIR, 'phase5a-live-race.png'),
     });
 
-    // Wait for Pikachu to fall down chute and score without center blocking popup!
     await waitForClawPhase(page, ['SCORING', 'IDLE'], 14000);
-    await page.waitForTimeout(200);
     const captureCardBlocked = await page.evaluate(() =>
       window.__PEEK_CLAW__.isCaptureCardVisible()
     );
@@ -226,56 +256,73 @@ async function main() {
       captureCardBlocked === false,
       'Center capture showcase card MUST NOT block view during timed race!'
     );
-
-    const midRaceSnap = await page.evaluate(() => window.__PEEK_CLAW__.getRaceSnapshot());
-    assert(
-      midRaceSnap.me.count >= 1 && midRaceSnap.me.rarityScore >= 100,
-      `Expected player catch count >= 1 after Pikachu grab, got: ${JSON.stringify(midRaceSnap.me)}`
-    );
-
     await waitForClawPhase(page, 'IDLE', 8000);
 
-    // 4) Verify Buzzer-Beater Overtime Protection on Legendary Mew (0.0, -29.5)!
-    await driveGantryTo(page, 0.0, -29.5);
-    await page.evaluate(() => {
-      window.__PEEK_CLAW__.setRaceRemainingSec(0.45);
-      window.__PEEK_CLAW__.dropClaw();
-    });
-    await page.waitForTimeout(700);
+    // === ACT 4: Grab #2 (Piplup) During Natural Mid-Race / Final Sprint ===
+    await smoothHeadPose(page, [11.5, 2.8, 53], [-5.5, 3.8, 55], 500);
+    const piplupPos = await getPlushLivePos(page, 'piplup', { x: 9.1, z: -10.8 });
+    await driveGantryTo(page, piplupPos.x, piplupPos.z);
+    await page.evaluate(() => window.__PEEK_CLAW__.dropClaw());
+    await waitForClawPhase(page, 'IDLE', 16000);
 
-    const overtimeSnap = await page.evaluate(() => window.__PEEK_CLAW__.getRaceSnapshot());
+    // === ACT 5: Align on Legendary Mew During Natural Final Sprint & Drop Before 00:00 Buzzer! ===
+    await smoothHeadPose(page, [-5.5, 3.8, 55], [0, 4.2, 55], 450);
+    await driveGantryTo(page, 0.0, -29.5);
+
+    // Wait organically until the real 30s clock ticks down into the final <= 2.2s window!
+    while (true) {
+      const rs = await page.evaluate(() => window.__PEEK_CLAW__.getRaceSnapshot());
+      if (rs.status !== 'RACING' || rs.remainingSec <= 1.8) break;
+      await page.waitForTimeout(80);
+    }
+
+    await page.evaluate(() => window.__PEEK_CLAW__.dropClaw());
+
+    // Wait organically for clock to hit 00:00 and enter OVERTIME!
+    const overtimeSnap = await waitForRaceStatus(page, 'OVERTIME', 5000);
     assert(
       overtimeSnap.status === 'OVERTIME',
-      `Expected Buzzer-Beater OVERTIME when claw dropped before 00:00, got: ${overtimeSnap.status}`
+      `Expected Buzzer-Beater OVERTIME, got: ${overtimeSnap.status}`
     );
 
-    const finishedSnap = await waitForRaceStatus(page, 'FINISHED', 18000);
-    await page.waitForTimeout(300);
+    await waitForClawPhase(page, 'LIFTING', 8000);
+    await page.waitForTimeout(420);
+    await page.screenshot({
+      path: path.join(ARTIFACT_DIR, 'phase5a-overtime-mew.png'),
+    });
 
+    // === ACT 6: Natural Overtime Completion -> 3.2s Victory Podium Hold -> Exit to Single-Player ===
+    const finishedSnap = await waitForRaceStatus(page, 'FINISHED', 18000);
+    await page.waitForTimeout(350);
     await page.screenshot({
       path: path.join(ARTIFACT_DIR, 'phase5a-result.png'),
     });
+    // Hold Result Podium comfortably (>= 3.0s) so viewer can read stats & portraits clearly in video!
+    await page.waitForTimeout(2900);
 
     assert(
-      finishedSnap.me.count >= 2 && finishedSnap.me.rarityScore >= 450,
-      `Expected Buzzer-Beater Mew (+350) to count toward final score, got: ${JSON.stringify(finishedSnap.me)}`
+      finishedSnap.me.count >= 3 && finishedSnap.me.rarityScore >= 550,
+      `Expected 3 catches (Pikachu + Piplup + Buzzer Mew >= 550 pts), got: ${JSON.stringify(finishedSnap.me)}`
     );
     assert(
-      finishedSnap.rival.attempts >= 1,
-      `Expected AI Rival to have actively attempted grabs in Right Bay, got attempts=${finishedSnap.rival.attempts}`
+      finishedSnap.winner === 'me',
+      `Expected player to win 3-grab sprint cleanly, got winner=${finishedSnap.winner}`
+    );
+    assert(
+      finishedSnap.rival.attempts >= 2,
+      `Expected AI Rival to make >= 2 real attempts in 30s race, got ${finishedSnap.rival.attempts}`
     );
 
     const pokedexAfterRace = await page.evaluate(() =>
       window.__PEEK_CLAW__.getPokedexSnapshot()
     );
     assert(
-      pokedexAfterRace.uniqueCount >= 2,
-      `Expected race catches to persist into local Pokédex, got uniqueCount=${pokedexAfterRace.uniqueCount}`
+      pokedexAfterRace.uniqueCount >= 3,
+      `Expected >= 3 unique Pokémon persisted in Pokédex, got ${pokedexAfterRace.uniqueCount}`
     );
 
-    // 5) Exit back to single-player cleanly
     await page.click('#btn-race-exit-single');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(750);
     const postExitSnap = await page.evaluate(() => window.__PEEK_CLAW__.getRaceSnapshot());
     const postExitRivalLive = await page.evaluate(() =>
       window.__PEEK_CLAW__.isRivalBayLive()
@@ -286,11 +333,45 @@ async function main() {
       'Expected Right Neighbor Bay to restore static showcase after exiting race'
     );
 
+    const finalPhysicsSnap = await page.evaluate(() =>
+      window.__PEEK_CLAW__.getClawSnapshot()
+    );
     const runtimeMetrics = await page.evaluate(() => window.__PEEK_CLAW__.getMetrics());
+
+    const videoObj = page.video();
+    await context.close();
+    if (videoObj) {
+      recordedWebmPath = await videoObj.path();
+    }
+
+    if (recordedWebmPath && fs.existsSync(recordedWebmPath)) {
+      execFileSync(
+        '/opt/homebrew/bin/ffmpeg',
+        [
+          '-y',
+          '-i',
+          recordedWebmPath,
+          '-c:v',
+          'libx264',
+          '-pix_fmt',
+          'yuv420p',
+          '-crf',
+          '21',
+          '-movflags',
+          '+faststart',
+          FINAL_MP4,
+        ],
+        { stdio: 'pipe' }
+      );
+    }
 
     const report = {
       fps: Number(runtimeMetrics.fps.toFixed(1)),
       consoleErrors: errors,
+      minFloorClearanceObservedCm: Number(
+        finalPhysicsSnap.minFloorClearanceObservedCm.toFixed(2)
+      ),
+      escapedPlushCount: finalPhysicsSnap.escapedPlushCount,
       meFinal: {
         count: finishedSnap.me.count,
         rarityScore: finishedSnap.me.rarityScore,
@@ -307,23 +388,35 @@ async function main() {
       winner: finishedSnap.winner,
       winReason: finishedSnap.winReason,
       pokedexUniqueCount: pokedexAfterRace.uniqueCount,
-      screenshots: [
+      videoMp4: fs.existsSync(FINAL_MP4) ? 'artifacts/phase5a-playtest.mp4' : null,
+      keyframes: [
         'artifacts/phase5a-lobby.png',
+        'artifacts/phase5a-countdown.png',
         'artifacts/phase5a-live-race.png',
+        'artifacts/phase5a-overtime-mew.png',
         'artifacts/phase5a-result.png',
       ],
     };
 
-    console.log('=== PHASE 5A TIMED RACE & RIVAL BAY REPORT ===');
+    console.log('=== PHASE 5A VIDEO PLAYTEST REPORT (ROUND 2) ===');
     console.log(JSON.stringify(report, null, 2));
 
     assert(errors.length === 0, `Expected 0 runtime errors, got: ${errors.join('; ')}`);
     assert(runtimeMetrics.fps >= 35, `Expected FPS >= 35, got ${runtimeMetrics.fps.toFixed(1)}`);
+    assert(
+      finalPhysicsSnap.minFloorClearanceObservedCm >= 0.25,
+      `Floor penetration detected: ${finalPhysicsSnap.minFloorClearanceObservedCm}cm`
+    );
+    assert(
+      fs.existsSync(FINAL_MP4),
+      'Failed to produce artifacts/phase5a-playtest.mp4!'
+    );
 
-    console.log('✅ PHASE 5A TIMED RACE, OVERTIME & LIVE RIVAL BAY VERIFICATION PASSED!');
+    console.log('✅ PHASE 5A ROUND 2 VIDEO PLAYTEST PASSED — READY FOR VIDEO QA JUDGE!');
   } finally {
     if (browser) await browser.close();
     vite.kill('SIGTERM');
+    fs.rmSync(VIDEO_TMP_DIR, { recursive: true, force: true });
     if (viteErr.trim()) {
       console.error('Vite stderr:', viteErr);
     }

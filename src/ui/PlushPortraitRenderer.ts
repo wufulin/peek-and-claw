@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { POKEMON_CAST, createPokemonPlushie } from '../scene/PokemonPlushies';
 
-// Precomputed LUT converting 8-bit linear WebGLRenderTarget bytes -> soft-exposed sRGB bytes
+// Precomputed LUT converting 8-bit linear WebGLRenderTarget bytes -> natural sRGB bytes
+// Balanced exposure (0.94) preserves warm tan/cream contrast on Rowlet & Oshawott without washout!
 const LINEAR_TO_SRGB_LUT = new Uint8Array(256);
 for (let i = 0; i < 256; i++) {
-  // Subtle exposure lift + gentle shoulder so studio plushies pop crisply like the main viewport
-  const lin = (i / 255) * 1.18;
+  const lin = (i / 255) * 0.94;
   const mapped = (lin * (2.51 * lin + 0.03)) / (lin * (2.43 * lin + 0.59) + 0.14);
   const clamped = Math.max(0, Math.min(1, mapped));
   const srgb =
@@ -39,14 +39,14 @@ export function renderPokemonPortraits(
 
   const studioScene = new THREE.Scene();
   studioScene.environment = environment;
-  studioScene.environmentIntensity = 0.72;
+  studioScene.environmentIntensity = 0.52;
 
-  const hemi = new THREE.HemisphereLight(0xffffff, 0xc4d8f2, 1.05);
-  const key = new THREE.DirectionalLight(0xfffaf2, 1.55);
-  key.position.set(4, 7.5, 9.5);
-  const fill = new THREE.DirectionalLight(0xe0efff, 0.55);
+  const hemi = new THREE.HemisphereLight(0xfffcf5, 0x9bb6d8, 0.82);
+  const key = new THREE.DirectionalLight(0xfff7ea, 1.18);
+  key.position.set(4.5, 8.5, 9.0);
+  const fill = new THREE.DirectionalLight(0xdcebff, 0.42);
   fill.position.set(-6, 3, 7);
-  const rim = new THREE.DirectionalLight(0xc2e2ff, 0.7);
+  const rim = new THREE.DirectionalLight(0xc2e2ff, 0.52);
   rim.position.set(-4, 5, -6);
   studioScene.add(hemi, key, fill, rim);
 
@@ -98,8 +98,8 @@ export function renderPokemonPortraits(
     const dist =
       (maxDim * 0.54) / Math.tan((cam.fov * Math.PI) / 360) + maxDim * 0.44;
 
-    cam.position.set(center.x, center.y + boxSize.y * 0.05, center.z + dist);
-    cam.lookAt(center.x, center.y, center.z);
+    cam.position.set(center.x, center.y + boxSize.y * 0.14, center.z + dist);
+    cam.lookAt(center.x, center.y - boxSize.y * 0.02, center.z);
     cam.updateProjectionMatrix();
 
     // Explicitly re-bind and clear target on every iteration

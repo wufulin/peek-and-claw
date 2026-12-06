@@ -17,7 +17,7 @@ function formatClock(sec: number): string {
 }
 
 /**
- * Renders the 1v1 Arcade Race Lobby, Live In-Game Scoreboard + Rival Bay Callout,
+ * Renders the 1v1 Arcade Race Lobby, Live In-Game Scoreboard + 60FPS 3D Rival Monitor,
  * 3-2-1 Countdown, and Post-Match 3D Lineup Victory Podium.
  */
 export class RaceModeUI {
@@ -32,6 +32,7 @@ export class RaceModeUI {
   private activeTab: LobbyTab = 'ai';
   private previewRoomCode = 'PK79';
   private lastRenderedStatus = '';
+  private hudMounted = false;
   private fastPillTimer: number | null = null;
   private lastBannerId = '';
 
@@ -57,6 +58,7 @@ export class RaceModeUI {
       }
     });
 
+    this.mountHudSkeleton();
     this.controller.subscribe((snap) => this.sync(snap));
     this.sync(this.controller.getSnapshot());
   }
@@ -64,6 +66,89 @@ export class RaceModeUI {
   public isBlockingModalOpen(): boolean {
     const s = this.controller.getSnapshot().status;
     return s === 'LOBBY' || s === 'FINISHED';
+  }
+
+  public getRivalMonitorViewportRect(): DOMRect | null {
+    if (this.hudEl.hidden) return null;
+    const el = this.hudEl.querySelector(
+      '#rival-cam-viewport'
+    ) as HTMLElement | null;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 10 && rect.height > 10 ? rect : null;
+  }
+
+  private mountHudSkeleton(): void {
+    if (this.hudMounted) return;
+    this.hudMounted = true;
+    this.hudEl.innerHTML = `
+      <div class="race-hud-top">
+        <div class="score-wing me">
+          <div class="wing-info">
+            <div class="wing-name"><i class="dot-green"></i> <span id="race-me-name"></span></div>
+            <div class="wing-minis" id="race-me-minis"></div>
+          </div>
+          <div class="wing-count">
+            <div class="count-num"><span id="race-me-count">0</span><small>只</small></div>
+            <div class="count-pts" id="race-me-pts">0 稀有分</div>
+          </div>
+        </div>
+
+        <div class="race-clock" id="race-clock-box">
+          <span class="clock-tag" id="race-clock-tag">分柜竞速</span>
+          <span class="clock-digits" id="race-clock-digits">01:30</span>
+          <span class="clock-ping" id="race-clock-mode">同种子公平局</span>
+        </div>
+
+        <div class="score-wing rival">
+          <div class="wing-info">
+            <div class="wing-name">
+              <span id="race-rival-name"></span>
+              <button type="button" class="race-quit-chip" id="btn-quit-race" title="退出本局返回单人模式">退出</button>
+            </div>
+            <div class="wing-minis" id="race-rival-minis"></div>
+          </div>
+          <div class="wing-count">
+            <div class="count-num rival-num"><span id="race-rival-count">0</span><small>只</small></div>
+            <div class="count-pts" id="race-rival-pts">0 稀有分</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="race-countdown-center" id="race-countdown-box" hidden>
+        <div class="countdown-num" id="race-countdown-num">3</div>
+        <div class="countdown-sub">同随机种子已就位 · 准备抢抓！</div>
+      </div>
+
+      <div class="fast-catch-pill" id="race-fast-catch-pill" hidden>
+        <img id="race-fast-catch-img" src="" alt="" />
+        <div class="fast-catch-text">
+          <strong id="race-fast-catch-title"></strong>
+          <span id="race-fast-catch-sub"></span>
+        </div>
+      </div>
+
+      <div class="rival-bay-marker">
+        <div class="rival-cam-card">
+          <div class="rival-cam-header">
+            <span class="rival-cam-badge">LIVE 隔壁 02号柜</span>
+            <span class="rival-cam-title-inline" id="rival-cam-title"></span>
+            <span class="rival-cam-score-chip" id="rival-cam-score-chip">0 只</span>
+          </div>
+          <div class="rival-cam-viewport" id="rival-cam-viewport"></div>
+          <div class="rival-cam-footer">
+            <span id="rival-cam-status"></span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.hudEl
+      .querySelector('#btn-quit-race')
+      ?.addEventListener('click', () => {
+        this.audio.playUiClick();
+        this.controller.exitToSinglePlayer();
+      });
   }
 
   private sync(snap: RaceSnapshot): void {
@@ -78,14 +163,14 @@ export class RaceModeUI {
       this.lobbyEl.hidden = true;
     }
 
-    // 2) Active In-Race HUD visibility
+    // 2) Active In-Race HUD visibility (surgical DOM updates, zero innerHTML thrash!)
     const showHud =
       snap.status === 'COUNTDOWN' ||
       snap.status === 'RACING' ||
       snap.status === 'OVERTIME';
     this.hudEl.hidden = !showHud;
     if (showHud) {
-      this.renderLiveHud(snap);
+      this.updateLiveHud(snap);
     }
 
     // 3) Result Podium visibility
@@ -135,7 +220,7 @@ export class RaceModeUI {
           <div class="room-code-card">
             <div class="room-code-left">
               <div class="room-code-label">
-                <span>训练家昵称（右侧副柜将实时映射对手抓娃娃实况）</span>
+                <span>训练家昵称（右侧副柜与实况窗将实时同步对手动态）</span>
                 <span class="status-pill-ok">独立 Rapier3D 物理已就绪</span>
               </div>
               <div class="racer-name-row">
@@ -211,6 +296,7 @@ export class RaceModeUI {
           <div class="rule-group">
             <span class="rule-label">比赛限时（压哨下爪有效）</span>
             <div class="rule-pills">
+              <button type="button" class="rule-pill ${snap.durationSec === 30 ? 'on' : ''}" data-dur="30">30秒 极速</button>
               <button type="button" class="rule-pill ${snap.durationSec === 60 ? 'on' : ''}" data-dur="60">60秒 闪电</button>
               <button type="button" class="rule-pill ${snap.durationSec === 90 ? 'on' : ''}" data-dur="90">90秒 标准</button>
               <button type="button" class="rule-pill ${snap.durationSec === 120 ? 'on' : ''}" data-dur="120">120秒 耐力</button>
@@ -301,7 +387,7 @@ export class RaceModeUI {
       });
   }
 
-  private renderLiveHud(snap: RaceSnapshot): void {
+  private updateLiveHud(snap: RaceSnapshot): void {
     const isUrgent = snap.status === 'RACING' && snap.remainingSec <= 15;
     const isOvertime = snap.status === 'OVERTIME';
     const clockTag = isOvertime
@@ -310,128 +396,109 @@ export class RaceModeUI {
         ? '最后冲刺'
         : '分柜竞速';
     const clockStr = isOvertime
-      ? `+${snap.overtimeRemainingSec.toFixed(1)}s`
+      ? `${snap.overtimeRemainingSec.toFixed(1)}s`
       : formatClock(snap.remainingSec);
 
-    const meMinis = snap.me.caughtItems
-      .slice(-5)
-      .map((item) => {
-        const src = this.portraits.get(item.id) ?? '';
-        return src
-          ? `<img class="mini-ava" src="${src}" alt="${item.nameCn}" />`
-          : '';
-      })
-      .join('');
+    const setText = (id: string, text: string) => {
+      const el = this.hudEl.querySelector(`#${id}`);
+      if (el && el.textContent !== text) el.textContent = text;
+    };
 
-    const rivalMinis = snap.rival.caughtItems
-      .slice(-5)
-      .map((item) => {
-        const src = this.portraits.get(item.id) ?? '';
-        return src
-          ? `<img class="mini-ava" src="${src}" alt="${item.nameCn}" />`
-          : '';
-      })
-      .join('');
+    setText('race-me-name', `${snap.me.name} (我)`);
+    setText('race-me-count', String(snap.me.count));
+    setText('race-me-pts', `${snap.me.rarityScore} 稀有分`);
 
-    // Manage transient fast-catch pill timeout
-    if (snap.latestEventBanner && snap.latestEventBanner.id !== this.lastBannerId) {
-      this.lastBannerId = snap.latestEventBanner.id;
-      if (this.fastPillTimer !== null) window.clearTimeout(this.fastPillTimer);
-      this.fastPillTimer = window.setTimeout(() => {
-        const pill = this.hudEl.querySelector('#race-fast-catch-pill') as HTMLElement | null;
-        if (pill) pill.hidden = true;
-      }, 3200);
+    setText('race-rival-name', snap.rival.name);
+    setText('race-rival-count', String(snap.rival.count));
+    setText('race-rival-pts', `${snap.rival.rarityScore} 稀有分`);
+
+    setText('race-clock-tag', clockTag);
+    setText('race-clock-digits', clockStr);
+    setText(
+      'race-clock-mode',
+      snap.laserGuide ? '同种子公平局' : '无准星硬核局'
+    );
+
+    const clockBox = this.hudEl.querySelector('#race-clock-box');
+    clockBox?.classList.toggle('urgent', isUrgent || isOvertime);
+
+    const renderMinis = (items: CaughtRaceItem[]) =>
+      items
+        .slice(-5)
+        .map((item) => {
+          const src = this.portraits.get(item.id) ?? '';
+          return src
+            ? `<img class="mini-ava" src="${src}" alt="${item.nameCn}" />`
+            : '';
+        })
+        .join('') || '<span class="wing-empty-hint">待首抓</span>';
+
+    const meMinisEl = this.hudEl.querySelector(
+      '#race-me-minis'
+    ) as HTMLElement | null;
+    const meMinisHtml = renderMinis(snap.me.caughtItems);
+    if (meMinisEl && meMinisEl.dataset.count !== String(snap.me.count)) {
+      meMinisEl.innerHTML = meMinisHtml;
+      meMinisEl.dataset.count = String(snap.me.count);
     }
 
-    const showBanner =
-      snap.latestEventBanner &&
-      performance.now() - snap.latestEventBanner.timestampMs < 3200;
-    const bannerImg = snap.latestEventBanner
-      ? this.portraits.get(snap.latestEventBanner.pokemonId) ?? ''
-      : '';
+    const rivalMinisEl = this.hudEl.querySelector(
+      '#race-rival-minis'
+    ) as HTMLElement | null;
+    const rivalMinisHtml = renderMinis(snap.rival.caughtItems);
+    if (rivalMinisEl && rivalMinisEl.dataset.count !== String(snap.rival.count)) {
+      rivalMinisEl.innerHTML = rivalMinisHtml;
+      rivalMinisEl.dataset.count = String(snap.rival.count);
+    }
 
-    this.hudEl.innerHTML = `
-      <div class="race-hud-top">
-        <div class="score-wing me">
-          <div class="wing-info">
-            <div class="wing-name"><i class="dot-green"></i> ${this.escapeHtml(snap.me.name)} (我)</div>
-            <div class="wing-minis">${meMinis || '<span class="wing-empty-hint">待首抓</span>'}</div>
-          </div>
-          <div class="wing-count">
-            <div class="count-num">${snap.me.count}<small>只</small></div>
-            <div class="count-pts">${snap.me.rarityScore} 稀有分</div>
-          </div>
-        </div>
-
-        <div class="race-clock ${isUrgent || isOvertime ? 'urgent' : ''}">
-          <span class="clock-tag">${clockTag}</span>
-          <span class="clock-digits">${clockStr}</span>
-          <span class="clock-ping">${snap.laserGuide ? '同种子公平局' : '无准星硬核局'}</span>
-        </div>
-
-        <div class="score-wing rival">
-          <div class="wing-info">
-            <div class="wing-name">
-              ${this.escapeHtml(snap.rival.name)}
-              <button type="button" class="race-quit-chip" id="btn-quit-race" title="退出本局返回单人模式">退出</button>
-            </div>
-            <div class="wing-minis">${rivalMinis || '<span class="wing-empty-hint">待首抓</span>'}</div>
-          </div>
-          <div class="wing-count">
-            <div class="count-num rival-num">${snap.rival.count}<small>只</small></div>
-            <div class="count-pts">${snap.rival.rarityScore} 稀有分</div>
-          </div>
-        </div>
-      </div>
-
-      ${
-        snap.status === 'COUNTDOWN'
-          ? `
-        <div class="race-countdown-center">
-          <div class="countdown-num">${snap.countdownLabel}</div>
-          <div class="countdown-sub">同随机种子已就位 · 准备抢抓！</div>
-        </div>
-      `
-          : ''
+    // Countdown overlay
+    const cdBox = this.hudEl.querySelector(
+      '#race-countdown-box'
+    ) as HTMLElement | null;
+    if (cdBox) {
+      cdBox.hidden = snap.status !== 'COUNTDOWN';
+      if (snap.status === 'COUNTDOWN') {
+        setText('race-countdown-num', snap.countdownLabel);
       }
+    }
 
-      ${
-        showBanner && snap.latestEventBanner
-          ? `
-        <div class="fast-catch-pill" id="race-fast-catch-pill">
-          ${bannerImg ? `<img src="${bannerImg}" alt="" />` : ''}
-          <div class="fast-catch-text">
-            <strong>${this.escapeHtml(snap.latestEventBanner.title)}</strong>
-            <span>${this.escapeHtml(snap.latestEventBanner.subtitle)}</span>
-          </div>
-        </div>
-      `
-          : ''
+    // Fast non-blocking capture pill
+    const pillEl = this.hudEl.querySelector(
+      '#race-fast-catch-pill'
+    ) as HTMLElement | null;
+    if (snap.latestEventBanner && snap.latestEventBanner.id !== this.lastBannerId) {
+      this.lastBannerId = snap.latestEventBanner.id;
+      if (pillEl) {
+        const imgEl = pillEl.querySelector(
+          '#race-fast-catch-img'
+        ) as HTMLImageElement | null;
+        if (imgEl) {
+          imgEl.src =
+            this.portraits.get(snap.latestEventBanner.pokemonId) ?? '';
+        }
+        setText('race-fast-catch-title', snap.latestEventBanner.title);
+        setText('race-fast-catch-sub', snap.latestEventBanner.subtitle);
+        pillEl.hidden = false;
       }
+      if (this.fastPillTimer !== null) window.clearTimeout(this.fastPillTimer);
+      this.fastPillTimer = window.setTimeout(() => {
+        if (pillEl) pillEl.hidden = true;
+      }, 3200);
+    } else if (!snap.latestEventBanner && pillEl) {
+      pillEl.hidden = true;
+    }
 
-      <div class="rival-bay-marker">
-        <div class="rival-neon-sign">
-          <span class="live-badge">LIVE 隔壁实况</span>
-          <div class="rival-sign-meta">
-            <strong>右侧副柜 · ${this.escapeHtml(snap.rival.name)}（${snap.rival.count} 只）</strong>
-            <span>${this.escapeHtml(snap.rival.statusLine)}</span>
-          </div>
-        </div>
-        <div class="peek-tip-pill">向右探头（裸眼 3D 视差）即可直接瞥见右侧对手抓娃娃实况</div>
-      </div>
-    `;
-
-    this.hudEl
-      .querySelector('#btn-quit-race')
-      ?.addEventListener('click', () => {
-        this.audio.playUiClick();
-        this.controller.exitToSinglePlayer();
-      });
+    // Rival live monitor header & footer
+    setText('rival-cam-score-chip', `${snap.rival.count} 只`);
+    setText('rival-cam-title', snap.rival.name);
+    setText('rival-cam-status', snap.rival.statusLine);
   }
 
   private renderResultModal(snap: RaceSnapshot): void {
     const isWin = snap.winner === 'me';
+    const isLose = snap.winner === 'rival';
     const isDraw = snap.winner === 'draw';
+    const winnerSubject = isWin ? '你' : this.escapeHtml(snap.rival.name);
 
     const headline = isWin
       ? `竞速胜利！${snap.me.count} 比 ${snap.rival.count} 赢得对决`
@@ -439,14 +506,22 @@ export class RaceModeUI {
         ? `势均力敌！${snap.me.count} 比 ${snap.rival.count} 战成平手`
         : `惜败对手！${snap.me.count} 比 ${snap.rival.count} 差一点翻盘`;
 
-    let reasonSub = '规定时间内抓获宝可梦数量领先获胜！';
+    let reasonSub = isWin
+      ? '规定时间内你的抓获宝可梦数量领先获胜！'
+      : `${this.escapeHtml(snap.rival.name)}在规定时间内抓获数量领先获胜，再来一局反超！`;
     if (snap.winReason === 'rarity-tiebreak') {
-      reasonSub = `双方同抓 ${snap.me.count} 只，凭更高稀有度总分（${snap.me.rarityScore} vs ${snap.rival.rarityScore}）决出胜负！`;
+      reasonSub = `双方同抓 ${snap.me.count} 只，${winnerSubject}凭更高稀有度总分（${snap.me.rarityScore} vs ${snap.rival.rarityScore}）胜出！`;
     } else if (snap.winReason === 'speed-tiebreak') {
-      reasonSub = '双方只数与稀有度分完全相同，凭更早达成时间绝杀胜出！';
+      reasonSub = `双方同抓 ${snap.me.count} 只（${snap.me.rarityScore} 分），${winnerSubject}凭更早达成时间绝杀胜出！`;
     } else if (snap.winReason === 'draw') {
       reasonSub = '双方战绩难分高下，再来一局决出真新镇抓娃王！';
     }
+
+    const bannerIconSvg = isWin
+      ? `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1c2434" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`
+      : isLose
+        ? `<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="#e2ecff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg>`
+        : `<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="#102436" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
 
     const meHitRate =
       snap.me.attempts > 0
@@ -461,10 +536,8 @@ export class RaceModeUI {
       <div class="pvp-modal result-modal" role="dialog" aria-label="竞速赛果结算">
         <div class="victory-banner ${isWin ? 'win' : isDraw ? 'draw' : 'lose'}">
           <div class="victory-left">
-            <div class="trophy-orb">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1c2434" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
-              </svg>
+            <div class="trophy-orb ${isWin ? 'win' : isDraw ? 'draw' : 'lose'}">
+              ${bannerIconSvg}
             </div>
             <div>
               <h2>${headline}</h2>
@@ -478,11 +551,11 @@ export class RaceModeUI {
           <div class="result-card ${isWin ? 'winner' : ''}">
             <div class="res-head">
               <div class="res-player">
-                <strong>${this.escapeHtml(snap.me.name)}（我${isWin ? ' · 胜方' : ''}）</strong>
+                <strong>${this.escapeHtml(snap.me.name)}（我） ${isWin ? '<span class="winner-crown-tag">胜方</span>' : ''}</strong>
                 <span>下爪 ${snap.me.attempts} 次抓中 ${snap.me.count} 只 · 命中率 ${meHitRate}%</span>
               </div>
               <div class="res-big-score">
-                <strong>${snap.me.count} 只</strong>
+                <strong class="${isWin ? 'winner-score-gold' : 'neutral-score-color'}">${snap.me.count} 只</strong>
                 <span>${snap.me.rarityScore} 稀有度分</span>
               </div>
             </div>
@@ -494,14 +567,14 @@ export class RaceModeUI {
             </div>
           </div>
 
-          <div class="result-card ${snap.winner === 'rival' ? 'winner' : ''}">
+          <div class="result-card ${isLose ? 'winner' : ''}">
             <div class="res-head">
               <div class="res-player">
-                <strong>${this.escapeHtml(snap.rival.name)}（隔壁副柜${snap.winner === 'rival' ? ' · 胜方' : ''}）</strong>
+                <strong>${this.escapeHtml(snap.rival.name)}（隔壁副柜） ${isLose ? '<span class="winner-crown-tag">胜方</span>' : ''}</strong>
                 <span>下爪 ${snap.rival.attempts} 次抓中 ${snap.rival.count} 只 · 命中率 ${rivalHitRate}%</span>
               </div>
               <div class="res-big-score">
-                <strong class="rival-score-color">${snap.rival.count} 只</strong>
+                <strong class="${isLose ? 'winner-score-gold' : 'rival-score-color'}">${snap.rival.count} 只</strong>
                 <span>${snap.rival.rarityScore} 稀有度分</span>
               </div>
             </div>

@@ -405,8 +405,17 @@ function bootstrap(): void {
   );
   void raceController.init();
 
+  let pipExplicitlyHidden = false;
+  const syncPipVisibility = () => {
+    const hideForRace = raceController.isRaceInProgress();
+    cameraPip.style.display =
+      pipExplicitlyHidden || hideForRace ? 'none' : '';
+  };
+
   raceController.subscribe((rSnap) => {
     pokemonCabinet.setLaserGuideEnabled(rSnap.laserGuide);
+    syncPipVisibility();
+    openRaceBtn.hidden = rSnap.status !== 'IDLE' && rSnap.status !== 'LOBBY';
     if (rSnap.status === 'COUNTDOWN') {
       pokedexUI.hideCaptureCard();
       captureToast.hidden = true;
@@ -430,6 +439,11 @@ function bootstrap(): void {
     1.0,
     320.0
   );
+  // Telephoto camera centered strictly on Unit 02 (x = +26.5, width = 24cm, height = 22cm)
+  // Aspect 248:172 (~1.44) + FOV 25° pitched to -2.05 frames BOTH ceiling claw AND front floor/chute!
+  const rivalMonitorCamera = new THREE.PerspectiveCamera(25, 248 / 172, 8.0, 95.0);
+  rivalMonitorCamera.position.set(27.0, 1.35, 25.5);
+  rivalMonitorCamera.lookAt(27.0, -2.05, -19.5);
 
   const glassReflection = new GlassReflection(
     camera.screenWidth,
@@ -831,7 +845,8 @@ function bootstrap(): void {
       rawJitterMeter.reset();
     },
     setPipVisible(visible: boolean) {
-      cameraPip.style.display = visible ? '' : 'none';
+      pipExplicitlyHidden = !visible;
+      syncPipVisibility();
     },
     calibrateNow,
     resetJitterWindow() {
@@ -1035,13 +1050,39 @@ function bootstrap(): void {
       whiteboxCabinet.updateGantry(moveX, moveZ, dtSec);
     }
 
-    // 7) Update glass reflection & render
+    // 7) Update glass reflection & render main Off-Axis viewport + optional Live 3D Rival Monitor inset
     glassReflection.update(
       stabilized.x,
       stabilized.y,
       config.showGlassReflection
     );
+    renderer.setViewport(0, 0, vw, vh);
+    renderer.setScissorTest(false);
     renderer.render(scene, camera);
+
+    const rivalRect = raceModeUI.getRivalMonitorViewportRect();
+    if (rivalRect && config.usePokemonTheme) {
+      const prevGlassVis = glassReflection.group.visible;
+      glassReflection.group.visible = false;
+      rivalMonitorCamera.aspect = rivalRect.width / Math.max(1, rivalRect.height);
+      rivalMonitorCamera.updateProjectionMatrix();
+
+      const vx = Math.round(rivalRect.left);
+      const vy = Math.round(vh - rivalRect.bottom);
+      const rvw = Math.round(rivalRect.width);
+      const rvh = Math.round(rivalRect.height);
+
+      renderer.setViewport(vx, vy, rvw, rvh);
+      renderer.setScissor(vx, vy, rvw, rvh);
+      renderer.setScissorTest(true);
+      renderer.autoClear = false;
+      renderer.clear(true, true, false);
+      renderer.render(scene, rivalMonitorCamera);
+      renderer.autoClear = true;
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, vw, vh);
+      glassReflection.group.visible = prevGlassVis;
+    }
 
     // 8) Telemetry & PiP overlay
     const filteredPose: HeadPose = {

@@ -1337,7 +1337,7 @@ export class PokemonThemeCabinet implements CabinetController {
     this.rivalClawHub.add(topDome, botDome, equator, btnCore);
 
     const tipMat = new THREE.MeshPhysicalMaterial({
-      color: 0xe64040,
+      color: 0x246ee5,
       roughness: 0.42,
       clearcoat: 0.5,
     });

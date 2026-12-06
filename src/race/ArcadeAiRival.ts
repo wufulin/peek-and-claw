@@ -11,6 +11,7 @@ export interface AiRivalCallbacks {
   onCapture?: (id: string, nameCn: string) => void;
   onSlip?: (id: string, nameCn: string) => void;
   onPhaseChange?: (phase: ClawPhase) => void;
+  onTargetLocked?: (nameCn: string) => void;
 }
 
 /**
@@ -30,15 +31,23 @@ export class ArcadeAiRival {
   private targetHintNameCn: string | null = null;
   private rngState = 1234567;
 
+  private readonly callbacks: AiRivalCallbacks;
+
   constructor(callbacks: AiRivalCallbacks = {}) {
+    this.callbacks = callbacks;
     this.world = new ClawPhysicsWorld(MAIN_PLUSH_SPECS, {
       onCapture: (id, nameCn) => {
+        this.targetHintNameCn = null;
         callbacks.onCapture?.(id, nameCn);
       },
       onSlip: (id, nameCn) => {
+        this.targetHintNameCn = null;
         callbacks.onSlip?.(id, nameCn);
       },
       onPhaseChange: (phase) => {
+        if (phase === 'IDLE') {
+          this.targetHintNameCn = null;
+        }
         callbacks.onPhaseChange?.(phase);
       },
     });
@@ -64,7 +73,7 @@ export class ArcadeAiRival {
     this.world.resetWithSeed(seed);
     this.targetPlushId = null;
     this.targetHintNameCn = null;
-    this.thinkCooldownSec = difficulty === 'pro' ? 0.35 : 0.75;
+    this.thinkCooldownSec = difficulty === 'pro' ? 1.4 : 2.1;
     this.active = false;
   }
 
@@ -110,10 +119,10 @@ export class ArcadeAiRival {
             this.targetPlushId = null;
             this.thinkCooldownSec =
               this.difficulty === 'pro'
-                ? 0.32 + this.nextRand() * 0.32
-                : 0.68 + this.nextRand() * 0.55;
+                ? 2.1 + this.nextRand() * 0.9
+                : 2.8 + this.nextRand() * 1.1;
           } else {
-            const speedScale = this.difficulty === 'pro' ? 0.96 : 0.82;
+            const speedScale = this.difficulty === 'pro' ? 0.78 : 0.65;
             const ix =
               Math.abs(dx) > 0.14 ? Math.sign(dx) * speedScale : dx * 2.5;
             const iz =
@@ -150,13 +159,14 @@ export class ArcadeAiRival {
     weighted.sort((a, b) => b.score - a.score);
     const chosen = weighted[0].plush;
 
-    // Human-like aiming jitter: occasional off-center slips keep the match exciting & realistic!
-    const errMag = this.difficulty === 'pro' ? 0.36 : 0.68;
+    // Human-like aiming jitter (~65% solid catch + ~35% dramatic off-center slip/miss!)
+    const errMag = this.difficulty === 'pro' ? 1.68 : 2.05;
     const angle = this.nextRand() * Math.PI * 2;
     const radius = this.nextRand() * errMag;
 
     this.targetPlushId = chosen.id;
     this.targetHintNameCn = chosen.nameCn;
+    this.callbacks.onTargetLocked?.(chosen.nameCn);
     this.targetAimX = Math.max(
       -10.0,
       Math.min(10.0, chosen.pos.x + Math.cos(angle) * radius)

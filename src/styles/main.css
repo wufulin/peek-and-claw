@@ -1297,6 +1297,10 @@ body,
 
 
 /* ==================== PHASE 5A: 1v1 TIMED CABINET RACE ==================== */
+.hud-btn[hidden] {
+  display: none;
+}
+
 .hud-btn.race-entry-btn {
   background: linear-gradient(180deg, #f2524c 0%, #cf2f2b 100%);
   border-color: rgba(255, 190, 185, 0.55);
@@ -1655,7 +1659,7 @@ body,
 
 .rules-grid {
   display: grid;
-  grid-template-columns: 1.1fr 1fr;
+  grid-template-columns: 1.28fr 0.92fr;
   gap: 10px;
   padding: 12px 14px;
   border-radius: 14px;
@@ -1677,18 +1681,19 @@ body,
 
 .rule-pills {
   display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 5px;
+  flex-wrap: nowrap;
 }
 
 .rule-pill {
-  padding: 5px 10px;
+  padding: 5px 8px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  font-size: 12px;
+  font-size: 11.5px;
   color: #b4cae8;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
@@ -1968,47 +1973,90 @@ body,
 
 .rival-bay-marker {
   position: absolute;
-  bottom: 16px;
-  right: 18px;
+  bottom: 14px;
+  right: 16px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
 }
 
-.rival-neon-sign {
-  padding: 8px 14px;
-  border-radius: 14px;
-  background: linear-gradient(
-    135deg,
-    rgba(20, 56, 116, 0.9),
-    rgba(13, 30, 64, 0.92)
-  );
-  border: 1.5px solid rgba(98, 178, 255, 0.78);
-  box-shadow: 0 8px 24px rgba(14, 48, 112, 0.48);
+.rival-cam-card {
+  width: 248px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: transparent;
+  border: 2px solid rgba(98, 178, 255, 0.85);
+  box-shadow: 0 12px 32px rgba(8, 22, 52, 0.55);
+}
+
+.rival-cam-header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 9px;
+  background: rgba(12, 23, 44, 0.96);
+  border-bottom: 1px solid rgba(120, 184, 255, 0.28);
 }
 
-.rival-neon-sign .live-badge {
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: #2b8aff;
-  color: #fff;
+.rival-cam-viewport {
+  position: relative;
+  width: 100%;
+  height: 172px;
+  background: transparent;
+}
+
+.rival-cam-badge {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(32, 118, 238, 0.95);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  flex-shrink: 0;
+}
+
+.rival-cam-title-inline {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e6f0ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: auto;
+}
+
+.rival-cam-score-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 216, 102, 0.16);
+  border: 1px solid rgba(255, 216, 102, 0.65);
+  color: #ffd866;
   font-size: 10.5px;
   font-weight: 800;
+  flex-shrink: 0;
 }
 
-.rival-sign-meta strong {
+.rival-cam-footer {
+  padding: 6px 10px 7px;
+  background: rgba(12, 23, 44, 0.95);
+  border-top: 1px solid rgba(120, 184, 255, 0.28);
+}
+
+.rival-cam-footer span {
   display: block;
-  font-size: 12.5px;
-  color: #ffffff;
+  font-size: 11px;
+  color: #b4d5ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.rival-sign-meta span {
-  font-size: 11px;
-  color: #a6ceff;
+.race-countdown-center[hidden],
+.fast-catch-pill[hidden] {
+  display: none;
 }
 
 .peek-tip-pill {
@@ -2036,6 +2084,24 @@ body,
   border: 1.5px solid rgba(255, 216, 102, 0.68);
 }
 
+.victory-banner.lose {
+  background: linear-gradient(
+    135deg,
+    rgba(64, 88, 156, 0.34),
+    rgba(28, 38, 72, 0.65)
+  );
+  border-color: rgba(132, 176, 255, 0.55);
+}
+
+.victory-banner.draw {
+  background: linear-gradient(
+    135deg,
+    rgba(56, 189, 168, 0.26),
+    rgba(42, 88, 162, 0.36)
+  );
+  border-color: rgba(94, 234, 212, 0.58);
+}
+
 .victory-left {
   display: flex;
   align-items: center;
@@ -2054,10 +2120,29 @@ body,
   box-shadow: 0 6px 18px rgba(240, 173, 36, 0.4);
 }
 
+.trophy-orb.lose {
+  background: linear-gradient(180deg, #3c588e, #24375e);
+  border: 1px solid rgba(150, 192, 255, 0.45);
+  box-shadow: 0 6px 18px rgba(24, 42, 82, 0.45);
+}
+
+.trophy-orb.draw {
+  background: linear-gradient(180deg, #6ee7b7, #34d399);
+  box-shadow: 0 6px 18px rgba(52, 211, 153, 0.35);
+}
+
 .victory-left h2 {
   font-size: 20px;
   font-weight: 900;
   color: #ffe484;
+}
+
+.victory-banner.lose .victory-left h2 {
+  color: #e2eeff;
+}
+
+.victory-banner.draw .victory-left h2 {
+  color: #a7f3d0;
 }
 
 .victory-left p {
@@ -2126,6 +2211,21 @@ body,
 
 .res-big-score {
   text-align: right;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.res-player .winner-crown-tag,
+.winner-crown-tag {
+  display: inline-block;
+  padding: 2px 7px;
+  margin-left: 5px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #ffe074, #f0b028);
+  color: #162032;
+  font-size: 10.5px;
+  font-weight: 900;
+  vertical-align: middle;
 }
 
 .res-big-score strong {
@@ -2133,6 +2233,14 @@ body,
   font-weight: 900;
   color: #ffd866;
   line-height: 1;
+}
+
+.res-big-score strong.winner-score-gold {
+  color: #ffd866;
+}
+
+.res-big-score strong.neutral-score-color {
+  color: #dbeafe;
 }
 
 .res-big-score strong.rival-score-color {

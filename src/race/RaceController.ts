@@ -15,7 +15,7 @@ export type RaceStatus =
   | 'OVERTIME'
   | 'FINISHED';
 
-export type RaceDurationSec = 60 | 90 | 120;
+export type RaceDurationSec = 30 | 60 | 90 | 120;
 
 export interface CaughtRaceItem {
   id: string;
@@ -136,6 +136,12 @@ export class RaceController {
       onPhaseChange: (phase) => {
         this.rivalState.currentPhase = phase;
         this.updateRivalStatusLine(phase);
+      },
+      onTargetLocked: (nameCn) => {
+        if (this.status === 'RACING') {
+          this.rivalState.statusLine = `蓝白超级球爪正在移动瞄准【${nameCn}】...`;
+          this.emit();
+        }
       },
     });
 
@@ -307,17 +313,23 @@ export class RaceController {
     });
 
     const diff = this.meState.count - this.rivalState.count;
-    const diffText =
-      diff > 0
-        ? `当前 ${this.meState.count} vs ${this.rivalState.count} 领先 ${diff} 只！`
-        : diff === 0
-          ? `当前 ${this.meState.count} vs ${this.rivalState.count} 追平比分！`
-          : `当前 ${this.meState.count} vs ${this.rivalState.count} 紧追对手！`;
+    let diffText: string;
+    if (diff > 0) {
+      diffText = `当前 ${this.meState.count} vs ${this.rivalState.count} 领先 ${diff} 只！`;
+    } else if (diff < 0) {
+      diffText = `当前 ${this.meState.count} vs ${this.rivalState.count} 紧追对手！`;
+    } else if (this.meState.rarityScore > this.rivalState.rarityScore) {
+      diffText = `同为 ${this.meState.count} 只，凭稀有分 (${this.meState.rarityScore} vs ${this.rivalState.rarityScore}) 反超领先！`;
+    } else if (this.meState.rarityScore < this.rivalState.rarityScore) {
+      diffText = `追至 ${this.meState.count} 只，稀有分 (${this.meState.rarityScore} vs ${this.rivalState.rarityScore}) 仍落后！`;
+    } else {
+      diffText = `追至 ${this.meState.count} 只 ${this.meState.rarityScore} 分（对手更早达成，再抓 1 只反超）！`;
+    }
 
     this.latestEventBanner = {
       id: `${id}-${Date.now()}`,
       title: `+1 抓获【${nameCn}】（+${points}分）· 已同步收录图鉴`,
-      subtitle: `${isBuzzer ? '压哨神抓！' : '赛中免弹窗零遮挡 · '}${diffText}`,
+      subtitle: `${isBuzzer ? '压哨命中 · ' : ''}${diffText}`,
       pokemonId: id,
       timestampMs: performance.now(),
     };
@@ -348,18 +360,28 @@ export class RaceController {
   }
 
   private updateRivalStatusLine(phase: ClawPhase): void {
-    const target = this.aiRival.getTargetHintNameCn() ?? '宝可梦';
+    const timeExpired = this.status === 'OVERTIME' || this.remainingSec <= 0;
+    if (timeExpired && phase === 'IDLE') {
+      this.rivalState.statusLine = '已收杆 · 等待压哨回合最终结算...';
+      this.emit();
+      return;
+    }
+    const target = this.aiRival.getTargetHintNameCn();
     if (phase === 'IDLE') {
-      this.rivalState.statusLine = `蓝白超级球爪正在瞄准【${target}】...`;
+      this.rivalState.statusLine = target
+        ? `蓝白超级球爪正在瞄准【${target}】...`
+        : '天车复位就绪 · 正在物色下一只目标...';
     } else if (phase === 'LOWERING' || phase === 'GRABBING') {
-      this.rivalState.statusLine = `正在下爪抓取【${target}】！`;
+      this.rivalState.statusLine = `正在下爪抓取【${target ?? '宝可梦'}】！`;
     } else if (phase === 'LIFTING' || phase === 'RETURNING') {
       const snap = this.aiRival.getSnapshot();
       if (snap?.heldPlushId) {
         const meta = POKEMON_CAST.find((m) => m.id === snap.heldPlushId);
-        this.rivalState.statusLine = `抓起【${meta?.nameCn ?? target}】送往洞口！`;
+        this.rivalState.statusLine = `抓起【${meta?.nameCn ?? target ?? '宝可梦'}】送往洞口！`;
       } else {
-        this.rivalState.statusLine = `空爪回城调整中...`;
+        this.rivalState.statusLine = timeExpired
+          ? '空爪回城 · 等待结算...'
+          : '空爪回城调整中...';
       }
     }
     this.emit();
@@ -439,6 +461,9 @@ export class RaceController {
           this.status = 'OVERTIME';
           this.overtimeRemainingSec = 7.5;
           this.aiRival.setActive(false);
+          if (!rivalBusy) {
+            this.rivalState.statusLine = '已收杆 · 等待压哨回合最终结算...';
+          }
           this.emit();
         } else {
           this.finishMatch();
