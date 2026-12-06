@@ -199,10 +199,12 @@ async function main() {
     assert(idleRivalLive === false, 'Rival bay should be static before starting race');
 
     await page.click('#btn-open-race');
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(300);
     const lobbySnap = await page.evaluate(() => window.__PEEK_CLAW__.getRaceSnapshot());
     assert(lobbySnap.status === 'LOBBY', `Expected LOBBY status, got ${lobbySnap.status}`);
 
+    await page.click('[data-tab="ai"]');
+    await page.waitForTimeout(150);
     await page.click('[data-dur="30"]');
     await page.waitForTimeout(250);
     await page.click('[data-diff="normal"]');

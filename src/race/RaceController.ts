@@ -1,4 +1,9 @@
 import type { ArcadeAudioEngine } from '../audio/ArcadeAudioEngine';
+import {
+  RoomTransport,
+  type RoomScorePayload,
+  type ServerRoomMessage,
+} from '../network/RoomTransport';
 import type {
   ClawPhysicsWorld,
   ClawPhase,
@@ -6,6 +11,7 @@ import type {
 } from '../physics/ClawPhysicsWorld';
 import { POKEMON_CAST, type PlushRarity } from '../scene/PokemonPlushies';
 import { ArcadeAiRival, type AiDifficulty } from './ArcadeAiRival';
+import { SnapshotInterpolator } from './SnapshotInterpolator';
 
 export type RaceStatus =
   | 'IDLE'
@@ -44,6 +50,20 @@ export type WinReason =
   | 'draw'
   | null;
 
+export interface OnlineRoomView {
+  connected: boolean;
+  roomCode: string | null;
+  mySlot: 'p1' | 'p2' | null;
+  p1Name: string | null;
+  p2Name: string | null;
+  p1Connected: boolean;
+  p2Connected: boolean;
+  pingMs: number;
+  errorMessage: string | null;
+  myRematchReady: boolean;
+  rivalRematchReady: boolean;
+}
+
 export interface RaceSnapshot {
   status: RaceStatus;
   mode: 'ai' | 'online';
@@ -58,6 +78,7 @@ export interface RaceSnapshot {
   rival: RacerScoreState;
   winner: 'me' | 'rival' | 'draw' | null;
   winReason: WinReason;
+  online: OnlineRoomView;
   latestEventBanner: {
     id: string;
     title: string;
@@ -80,11 +101,15 @@ export function getRarityPoints(rarity: PlushRarity): number {
 }
 
 /**
- * Orchestrates 1v1 Separate-Cabinet Timed Catch Races (Phase 5A AI Rival + Phase 5B Online Rooms).
+ * Orchestrates 1v1 Separate-Cabinet Timed Catch Races for BOTH:
+ * - Phase 5A: Local Smart Rapier3D AI Rival
+ * - Phase 5B: Live 4-Char Room Code WebSocket Online PvP
  */
 export class RaceController {
   private readonly playerWorld: ClawPhysicsWorld;
   private readonly aiRival: ArcadeAiRival;
+  private readonly transport: RoomTransport;
+  private readonly interpolator = new SnapshotInterpolator();
   private readonly audio: ArcadeAudioEngine;
   private readonly listeners = new Set<(snap: RaceSnapshot) => void>();
 
@@ -99,17 +124,34 @@ export class RaceController {
   private rivalName = '劲敌小茂 · AI';
 
   private countdownSecLeft = 0;
+  private onlineCountdownLabel = '3';
   private lastCountdownInt = 0;
+  private lastOnlineBeepCeil = 999;
   private remainingSec = 90;
   private overtimeRemainingSec = 0;
   private matchElapsedMs = 0;
   private playerRestockWave = 1;
+  private netTickAccSec = 0;
 
   private meState!: RacerScoreState;
   private rivalState!: RacerScoreState;
   private winner: 'me' | 'rival' | 'draw' | null = null;
   private winReason: WinReason = null;
   private latestEventBanner: RaceSnapshot['latestEventBanner'] = null;
+
+  private onlineState: OnlineRoomView = {
+    connected: false,
+    roomCode: null,
+    mySlot: null,
+    p1Name: null,
+    p2Name: null,
+    p1Connected: false,
+    p2Connected: false,
+    pingMs: 0,
+    errorMessage: null,
+    myRematchReady: false,
+    rivalRematchReady: false,
+  };
 
   constructor(playerWorld: ClawPhysicsWorld, audio: ArcadeAudioEngine) {
     this.playerWorld = playerWorld;
@@ -128,20 +170,34 @@ export class RaceController {
     }
 
     this.aiRival = new ArcadeAiRival({
-      onCapture: (id, nameCn) => this.handleRivalCapture(id, nameCn),
+      onCapture: (id, nameCn) => this.handleAiRivalCapture(id, nameCn),
       onSlip: (_id, nameCn) => {
+        if (this.mode !== 'ai') return;
         this.rivalState.statusLine = `差一点！【${nameCn}】半空滑脱了`;
         this.emit();
       },
       onPhaseChange: (phase) => {
+        if (this.mode !== 'ai') return;
         this.rivalState.currentPhase = phase;
-        this.updateRivalStatusLine(phase);
+        this.updateAiRivalStatusLine(phase);
       },
       onTargetLocked: (nameCn) => {
-        if (this.status === 'RACING') {
+        if (this.mode === 'ai' && this.status === 'RACING') {
           this.rivalState.statusLine = `蓝白超级球爪正在移动瞄准【${nameCn}】...`;
           this.emit();
         }
+      },
+    });
+
+    this.transport = new RoomTransport({
+      onMessage: (msg) => this.handleServerMessage(msg),
+      onConnectionChange: (connected) => {
+        this.onlineState.connected = connected;
+        this.emit();
+      },
+      onPingUpdate: (rttMs) => {
+        this.onlineState.pingMs = rttMs;
+        this.emit();
       },
     });
 
@@ -190,17 +246,22 @@ export class RaceController {
     this.latestEventBanner = null;
   }
 
-  public setMyName(name: string): void {
+  public setMyName(name: string, persist = true): void {
     const clean = name.trim().slice(0, 12) || '真新镇小智';
     this.myName = clean;
     this.meState.name = clean;
-    try {
-      window.localStorage.setItem(
-        PROFILE_STORAGE_KEY,
-        JSON.stringify({ nickname: clean })
-      );
-    } catch {
-      // ignore
+    if (persist) {
+      try {
+        window.localStorage.setItem(
+          PROFILE_STORAGE_KEY,
+          JSON.stringify({ nickname: clean })
+        );
+      } catch {
+        // ignore
+      }
+    }
+    if (this.onlineState.roomCode) {
+      this.transport.updateProfile(clean);
     }
     this.emit();
   }
@@ -210,31 +271,33 @@ export class RaceController {
     if (this.status === 'IDLE' || this.status === 'LOBBY') {
       this.remainingSec = sec;
     }
+    if (this.onlineState.roomCode && this.onlineState.mySlot === 'p1') {
+      this.transport.updateRules({ durationSec: sec });
+    }
     this.emit();
   }
 
   public setLaserGuide(enabled: boolean): void {
     this.laserGuide = enabled;
+    if (this.onlineState.roomCode && this.onlineState.mySlot === 'p1') {
+      this.transport.updateRules({ laserGuide: enabled });
+    }
     this.emit();
   }
 
   public setAiDifficulty(diff: AiDifficulty): void {
     this.aiDifficulty = diff;
-    this.rivalName = diff === 'pro' ? '冠军竹兰 · AI' : '劲敌小茂 · AI';
-    if (this.status === 'IDLE' || this.status === 'LOBBY') {
-      this.rivalState.name = this.rivalName;
+    if (this.mode === 'ai') {
+      this.rivalName = diff === 'pro' ? '冠军竹兰 · AI' : '劲敌小茂 · AI';
+      if (this.status === 'IDLE' || this.status === 'LOBBY') {
+        this.rivalState.name = this.rivalName;
+      }
     }
     this.emit();
   }
 
   public openLobby(): void {
-    if (
-      this.status === 'COUNTDOWN' ||
-      this.status === 'RACING' ||
-      this.status === 'OVERTIME'
-    ) {
-      return;
-    }
+    if (this.isRaceInProgress()) return;
     this.status = 'LOBBY';
     this.emit();
   }
@@ -261,7 +324,324 @@ export class RaceController {
     return true;
   }
 
+  // ==================== ONLINE ROOM LIFECYCLE (PHASE 5B) ====================
+
+  public async createOnlineRoom(): Promise<boolean> {
+    this.mode = 'online';
+    this.onlineState.errorMessage = null;
+    this.status = 'LOBBY';
+    this.emit();
+    const ok = await this.transport.createRoom(
+      this.myName,
+      this.durationSec,
+      this.laserGuide
+    );
+    if (!ok) {
+      this.onlineState.errorMessage = '连接房间服务器失败，请检查本地或网络服务';
+      this.emit();
+    }
+    return ok;
+  }
+
+  public regenerateOnlineRoomCode(): void {
+    this.onlineState.errorMessage = null;
+    this.transport.regenerateRoomCode();
+  }
+
+  public async joinOnlineRoom(roomCode: string): Promise<boolean> {
+    const clean = roomCode.trim().toUpperCase();
+    if (clean.length !== 4) {
+      this.onlineState.errorMessage = '请输入完整的 4 位房间码';
+      this.emit();
+      return false;
+    }
+    this.mode = 'online';
+    this.onlineState.errorMessage = null;
+    this.status = 'LOBBY';
+    this.emit();
+    const ok = await this.transport.joinRoom(clean, this.myName);
+    if (!ok) {
+      this.onlineState.errorMessage = '无法连接到联机房间服务';
+      this.emit();
+    }
+    return ok;
+  }
+
+  public leaveOnlineRoom(): void {
+    if (this.onlineState.roomCode) {
+      this.transport.leaveRoom();
+    }
+    this.onlineState = {
+      ...this.onlineState,
+      roomCode: null,
+      mySlot: null,
+      p1Name: null,
+      p2Name: null,
+      p1Connected: false,
+      p2Connected: false,
+      errorMessage: null,
+      myRematchReady: false,
+      rivalRematchReady: false,
+    };
+    this.interpolator.reset();
+    this.clearUrlRoomParam();
+    this.emit();
+  }
+
+  public startOnlineMatch(customSeed?: number): void {
+    if (!this.onlineState.roomCode || this.onlineState.mySlot !== 'p1') return;
+    this.onlineState.errorMessage = null;
+    this.transport.startMatch(customSeed);
+  }
+
+  public triggerRematch(): void {
+    if (this.mode === 'online' && this.onlineState.roomCode) {
+      this.onlineState.myRematchReady = true;
+      this.transport.requestRematch();
+      this.emit();
+    } else {
+      this.startAiRace();
+    }
+  }
+
+  private clearUrlRoomParam(): void {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('room')) {
+        url.searchParams.delete('room');
+        window.history.replaceState(null, '', url.toString());
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  private handleServerMessage(msg: ServerRoomMessage): void {
+    if (msg.type === 'ROOM_ERROR') {
+      this.onlineState.errorMessage = msg.message;
+      this.emit();
+      return;
+    }
+
+    if (msg.type === 'ROOM_STATE') {
+      this.mode = 'online';
+      this.onlineState.errorMessage = null;
+      this.onlineState.roomCode = msg.roomCode;
+      this.onlineState.mySlot = msg.mySlot;
+      this.onlineState.p1Name = msg.p1?.nickname ?? null;
+      this.onlineState.p2Name = msg.p2?.nickname ?? null;
+      this.onlineState.p1Connected = Boolean(msg.p1?.connected);
+      this.onlineState.p2Connected = Boolean(msg.p2?.connected);
+
+      this.durationSec = msg.durationSec;
+      this.laserGuide = msg.laserGuide;
+      if (msg.phase === 'LOBBY') {
+        this.remainingSec = msg.durationSec;
+        if (this.status === 'IDLE' || this.status === 'FINISHED') {
+          this.status = 'LOBBY';
+        }
+      }
+
+      const oppName =
+        msg.mySlot === 'p1'
+          ? msg.p2?.nickname ?? '等待好友加入...'
+          : msg.p1?.nickname ?? '房主';
+      this.rivalName = oppName;
+      this.rivalState.name = oppName;
+      this.emit();
+      return;
+    }
+
+    if (msg.type === 'PEER_LEFT') {
+      this.interpolator.reset();
+      this.onlineState.myRematchReady = false;
+      this.onlineState.rivalRematchReady = false;
+      this.onlineState.errorMessage = `对手【${msg.nickname}】已离开房间`;
+      this.status = 'LOBBY';
+      this.playerWorld.resetAllPlushies();
+      this.emit();
+      return;
+    }
+
+    if (msg.type === 'MATCH_START') {
+      this.mode = 'online';
+      this.matchSeed = msg.matchSeed;
+      this.durationSec = msg.durationSec;
+      this.laserGuide = msg.laserGuide;
+      this.onlineState.errorMessage = null;
+      this.onlineState.myRematchReady = false;
+      this.onlineState.rivalRematchReady = false;
+
+      const oppName =
+        this.onlineState.mySlot === 'p1'
+          ? this.onlineState.p2Name ?? '挑战者 P2'
+          : this.onlineState.p1Name ?? '房主 P1';
+      this.rivalName = oppName;
+      this.resetScoreStates();
+
+      this.playerRestockWave = 1;
+      this.playerWorld.resetWithSeed(this.matchSeed);
+      this.interpolator.reset();
+      if (this.playerWorld.isReady()) {
+        this.interpolator.pushTarget(this.playerWorld.getSnapshot());
+      }
+
+      this.remainingSec = msg.durationSec;
+      this.overtimeRemainingSec = 0;
+      this.onlineCountdownLabel = '3';
+      this.lastCountdownInt = 3;
+      this.lastOnlineBeepCeil = 999;
+      this.netTickAccSec = 0;
+      this.status = 'COUNTDOWN';
+      this.rivalState.statusLine = '双方同种子已就位 · 准备发车！';
+      this.audio.playCountdownTick(false);
+      this.emit();
+      return;
+    }
+
+    if (msg.type === 'CLOCK_TICK') {
+      const prevStatus = this.status;
+      this.remainingSec = msg.remainingSec;
+      this.overtimeRemainingSec = msg.overtimeRemainingSec;
+
+      if (msg.phase === 'COUNTDOWN') {
+        this.status = 'COUNTDOWN';
+        this.onlineCountdownLabel = msg.countdownLabel || '1';
+        const cdInt = Number(this.onlineCountdownLabel) || 1;
+        if (cdInt < this.lastCountdownInt) {
+          this.lastCountdownInt = cdInt;
+          this.audio.playCountdownTick(false);
+        }
+      } else if (msg.phase === 'RACING') {
+        if (prevStatus === 'COUNTDOWN') {
+          this.audio.playCountdownTick(true);
+          this.rivalState.statusLine = '隔壁对手正在操控天车寻找目标...';
+        }
+        this.status = 'RACING';
+        const secCeil = Math.ceil(msg.remainingSec);
+        if (
+          secCeil > 0 &&
+          secCeil <= 5 &&
+          secCeil < this.lastOnlineBeepCeil
+        ) {
+          this.lastOnlineBeepCeil = secCeil;
+          this.audio.playCountdownTick(false);
+        }
+      } else if (msg.phase === 'OVERTIME') {
+        this.status = 'OVERTIME';
+        if (this.rivalState.currentPhase === 'IDLE') {
+          this.rivalState.statusLine = '已收杆 · 等待压哨回合最终结算...';
+        }
+      }
+      this.emit();
+      return;
+    }
+
+    if (msg.type === 'RIVAL_STATE_TICK') {
+      this.interpolator.pushTarget(msg.snap);
+      this.rivalState.currentPhase = msg.snap.phase;
+      this.rivalState.attempts = msg.attempts;
+      if (
+        this.status === 'OVERTIME' &&
+        msg.snap.phase === 'IDLE'
+      ) {
+        this.rivalState.statusLine = '已收杆 · 等待压哨回合最终结算...';
+      } else if (msg.statusLine) {
+        this.rivalState.statusLine = msg.statusLine;
+      }
+      this.emit();
+      return;
+    }
+
+    if (msg.type === 'SCORE_SYNC') {
+      const amP1 = this.onlineState.mySlot === 'p1';
+      const myScore = amP1 ? msg.p1Score : msg.p2Score;
+      const oppScore = amP1 ? msg.p2Score : msg.p1Score;
+      this.applyServerScore(this.meState, myScore);
+      this.applyServerScore(this.rivalState, oppScore);
+
+      if (msg.scorerSlot === this.onlineState.mySlot) {
+        this.buildMyScoreBanner(msg.item);
+      } else {
+        this.rivalState.statusLine = `刚抓获【${msg.item.nameCn}】(+${msg.item.points}分)！`;
+        this.audio.playRivalScoreAlert();
+      }
+      this.emit();
+      return;
+    }
+
+    if (msg.type === 'MATCH_FINISHED') {
+      const amP1 = this.onlineState.mySlot === 'p1';
+      this.applyServerScore(this.meState, amP1 ? msg.p1Score : msg.p2Score);
+      this.applyServerScore(this.rivalState, amP1 ? msg.p2Score : msg.p1Score);
+
+      this.status = 'FINISHED';
+      this.winReason = msg.winReason;
+      this.winner =
+        msg.winnerSlot === 'draw'
+          ? 'draw'
+          : msg.winnerSlot === this.onlineState.mySlot
+            ? 'me'
+            : 'rival';
+
+      if (this.winner === 'me') {
+        this.audio.playCaptureFanfare('legendary');
+      } else {
+        this.audio.playCountdownTick(true);
+      }
+      this.emit();
+      return;
+    }
+
+    if (msg.type === 'REMATCH_STATE') {
+      const amP1 = this.onlineState.mySlot === 'p1';
+      this.onlineState.myRematchReady = amP1 ? msg.p1Ready : msg.p2Ready;
+      this.onlineState.rivalRematchReady = amP1 ? msg.p2Ready : msg.p1Ready;
+      this.emit();
+    }
+  }
+
+  private applyServerScore(
+    target: RacerScoreState,
+    payload: RoomScorePayload
+  ): void {
+    target.count = payload.count;
+    target.rarityScore = payload.rarityScore;
+    target.attempts = payload.attempts;
+    target.caughtItems = [...payload.caughtItems];
+    target.lastScoreElapsedMs = payload.lastScoreElapsedMs;
+  }
+
+  private buildMyScoreBanner(item: CaughtRaceItem): void {
+    const diff = this.meState.count - this.rivalState.count;
+    let diffText: string;
+    if (diff > 0) {
+      diffText = `当前 ${this.meState.count} vs ${this.rivalState.count} 领先 ${diff} 只！`;
+    } else if (diff < 0) {
+      diffText = `当前 ${this.meState.count} vs ${this.rivalState.count} 紧追对手！`;
+    } else if (this.meState.rarityScore > this.rivalState.rarityScore) {
+      diffText = `同为 ${this.meState.count} 只，凭稀有分 (${this.meState.rarityScore} vs ${this.rivalState.rarityScore}) 反超领先！`;
+    } else if (this.meState.rarityScore < this.rivalState.rarityScore) {
+      diffText = `追至 ${this.meState.count} 只，稀有分 (${this.meState.rarityScore} vs ${this.rivalState.rarityScore}) 仍落后！`;
+    } else {
+      diffText = `追至 ${this.meState.count} 只 ${this.meState.rarityScore} 分（对手更早达成，再抓 1 只反超）！`;
+    }
+
+    this.latestEventBanner = {
+      id: `${item.id}-${Date.now()}`,
+      title: `+1 抓获【${item.nameCn}】（+${item.points}分）· 已同步收录图鉴`,
+      subtitle: `${item.isBuzzerBeater ? '压哨命中 · ' : ''}${diffText}`,
+      pokemonId: item.id,
+      timestampMs: performance.now(),
+    };
+  }
+
+  // ==================== LOCAL AI MODE (PHASE 5A) ====================
+
   public startAiRace(customSeed?: number): void {
+    if (this.onlineState.roomCode) {
+      this.leaveOnlineRoom();
+    }
     this.mode = 'ai';
     this.matchSeed =
       customSeed ?? Math.floor(100000 + Math.random() * 899999);
@@ -286,6 +666,10 @@ export class RaceController {
 
   public exitToSinglePlayer(): void {
     this.aiRival.setActive(false);
+    if (this.onlineState.roomCode) {
+      this.leaveOnlineRoom();
+    }
+    this.interpolator.reset();
     this.status = 'IDLE';
     this.laserGuide = true;
     this.latestEventBanner = null;
@@ -298,45 +682,35 @@ export class RaceController {
     const meta = POKEMON_CAST.find((m) => m.id === id);
     const rarity: PlushRarity = meta?.rarity ?? 'common';
     const points = getRarityPoints(rarity);
-    const isBuzzer = this.status === 'OVERTIME' || this.remainingSec <= 3.0;
 
-    this.meState.count++;
-    this.meState.rarityScore += points;
-    this.meState.lastScoreElapsedMs = Math.round(this.matchElapsedMs);
-    this.meState.caughtItems.push({
+    if (this.mode === 'online' && this.onlineState.roomCode) {
+      const attempts = this.playerWorld.isReady()
+        ? this.playerWorld.getSnapshot().dropAttemptCount
+        : this.meState.attempts;
+      this.transport.sendCaptureScored(id, nameCn, rarity, points, attempts);
+      return;
+    }
+
+    const isBuzzer = this.status === 'OVERTIME' || this.remainingSec <= 3.0;
+    const item: CaughtRaceItem = {
       id,
       nameCn,
       rarity,
       points,
       elapsedMs: Math.round(this.matchElapsedMs),
       isBuzzerBeater: isBuzzer,
-    });
-
-    const diff = this.meState.count - this.rivalState.count;
-    let diffText: string;
-    if (diff > 0) {
-      diffText = `当前 ${this.meState.count} vs ${this.rivalState.count} 领先 ${diff} 只！`;
-    } else if (diff < 0) {
-      diffText = `当前 ${this.meState.count} vs ${this.rivalState.count} 紧追对手！`;
-    } else if (this.meState.rarityScore > this.rivalState.rarityScore) {
-      diffText = `同为 ${this.meState.count} 只，凭稀有分 (${this.meState.rarityScore} vs ${this.rivalState.rarityScore}) 反超领先！`;
-    } else if (this.meState.rarityScore < this.rivalState.rarityScore) {
-      diffText = `追至 ${this.meState.count} 只，稀有分 (${this.meState.rarityScore} vs ${this.rivalState.rarityScore}) 仍落后！`;
-    } else {
-      diffText = `追至 ${this.meState.count} 只 ${this.meState.rarityScore} 分（对手更早达成，再抓 1 只反超）！`;
-    }
-
-    this.latestEventBanner = {
-      id: `${id}-${Date.now()}`,
-      title: `+1 抓获【${nameCn}】（+${points}分）· 已同步收录图鉴`,
-      subtitle: `${isBuzzer ? '压哨命中 · ' : ''}${diffText}`,
-      pokemonId: id,
-      timestampMs: performance.now(),
     };
+
+    this.meState.count++;
+    this.meState.rarityScore += points;
+    this.meState.lastScoreElapsedMs = item.elapsedMs;
+    this.meState.caughtItems.push(item);
+    this.buildMyScoreBanner(item);
     this.emit();
   }
 
-  private handleRivalCapture(id: string, nameCn: string): void {
+  private handleAiRivalCapture(id: string, nameCn: string): void {
+    if (this.mode !== 'ai') return;
     if (this.status !== 'RACING' && this.status !== 'OVERTIME') return;
     const meta = POKEMON_CAST.find((m) => m.id === id);
     const rarity: PlushRarity = meta?.rarity ?? 'common';
@@ -359,7 +733,7 @@ export class RaceController {
     this.emit();
   }
 
-  private updateRivalStatusLine(phase: ClawPhase): void {
+  private updateAiRivalStatusLine(phase: ClawPhase): void {
     const timeExpired = this.status === 'OVERTIME' || this.remainingSec <= 0;
     if (timeExpired && phase === 'IDLE') {
       this.rivalState.statusLine = '已收杆 · 等待压哨回合最终结算...';
@@ -387,8 +761,31 @@ export class RaceController {
     this.emit();
   }
 
+  private describeMyLiveStatus(snap: ClawSimulationSnapshot): string {
+    if (this.status === 'OVERTIME' && snap.phase === 'IDLE') {
+      return '已收杆 · 等待压哨回合最终结算...';
+    }
+    if (snap.phase === 'IDLE') {
+      return '天车移动对准目标中...';
+    }
+    if (snap.phase === 'LOWERING' || snap.phase === 'GRABBING') {
+      return '正在下爪抓取宝可梦！';
+    }
+    if (snap.phase === 'LIFTING' || snap.phase === 'RETURNING') {
+      if (snap.heldPlushId) {
+        const meta = POKEMON_CAST.find((m) => m.id === snap.heldPlushId);
+        return `抓起【${meta?.nameCn ?? '宝可梦'}】送往洞口！`;
+      }
+      return '空爪回城调整中...';
+    }
+    if (snap.phase === 'SCORING') {
+      return `成功捕获【${snap.lastCapturedNameCn ?? '宝可梦'}】！`;
+    }
+    return '正在释放玩偶...';
+  }
+
   /**
-   * Advances countdown, match clock, auto-restock, overtime grace, and AI Rival physics.
+   * Advances active match loop (either Online 20Hz sync + 60FPS interpolation OR Local AI).
    */
   public update(dtSec: number, elapsedSec: number): ClawSimulationSnapshot | null {
     const pSnap = this.playerWorld.isReady()
@@ -396,13 +793,61 @@ export class RaceController {
       : null;
     if (pSnap) {
       this.meState.currentPhase = pSnap.phase;
-      this.meState.attempts = pSnap.dropAttemptCount;
+      if (this.mode === 'ai') {
+        this.meState.attempts = pSnap.dropAttemptCount;
+      }
     }
 
     if (this.status === 'IDLE' || this.status === 'LOBBY') {
       return null;
     }
 
+    // Auto-restock local player's cabinet when <= 3 plushies remain
+    if (
+      this.status === 'RACING' &&
+      pSnap &&
+      pSnap.phase === 'IDLE' &&
+      this.playerWorld.getUncapturedCount() <= 3
+    ) {
+      this.playerRestockWave++;
+      this.playerWorld.restockCapturedPlushies(
+        this.matchSeed + this.playerRestockWave * 131
+      );
+    }
+
+    // ---- ONLINE MODE ----
+    if (this.mode === 'online') {
+      if (this.status === 'OVERTIME' && this.overtimeRemainingSec > 0) {
+        const prevTenth = Math.floor(this.overtimeRemainingSec * 10);
+        this.overtimeRemainingSec = Math.max(
+          0,
+          this.overtimeRemainingSec - dtSec
+        );
+        if (Math.floor(this.overtimeRemainingSec * 10) !== prevTenth) {
+          this.emit();
+        }
+      }
+      if (
+        pSnap &&
+        (this.status === 'COUNTDOWN' ||
+          this.status === 'RACING' ||
+          this.status === 'OVERTIME')
+      ) {
+        this.netTickAccSec += dtSec;
+        if (this.netTickAccSec >= 0.05) {
+          this.netTickAccSec = 0;
+          this.transport.sendStateTick(
+            pSnap,
+            this.describeMyLiveStatus(pSnap),
+            pSnap.phase !== 'IDLE',
+            pSnap.dropAttemptCount
+          );
+        }
+      }
+      return this.interpolator.sample(dtSec);
+    }
+
+    // ---- LOCAL AI MODE ----
     const rSnapBefore = this.aiRival.getSnapshot();
     if (rSnapBefore) {
       this.rivalState.attempts = rSnapBefore.dropAttemptCount;
@@ -432,18 +877,6 @@ export class RaceController {
       const prevCeil = Math.ceil(this.remainingSec);
       this.remainingSec = Math.max(0, this.remainingSec - dtSec);
 
-      // Auto-restock player's cabinet if <= 3 uncaptured plushies remain while claw is IDLE
-      if (
-        pSnap &&
-        pSnap.phase === 'IDLE' &&
-        this.playerWorld.getUncapturedCount() <= 3
-      ) {
-        this.playerRestockWave++;
-        this.playerWorld.restockCapturedPlushies(
-          this.matchSeed + this.playerRestockWave * 131
-        );
-      }
-
       this.aiRival.step(dtSec, elapsedSec, this.remainingSec > 0.05);
       const rSnap = this.aiRival.getSnapshot();
 
@@ -466,7 +899,7 @@ export class RaceController {
           }
           this.emit();
         } else {
-          this.finishMatch();
+          this.finishAiMatch();
         }
       }
       return rSnap;
@@ -481,17 +914,16 @@ export class RaceController {
       const playerBusy = pSnap ? pSnap.phase !== 'IDLE' : false;
       const rivalBusy = rSnap ? rSnap.phase !== 'IDLE' : false;
       if ((!playerBusy && !rivalBusy) || this.overtimeRemainingSec <= 0) {
-        this.finishMatch();
+        this.finishAiMatch();
       }
       return rSnap;
     }
 
-    // FINISHED: keep rendering the resting Right Rival Bay cleanly behind the podium modal
     this.aiRival.step(dtSec, elapsedSec, false);
     return this.aiRival.getSnapshot();
   }
 
-  private finishMatch(): void {
+  private finishAiMatch(): void {
     this.aiRival.setActive(false);
     this.status = 'FINISHED';
 
@@ -529,8 +961,11 @@ export class RaceController {
     this.emit();
   }
 
-  /** Test hook for E2E verification of buzzer-beater overtime & match completion */
   public debugSetRemainingSec(sec: number): void {
+    if (this.mode === 'online' && this.onlineState.roomCode) {
+      this.transport.debugSetRemainingSec(sec);
+      return;
+    }
     this.remainingSec = Math.max(0, sec);
     this.emit();
   }
@@ -538,8 +973,10 @@ export class RaceController {
   public getSnapshot(): RaceSnapshot {
     let countdownLabel = '';
     if (this.status === 'COUNTDOWN') {
-      const n = Math.max(1, Math.ceil((this.countdownSecLeft / 2.4) * 3));
-      countdownLabel = String(n);
+      countdownLabel =
+        this.mode === 'online'
+          ? this.onlineCountdownLabel
+          : String(Math.max(1, Math.ceil((this.countdownSecLeft / 2.4) * 3)));
     }
     return {
       status: this.status,
@@ -561,6 +998,7 @@ export class RaceController {
       },
       winner: this.winner,
       winReason: this.winReason,
+      online: { ...this.onlineState },
       latestEventBanner: this.latestEventBanner
         ? { ...this.latestEventBanner }
         : null,

@@ -90,6 +90,12 @@ interface PeekClawDebugApi {
   setRaceRemainingSec: (sec: number) => void;
   getRaceSnapshot: () => RaceSnapshot;
   isRivalBayLive: () => boolean;
+  // Phase 5B Online 4-Char Room Code PvP hooks
+  setRacerName: (name: string) => void;
+  createOnlineRoom: () => Promise<boolean>;
+  joinOnlineRoom: (code: string) => Promise<boolean>;
+  startOnlineMatch: (seed?: number) => void;
+  requestRematch: () => void;
 }
 
 declare global {
@@ -725,7 +731,7 @@ function bootstrap(): void {
     if (e.code === 'Space') {
       e.preventDefault();
       if (raceController.getSnapshot().status === 'FINISHED') {
-        raceController.startAiRace();
+        raceController.triggerRematch();
         return;
       }
       if (
@@ -905,6 +911,18 @@ function bootstrap(): void {
     setRaceRemainingSec: (sec: number) => raceController.debugSetRemainingSec(sec),
     getRaceSnapshot: () => raceController.getSnapshot(),
     isRivalBayLive: () => pokemonCabinet.isRivalBayLive(),
+    // Phase 5B Online 4-Char Room Code PvP hooks
+    setRacerName: (name: string) => raceController.setMyName(name),
+    createOnlineRoom: () => {
+      raceModeUI.setActiveTab('create');
+      return raceController.createOnlineRoom();
+    },
+    joinOnlineRoom: (code: string) => {
+      raceModeUI.setActiveTab('join', code);
+      return raceController.joinOnlineRoom(code);
+    },
+    startOnlineMatch: (seed?: number) => raceController.startOnlineMatch(seed),
+    requestRematch: () => raceController.triggerRematch(),
   };
 
   const startClockMs = performance.now();
@@ -1136,6 +1154,18 @@ function bootstrap(): void {
     void setSourceMode(initialSource);
   } else {
     void setSourceMode('camera');
+  }
+
+  // Phase 5B: Auto-open & join room when launched via shared invite URL (?room=PK79)
+  const urlNickname = urlParams.get('name');
+  if (urlNickname && urlNickname.trim()) {
+    raceController.setMyName(urlNickname.trim(), false);
+  }
+  const urlRoomCode = urlParams.get('room');
+  if (urlRoomCode && /^[A-Za-z0-9]{4}$/.test(urlRoomCode.trim())) {
+    const cleanCode = urlRoomCode.trim().toUpperCase();
+    raceModeUI.setActiveTab('join', cleanCode);
+    void raceController.joinOnlineRoom(cleanCode);
   }
 
   requestAnimationFrame(animate);

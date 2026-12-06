@@ -35,8 +35,8 @@
 - [x] **Phase 2（PR #2 已合入）**：宝可梦传说主题美术精修 + 三联柜橱窗光影 + 玻璃动态反光 + 9 款定制 3D 宝可梦毛绒玩偶 + Dream Loop Sub-agent 视觉打分（`6.9 → 8.2 → 8.8 / 10 PASS`）
 - [x] **Phase 3（PR #3 已合入）**：Rapier3D WASM 物理抓娃娃闭环 + 8 状态抓取状态机 + 逐爪独立防穿模抱合 + 真实镂空出货井道 + 自动试玩录屏 & Sub-agent 看视频自修闭环（`6.8 → 8.2 → 8.9 / 10 PASS`）
 - [x] **Phase 4（PR #4 / #5 已合入）**：隐名黑胶 3 风格盲听选台 + 纯 Web Audio 机械/抓捕音效 + 全息捕获奖品展示卡（离屏 2× SSAA 3D 立绘 + 中文语音播报）+ `localStorage` 持久化 9 格图鉴收藏柜 + 上下 HUD 默认折叠收纳
-- [x] **Phase 5A（PR #6）**：双人分柜限时竞速基座（同随机种子公平摆位、60/90/120s 倒计时与压哨出手保护、自动补货、无准星纯裸眼硬核模式、右侧联排副柜升级为 9 玩偶实时对手实况机台、独立 Rapier3D 智能 AI 陪练、竞速大厅与 3D 阵容结算台）
-- [ ] **Phase 5B（PR #7）**：在线 4 位房间码双人联机（Vite 同端口轻量 WebSocket 房间服、邀请链接秒进、双端邻柜实况同步与再战闭环）
+- [x] **Phase 5A（PR #6 已合入）**：双人分柜限时竞速基座（同随机种子公平摆位、30/60/90/120s 倒计时与压哨出手保护、自动补货、无准星纯裸眼硬核模式、右侧副柜升级为 9 玩偶实况机台 + 零拷贝 60FPS `LIVE 隔壁 02号柜` 监控视窗、独立 Rapier3D 智能 AI 陪练、Sub-agent 视频裁判自修闭环 `7.9 → 9.1 / 10 PASS`）
+- [x] **Phase 5B（PR #7）**：在线 4 位房间码双人联机（Vite 同端口集成 + 独立可部署 `start:online` 轻量 WebSocket 房间服务、`?room=XXXX` 邀请链接秒进、RTT 延迟监测、双端邻柜 20Hz 实况同步与 60FPS 四元数平滑插值、权威压哨计分与双人同步再战闭环）
 
 ## 本地开发与验证
 
@@ -67,6 +67,15 @@ pnpm verify:phase2
 pnpm verify:phase3
 pnpm verify:phase4
 pnpm verify:phase5a
+pnpm verify:phase5b
+```
+
+### 生产环境独立联机部署
+
+```bash
+pnpm build
+pnpm start:online
+# 默认监听 http://0.0.0.0:4173（同端口静态托管 dist/ + /ws-room 双人联机房间服务）
 ```
 
 ## 隐私说明
