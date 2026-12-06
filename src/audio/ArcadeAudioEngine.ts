@@ -685,6 +685,24 @@ export class ArcadeAudioEngine {
     });
   }
 
+  public playCountdownTick(isGo = false): void {
+    if (!this.ctx || !this.sfxGain || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    if (isGo) {
+      this.playSynthNote(783.99, now, 0.28, 'triangle', 0.22, 4600, this.sfxGain);
+      this.playSynthNote(1046.5, now + 0.04, 0.36, 'sine', 0.18, 5600, this.sfxGain);
+    } else {
+      this.playSynthNote(523.25, now, 0.14, 'triangle', 0.18, 3600, this.sfxGain);
+    }
+  }
+
+  public playRivalScoreAlert(): void {
+    if (!this.ctx || !this.sfxGain || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    this.playSynthNote(587.33, now, 0.1, 'sine', 0.12, 3200, this.sfxGain);
+    this.playSynthNote(783.99, now + 0.09, 0.18, 'triangle', 0.14, 3800, this.sfxGain);
+  }
+
   public speakCapture(text: string): void {
     if (!this.settings.voiceEnabled || this.settings.muted) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;

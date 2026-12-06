@@ -62,6 +62,8 @@ export interface ClawSimulationSnapshot {
   heldPlushId: string | null;
   lastGrabQuality: 'none' | 'solid' | 'unstable' | 'miss';
   capturedIds: string[];
+  totalCaptureCount: number;
+  dropAttemptCount: number;
   lastCapturedId: string | null;
   lastCapturedNameCn: string | null;
   escapedPlushCount: number;
@@ -131,6 +133,16 @@ async function ensureRapierReady(): Promise<void> {
   await rapierInitPromise;
 }
 
+function createSeededRng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s += 0x6d2b79f5;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 interface InternalPlushBody {
   spec: PlushPhysicsSpec;
   body: RAPIER.RigidBody;
@@ -189,6 +201,8 @@ export class ClawPhysicsWorld {
 
   // Telemetry & scoring
   private capturedIds: string[] = [];
+  private totalCaptureCount = 0;
+  private dropAttemptCount = 0;
   private lastCapturedId: string | null = null;
   private lastCapturedNameCn: string | null = null;
   private minFloorClearanceObservedCm = 99;
@@ -652,6 +666,7 @@ export class ClawPhysicsWorld {
     this.grabQuality = 'none';
     this.slipHeightDropTrigger = null;
     this.unstableLiftTime = 0;
+    this.dropAttemptCount++;
 
     this.setPhase('LOWERING');
     return true;
@@ -664,6 +679,8 @@ export class ClawPhysicsWorld {
     this.slipHeightDropTrigger = null;
     this.unstableLiftTime = 0;
     this.capturedIds = [];
+    this.totalCaptureCount = 0;
+    this.dropAttemptCount = 0;
     this.lastCapturedId = null;
     this.lastCapturedNameCn = null;
     this.minFloorClearanceObservedCm = 99;
@@ -702,6 +719,90 @@ export class ClawPhysicsWorld {
       body.setAngvel({ x: 0, y: 0, z: 0 }, true);
       body.wakeUp();
     }
+  }
+
+  /**
+   * Resets the cabinet using a shared deterministic matchSeed so both racers face
+   * 100% identical plushie micro-placements and orientations.
+   */
+  public resetWithSeed(seed: number): void {
+    this.resetAllPlushies();
+    if (!this.ready) return;
+    const rng = createSeededRng(seed);
+
+    for (const entry of this.plushMap.values()) {
+      const { spec, body } = entry;
+      const pinnedOnMount = spec.id === 'mew' || spec.id === 'rowlet';
+      const dx = pinnedOnMount ? 0 : (rng() - 0.5) * 0.72;
+      const dz = pinnedOnMount ? 0 : (rng() - 0.5) * 0.72;
+      const dRot = (rng() - 0.5) * 0.42;
+
+      body.setTranslation(
+        {
+          x: spec.initialPos[0] + dx,
+          y: spec.initialPos[1],
+          z: spec.initialPos[2] + dz,
+        },
+        true
+      );
+      const q = new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        spec.initialRotY + dRot
+      );
+      body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      body.wakeUp();
+    }
+  }
+
+  /**
+   * Respawns captured plushies back onto empty initial slots during timed races
+   * so neither player's cabinet ever runs dry.
+   */
+  public restockCapturedPlushies(seed = 1): number {
+    if (!this.ready) return 0;
+    const rng = createSeededRng(seed);
+    let restocked = 0;
+
+    for (const entry of this.plushMap.values()) {
+      if (!entry.captured || this.heldPlushId === entry.spec.id) continue;
+      const { spec, body } = entry;
+      const pinnedOnMount = spec.id === 'mew' || spec.id === 'rowlet';
+      const dx = pinnedOnMount ? 0 : (rng() - 0.5) * 0.56;
+      const dz = pinnedOnMount ? 0 : (rng() - 0.5) * 0.56;
+      const dRot = (rng() - 0.5) * 0.36;
+
+      entry.captured = false;
+      entry.levitating = Boolean(spec.isFloating);
+      body.setGravityScale(spec.isFloating ? 0.0 : 1.0, true);
+      body.setTranslation(
+        {
+          x: spec.initialPos[0] + dx,
+          y: spec.initialPos[1] + 0.08,
+          z: spec.initialPos[2] + dz,
+        },
+        true
+      );
+      const q = new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        spec.initialRotY + dRot
+      );
+      body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      body.wakeUp();
+      restocked++;
+    }
+    return restocked;
+  }
+
+  public getUncapturedCount(): number {
+    let count = 0;
+    for (const entry of this.plushMap.values()) {
+      if (!entry.captured) count++;
+    }
+    return count;
   }
 
   public step(dtSec: number, elapsedSec: number): void {
@@ -1116,6 +1217,7 @@ export class ClawPhysicsWorld {
       const plushMidHeadY = p.y + entry.spec.crownHeight * 0.65;
       if (insideChuteXZ && plushMidHeadY < CABINET_FLOOR_Y - 0.25) {
         entry.captured = true;
+        this.totalCaptureCount++;
         if (!this.capturedIds.includes(entry.spec.id)) {
           this.capturedIds.push(entry.spec.id);
         }
@@ -1124,7 +1226,7 @@ export class ClawPhysicsWorld {
         this.callbacks.onCapture?.(
           entry.spec.id,
           entry.spec.nameCn,
-          this.capturedIds.length
+          this.totalCaptureCount
         );
         if (this.phase === 'RELEASING' || this.phase === 'RETURNING') {
           this.setPhase('SCORING');
@@ -1211,6 +1313,8 @@ export class ClawPhysicsWorld {
       heldPlushId: this.heldPlushId,
       lastGrabQuality: this.grabQuality,
       capturedIds: [...this.capturedIds],
+      totalCaptureCount: this.totalCaptureCount,
+      dropAttemptCount: this.dropAttemptCount,
       lastCapturedId: this.lastCapturedId,
       lastCapturedNameCn: this.lastCapturedNameCn,
       escapedPlushCount,
