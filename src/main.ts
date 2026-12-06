@@ -21,6 +21,12 @@ import {
 } from './scene/PokemonThemeCabinet';
 import { WhiteboxCabinet } from './scene/WhiteboxCabinet';
 import { PokedexStore } from './storage/PokedexStore';
+import type { AiDifficulty } from './race/ArcadeAiRival';
+import {
+  RaceController,
+  type RaceDurationSec,
+  type RaceSnapshot,
+} from './race/RaceController';
 import { HeadTracker } from './tracking/HeadTracker';
 import { HeadPoseStabilizer, softClamp } from './tracking/OneEuroFilter';
 import { VirtualHead } from './tracking/VirtualHead';
@@ -35,6 +41,7 @@ import { CameraPreview } from './ui/CameraPreview';
 import { DebugPanel } from './ui/DebugPanel';
 import { renderPokemonPortraits } from './ui/PlushPortraitRenderer';
 import { PokedexUI } from './ui/PokedexModal';
+import { RaceModeUI } from './ui/RaceModeUI';
 import { VinylPlayerUI } from './ui/VinylPlayerModal';
 
 interface PeekClawDebugApi {
@@ -70,6 +77,19 @@ interface PeekClawDebugApi {
   getAudioSettings: () => AudioSettings;
   setHudCollapsed: (opts: { top?: boolean; bottom?: boolean }) => void;
   getHudState: () => { topCollapsed: boolean; bottomCollapsed: boolean };
+  // Phase 5A Timed Race & Live Rival Bay hooks
+  openRaceLobby: () => void;
+  closeRaceLobby: () => void;
+  startAiRace: (opts?: {
+    durationSec?: RaceDurationSec;
+    laserGuide?: boolean;
+    difficulty?: AiDifficulty;
+    seed?: number;
+  }) => void;
+  exitRace: () => void;
+  setRaceRemainingSec: (sec: number) => void;
+  getRaceSnapshot: () => RaceSnapshot;
+  isRivalBayLive: () => boolean;
 }
 
 declare global {
@@ -177,6 +197,16 @@ function bootstrap(): void {
   const captureCardEl = document.getElementById('capture-card') as HTMLElement;
   const pokedexModalEl = document.getElementById('pokedex-modal') as HTMLElement;
   const vinylModalEl = document.getElementById('vinyl-modal') as HTMLElement;
+  const openRaceBtn = document.getElementById('btn-open-race') as HTMLButtonElement;
+  const raceHudOverlayEl = document.getElementById(
+    'race-hud-overlay'
+  ) as HTMLElement;
+  const raceLobbyModalEl = document.getElementById(
+    'race-lobby-modal'
+  ) as HTMLElement;
+  const raceResultModalEl = document.getElementById(
+    'race-result-modal'
+  ) as HTMLElement;
 
   const hudTopTray = document.getElementById('hud-top-tray') as HTMLElement;
   const hudBottomTray = document.getElementById('hud-bottom-tray') as HTMLElement;
@@ -341,6 +371,12 @@ function bootstrap(): void {
       const meta = POKEMON_CAST.find((m) => m.id === id);
       updateClawHud('SCORING');
       audioEngine.playCaptureFanfare(meta?.rarity ?? 'common');
+
+      if (raceController.isRaceInProgress()) {
+        raceController.notifyPlayerCapture(id, nameCn);
+        return;
+      }
+
       if (meta) {
         audioEngine.speakCapture(meta.voiceLine);
       }
@@ -352,8 +388,32 @@ function bootstrap(): void {
     },
     onSlip(_id, nameCn) {
       audioEngine.playSlipSigh();
-      showGameToast(`💨 差一点！${nameCn} 滑脱了，试着歪头再对准 Z 轴！`, true);
+      if (!raceController.isRaceInProgress()) {
+        showGameToast(`💨 差一点！${nameCn} 滑脱了，试着歪头再对准 Z 轴！`, true);
+      }
     },
+  });
+
+  const raceController = new RaceController(physicsWorld, audioEngine);
+  const raceModeUI = new RaceModeUI(
+    raceLobbyModalEl,
+    raceHudOverlayEl,
+    raceResultModalEl,
+    raceController,
+    audioEngine,
+    plushPortraits
+  );
+  void raceController.init();
+
+  raceController.subscribe((rSnap) => {
+    pokemonCabinet.setLaserGuideEnabled(rSnap.laserGuide);
+    if (rSnap.status === 'COUNTDOWN') {
+      pokedexUI.hideCaptureCard();
+      captureToast.hidden = true;
+      hudState.topCollapsed = true;
+      hudState.bottomCollapsed = true;
+      applyHudState();
+    }
   });
 
   void physicsWorld.init().then(() => {
@@ -515,11 +575,21 @@ function bootstrap(): void {
 
   capturePill.addEventListener('click', () => {
     vinylPlayerUI.close();
+    raceController.closeLobby();
     pokedexUI.togglePokedex();
+  });
+
+  openRaceBtn.addEventListener('click', () => {
+    audioEngine.unlock();
+    audioEngine.playUiClick();
+    pokedexUI.closePokedex();
+    vinylPlayerUI.close();
+    raceController.openLobby();
   });
 
   openVinylBtn.addEventListener('click', () => {
     pokedexUI.closePokedex();
+    raceController.closeLobby();
     vinylPlayerUI.toggle();
   });
 
@@ -529,6 +599,7 @@ function bootstrap(): void {
   });
 
   const triggerDropSafe = (): boolean => {
+    if (!raceController.canPlayerControlClaw()) return false;
     pokedexUI.hideCaptureCard();
     return physicsWorld.triggerDrop();
   };
@@ -621,16 +692,33 @@ function bootstrap(): void {
 
   // Keyboard shortcuts & arcade claw controls
   window.addEventListener('keydown', (e) => {
+    const targetTag = (e.target as HTMLElement | null)?.tagName;
+    if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') {
+      if (e.key === 'Escape') {
+        (e.target as HTMLElement).blur();
+      }
+      return;
+    }
+
     const k = e.key.toLowerCase();
     if (e.key === 'Escape') {
       pokedexUI.closePokedex();
       pokedexUI.hideCaptureCard();
       vinylPlayerUI.close();
+      raceController.closeLobby();
       return;
     }
     if (e.code === 'Space') {
       e.preventDefault();
-      if (!pokedexUI.isPokedexOpen() && !vinylPlayerUI.isOpen()) {
+      if (raceController.getSnapshot().status === 'FINISHED') {
+        raceController.startAiRace();
+        return;
+      }
+      if (
+        !pokedexUI.isPokedexOpen() &&
+        !vinylPlayerUI.isOpen() &&
+        !raceModeUI.isBlockingModalOpen()
+      ) {
         triggerDropSafe();
       }
       return;
@@ -638,12 +726,23 @@ function bootstrap(): void {
     keys.add(k);
     if (k === 'c') calibrateNow();
     if (k === 'h') togglePanel();
+    if (k === 'v') {
+      pokedexUI.closePokedex();
+      vinylPlayerUI.close();
+      if (raceController.getSnapshot().status === 'LOBBY') {
+        raceController.closeLobby();
+      } else {
+        raceController.openLobby();
+      }
+    }
     if (k === 'p') {
       vinylPlayerUI.close();
+      raceController.closeLobby();
       pokedexUI.togglePokedex();
     }
     if (k === 'b') {
       pokedexUI.closePokedex();
+      raceController.closeLobby();
       vinylPlayerUI.toggle();
     }
     if (k === 'm') {
@@ -652,7 +751,7 @@ function bootstrap(): void {
     if (k === 'u') {
       toggleAllHud();
     }
-    if (k === 'r') {
+    if (k === 'r' && !raceController.isRaceInProgress()) {
       pokedexUI.hideCaptureCard();
       physicsWorld.resetAllPlushies();
       captureToast.hidden = true;
@@ -776,6 +875,21 @@ function bootstrap(): void {
       applyHudState();
     },
     getHudState: () => ({ ...hudState }),
+    // Phase 5A Timed Race & Live Rival Bay hooks
+    openRaceLobby: () => raceController.openLobby(),
+    closeRaceLobby: () => raceController.closeLobby(),
+    startAiRace: (opts) => {
+      if (opts?.durationSec) raceController.setDurationSec(opts.durationSec);
+      if (typeof opts?.laserGuide === 'boolean') {
+        raceController.setLaserGuide(opts.laserGuide);
+      }
+      if (opts?.difficulty) raceController.setAiDifficulty(opts.difficulty);
+      raceController.startAiRace(opts?.seed);
+    },
+    exitRace: () => raceController.exitToSinglePlayer(),
+    setRaceRemainingSec: (sec: number) => raceController.debugSetRemainingSec(sec),
+    getRaceSnapshot: () => raceController.getSnapshot(),
+    isRivalBayLive: () => pokemonCabinet.isRivalBayLive(),
   };
 
   const startClockMs = performance.now();
@@ -883,7 +997,11 @@ function bootstrap(): void {
     const rawJitterPx = rawJitterMeter.push(anchorRaw.x, anchorRaw.y);
 
     // 6) Step Rapier3D physics & gantry controls (paused for keyboard when modal open)
-    const modalBlocking = pokedexUI.isPokedexOpen() || vinylPlayerUI.isOpen();
+    const modalBlocking =
+      pokedexUI.isPokedexOpen() ||
+      vinylPlayerUI.isOpen() ||
+      raceModeUI.isBlockingModalOpen() ||
+      !raceController.canPlayerControlClaw();
     const kbMoveX = modalBlocking
       ? 0
       : (keys.has('d') || keys.has('arrowright') ? 1 : 0) -
@@ -892,8 +1010,8 @@ function bootstrap(): void {
       ? 0
       : (keys.has('s') || keys.has('arrowdown') ? 1 : 0) -
         (keys.has('w') || keys.has('arrowup') ? 1 : 0);
-    const moveX = kbMoveX !== 0 ? kbMoveX : syntheticGantryInput.x;
-    const moveZ = kbMoveZ !== 0 ? kbMoveZ : syntheticGantryInput.z;
+    const moveX = modalBlocking ? 0 : kbMoveX !== 0 ? kbMoveX : syntheticGantryInput.x;
+    const moveZ = modalBlocking ? 0 : kbMoveZ !== 0 ? kbMoveZ : syntheticGantryInput.z;
     const isMoving = moveX !== 0 || moveZ !== 0;
 
     if (physicsWorld.isReady()) {
@@ -904,6 +1022,9 @@ function bootstrap(): void {
       latestClawSnapshot = physicsWorld.getSnapshot();
       audioEngine.setGantryMoving(isMoving && latestClawSnapshot.phase === 'IDLE');
       pokemonCabinet.syncFromPhysics(latestClawSnapshot, elapsedSec);
+
+      const rivalSnapshot = raceController.update(dtSec, elapsedSec);
+      pokemonCabinet.syncRivalBay(rivalSnapshot, elapsedSec);
     } else {
       if (isMoving) {
         pokemonCabinet.updateGantry(moveX, moveZ, dtSec);

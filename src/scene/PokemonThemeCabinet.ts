@@ -197,8 +197,25 @@ export class PokemonThemeCabinet implements CabinetController {
   private readonly prongPivots: THREE.Group[] = [];
   private readonly dropGuideLine!: THREE.Mesh;
   private readonly targetReticle: THREE.Group;
+  private readonly laserRings: THREE.Mesh[] = [];
+  private laserGuideEnabled = true;
   private readonly managedPlushies = new Map<string, ManagedPlushVisual>();
   private readonly sparkles: THREE.Group;
+
+  // Phase 5A: Right Neighbor Bay upgraded to full Live Rival Arena during PvP / AI Races
+  private static readonly RIVAL_X_SCALE = 22.8 / 27.0;
+  private readonly rightStaticShowcaseGroup = new THREE.Group();
+  private readonly rivalLiveGroup = new THREE.Group();
+  private readonly rivalXBridge = new THREE.Group();
+  private readonly rivalCarriage = new THREE.Group();
+  private readonly rivalPendulum = new THREE.Group();
+  private rivalCordMesh!: THREE.Mesh;
+  private rivalCollarMesh!: THREE.Mesh;
+  private readonly rivalClawHub = new THREE.Group();
+  private readonly rivalProngPivots: THREE.Group[] = [];
+  private rivalReticle!: THREE.Group;
+  private rivalGuideLine!: THREE.Mesh;
+  private readonly rivalManagedPlushies = new Map<string, ManagedPlushVisual>();
 
   private clawPos = { x: 0, z: -18 };
   private clawBounds = { minX: -10.2, maxX: 10.2, minZ: -31.0, maxZ: -4.25 };
@@ -1062,6 +1079,9 @@ export class PokemonThemeCabinet implements CabinetController {
       sisterLed.position.set(0, h * 0.5 - 0.08, -14);
       bay.add(sisterLed);
 
+      const showcaseContainer =
+        cfg.sign === 1 ? this.rightStaticShowcaseGroup : bay;
+
       const railChrome = new THREE.MeshStandardMaterial({
         color: 0xdde7f4,
         roughness: 0.14,
@@ -1073,7 +1093,7 @@ export class PokemonThemeCabinet implements CabinetController {
       );
       sisterRail.rotation.z = Math.PI * 0.5;
       sisterRail.position.set(0, h * 0.5 - 1.3, -15.0);
-      bay.add(sisterRail);
+      showcaseContainer.add(sisterRail);
 
       for (const endSign of [-1, 1]) {
         const endMount = new THREE.Mesh(
@@ -1085,12 +1105,12 @@ export class PokemonThemeCabinet implements CabinetController {
           h * 0.5 - 0.95,
           -15.0
         );
-        bay.add(endMount);
+        showcaseContainer.add(endMount);
       }
 
       const sisterClaw = this.createArticulatedMiniClaw(cfg.clawTopHex, cfg.frameHex);
       sisterClaw.position.set(-cfg.sign * 5.2, h * 0.5 - 1.3, -15.0);
-      bay.add(sisterClaw);
+      showcaseContainer.add(sisterClaw);
 
       const placements: Array<[number, number, number]> = [
         [-cfg.sign * 4.4, -h * 0.5, -11.2],
@@ -1103,11 +1123,342 @@ export class PokemonThemeCabinet implements CabinetController {
         const [px, py, pz] = placements[idx];
         mini.position.set(px, py, pz);
         mini.rotation.y = -cfg.sign * (0.3 + idx * 0.1);
-        bay.add(mini);
+        showcaseContainer.add(mini);
       });
+
+      if (cfg.sign === 1) {
+        bay.add(this.rightStaticShowcaseGroup);
+        this.buildRivalLiveArena(bay, sideBayW);
+        bay.add(this.rivalLiveGroup);
+      }
 
       this.root.add(bay);
     }
+  }
+
+  /**
+   * Builds a complete 9-plush + articulated 3-prong Great-Ball claw arena inside the
+   * Right Neighbor Bay (x = +26.5), hidden in single-player and live-synced in Race Mode!
+   */
+  private buildRivalLiveArena(bay: THREE.Group, sideBayW: number): void {
+    const { height: h, depth: d } = this.dims;
+    const sx = PokemonThemeCabinet.RIVAL_X_SCALE;
+    const floorY = -h * 0.5;
+    const podiumY = floorY + 1.9;
+    const railY = h * 0.5 - 1.15;
+
+    const chromeMat = new THREE.MeshStandardMaterial({
+      color: 0xf0f5fc,
+      roughness: 0.12,
+      metalness: 0.92,
+    });
+    const greatBlueMat = new THREE.MeshPhysicalMaterial({
+      color: 0x246ee5,
+      roughness: 0.18,
+      metalness: 0.18,
+      clearcoat: 0.95,
+    });
+    const crimsonAccentMat = new THREE.MeshStandardMaterial({
+      color: 0xe64040,
+      roughness: 0.28,
+      metalness: 0.2,
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xf2c85b,
+      roughness: 0.24,
+      metalness: 0.85,
+    });
+    const acrylicMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe8f5ff,
+      roughness: 0.08,
+      transmission: 0.58,
+      transparent: true,
+      opacity: 0.55,
+      clearcoat: 0.9,
+    });
+
+    // 1) Front-left Rival Acrylic Prize Chute & dark drop pit visual
+    const chuteX = CHUTE_CENTER_X * sx;
+    const chuteW = CHUTE_HALF_W * 2 * sx;
+    const chuteD = CHUTE_HALF_D * 2;
+    const pitOpening = new THREE.Mesh(
+      new THREE.PlaneGeometry(chuteW - 0.2, chuteD - 0.2),
+      new THREE.MeshBasicMaterial({ color: 0x162030 })
+    );
+    pitOpening.rotation.x = -Math.PI * 0.5;
+    pitOpening.position.set(chuteX, floorY + 0.02, CHUTE_CENTER_Z);
+    this.rivalLiveGroup.add(pitOpening);
+
+    const chuteRightWall = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, CHUTE_WALL_HEIGHT, chuteD),
+      acrylicMat
+    );
+    chuteRightWall.position.set(
+      chuteX + chuteW * 0.5,
+      floorY + CHUTE_WALL_HEIGHT * 0.5,
+      CHUTE_CENTER_Z
+    );
+    const chuteBackWall = new THREE.Mesh(
+      new THREE.BoxGeometry(chuteW, CHUTE_WALL_HEIGHT, 0.16),
+      acrylicMat
+    );
+    chuteBackWall.position.set(
+      chuteX,
+      floorY + CHUTE_WALL_HEIGHT * 0.5,
+      CHUTE_CENTER_Z - chuteD * 0.5
+    );
+    const chuteFrontWall = new THREE.Mesh(
+      new THREE.BoxGeometry(chuteW, CHUTE_WALL_HEIGHT, 0.16),
+      acrylicMat
+    );
+    chuteFrontWall.position.set(
+      chuteX,
+      floorY + CHUTE_WALL_HEIGHT * 0.5,
+      CHUTE_CENTER_Z + chuteD * 0.5
+    );
+    const chuteRimTop = new THREE.Mesh(
+      new THREE.BoxGeometry(chuteW + 0.14, 0.16, 0.2),
+      greatBlueMat
+    );
+    chuteRimTop.position.set(
+      chuteX,
+      floorY + CHUTE_WALL_HEIGHT,
+      CHUTE_CENTER_Z + chuteD * 0.5
+    );
+    this.rivalLiveGroup.add(
+      chuteRightWall,
+      chuteBackWall,
+      chuteFrontWall,
+      chuteRimTop
+    );
+
+    // 2) Rival Mew Pedestal & Rowlet Riser
+    const pedGroup = new THREE.Group();
+    pedGroup.position.set(0, podiumY, -29.5);
+    const pedLower = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.9 * sx, 3.1 * sx, 0.85, 24),
+      greatBlueMat
+    );
+    pedLower.position.y = 0.425;
+    const pedUpper = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.25 * sx, 2.4 * sx, 0.65, 24),
+      goldMat
+    );
+    pedUpper.position.y = 1.15;
+    pedGroup.add(pedLower, pedUpper);
+    this.rivalLiveGroup.add(pedGroup);
+
+    const riser = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.95 * sx, 2.1 * sx, 1.95, 22),
+      acrylicMat
+    );
+    riser.position.set(-9.2 * sx, floorY + 0.975, -18.4);
+    this.rivalLiveGroup.add(riser);
+
+    // 3) Dual Z-Rails + Moving X-Bridge + Blue Great-Ball 3-Prong Claw
+    for (const rSign of [-1, 1]) {
+      const zRail = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.18, d - 2.0, 12),
+        chromeMat
+      );
+      zRail.rotation.x = Math.PI * 0.5;
+      zRail.position.set(rSign * (sideBayW * 0.5 - 0.85), railY, -d * 0.5);
+      this.rivalLiveGroup.add(zRail);
+    }
+
+    const bridgeSpan = sideBayW - 0.8;
+    const bridgeBar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.2, bridgeSpan, 14),
+      chromeMat
+    );
+    bridgeBar.rotation.z = Math.PI * 0.5;
+    this.rivalXBridge.add(bridgeBar);
+    this.rivalXBridge.position.set(0, railY, -18.0);
+
+    const carriageBox = new THREE.Mesh(
+      new THREE.BoxGeometry(2.5, 0.85, 2.0),
+      new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.25 })
+    );
+    const carriageStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(2.55, 0.2, 2.05),
+      greatBlueMat
+    );
+    carriageStripe.position.y = -0.22;
+    this.rivalCarriage.add(carriageBox, carriageStripe);
+
+    const cord = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.065, 1.0, 10),
+      chromeMat
+    );
+    const collar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.34, 0.32, 16),
+      goldMat
+    );
+    this.rivalCordMesh = cord;
+    this.rivalCollarMesh = collar;
+    this.rivalPendulum.add(cord, collar);
+
+    // Blue Great-Ball Hub with iconic red crest accents
+    const topDome = new THREE.Mesh(
+      new THREE.SphereGeometry(1.16, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.48),
+      greatBlueMat
+    );
+    const botDome = new THREE.Mesh(
+      new THREE.SphereGeometry(
+        1.16,
+        22,
+        14,
+        0,
+        Math.PI * 2,
+        Math.PI * 0.52,
+        Math.PI * 0.48
+      ),
+      new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.18, clearcoat: 0.9 })
+    );
+    const equator = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.18, 1.18, 0.18, 22),
+      new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 0.35 })
+    );
+    for (const cSign of [-1, 1]) {
+      const crest = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.55, 0.72),
+        crimsonAccentMat
+      );
+      crest.position.set(cSign * 0.62, 0.72, 0.48);
+      crest.rotation.z = -cSign * 0.48;
+      this.rivalClawHub.add(crest);
+    }
+    const btnCore = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26, 0.26, 0.2, 18),
+      new THREE.MeshBasicMaterial({ color: 0xe6f6ff })
+    );
+    btnCore.rotation.x = Math.PI * 0.5;
+    btnCore.position.z = 1.16;
+    this.rivalClawHub.add(topDome, botDome, equator, btnCore);
+
+    const tipMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe64040,
+      roughness: 0.42,
+      clearcoat: 0.5,
+    });
+    for (let i = 0; i < 3; i++) {
+      const angle = (i * Math.PI * 2) / 3 - Math.PI / 6;
+      const armMount = new THREE.Group();
+      armMount.rotation.y = angle;
+
+      const pivot = new THREE.Group();
+      pivot.position.set(0.65, -0.72, 0);
+
+      const prongCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.0, -0.02, 0),
+        new THREE.Vector3(1.04, -0.98, 0),
+        new THREE.Vector3(1.24, -1.94, 0),
+        new THREE.Vector3(0.76, -3.0, 0),
+        new THREE.Vector3(0.2, -3.66, 0),
+      ]);
+      const prongMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(prongCurve, 18, 0.12, 8, false),
+        chromeMat
+      );
+      const tip = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.16, 0.32, 6, 10),
+        tipMat
+      );
+      tip.position.set(0.15, -3.7, 0);
+      tip.rotation.z = -0.82;
+
+      pivot.add(prongMesh, tip);
+      armMount.add(pivot);
+      this.rivalClawHub.add(armMount);
+      this.rivalProngPivots.push(pivot);
+    }
+
+    this.rivalPendulum.add(this.rivalClawHub);
+    this.rivalCarriage.add(this.rivalPendulum);
+    this.rivalXBridge.add(this.rivalCarriage);
+    this.rivalLiveGroup.add(this.rivalXBridge);
+
+    // Rival floor reticle & vertical alignment beam
+    this.rivalGuideLine = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.038, 0.038, 1.0, 8),
+      new THREE.MeshBasicMaterial({
+        color: 0x3b9dff,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      })
+    );
+    this.rivalLiveGroup.add(this.rivalGuideLine);
+
+    this.rivalReticle = new THREE.Group();
+    const rShadow = createContactShadowMesh(1.25, 1.25, 0.35);
+    const rRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.78, 1.05, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0x2b8aff,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+      })
+    );
+    rRing.rotation.x = -Math.PI * 0.5;
+    rRing.position.y = 0.04;
+    this.rivalReticle.add(rShadow, rRing);
+    this.rivalLiveGroup.add(this.rivalReticle);
+
+    // 4) All 9 Pokémon plushie instances inside the Right Rival Bay!
+    for (const spec of MAIN_PLUSH_SPECS) {
+      const meta = POKEMON_CAST.find((m) => m.id === spec.id) ?? POKEMON_CAST[0];
+      const group = createPokemonPlushie(spec.id);
+      const rScale = spec.scale * 0.9;
+      group.scale.setScalar(rScale);
+      group.position.set(
+        spec.initialPos[0] * sx,
+        spec.initialPos[1],
+        spec.initialPos[2]
+      );
+      group.rotation.y = spec.initialRotY;
+
+      const embeddedShadow = group.getObjectByName('contact-shadow') as
+        | THREE.Mesh
+        | undefined;
+      let dynamicShadow: THREE.Mesh;
+      let baseOpacity = 0.8;
+      if (embeddedShadow) {
+        group.remove(embeddedShadow);
+        dynamicShadow = embeddedShadow;
+        dynamicShadow.scale.setScalar(rScale);
+        baseOpacity = (dynamicShadow.material as THREE.MeshBasicMaterial).opacity;
+      } else {
+        dynamicShadow = createContactShadowMesh(
+          spec.bodyRadius * 0.95,
+          spec.bodyRadius * 0.95,
+          0.6
+        );
+        baseOpacity = 0.6;
+      }
+      dynamicShadow.position.set(
+        spec.initialPos[0] * sx,
+        spec.initialPos[1] + 0.03,
+        spec.initialPos[2]
+      );
+      this.rivalLiveGroup.add(dynamicShadow, group);
+
+      this.rivalManagedPlushies.set(spec.id, {
+        instance: {
+          group,
+          meta,
+          baseY: spec.initialPos[1],
+          isFloating: spec.isFloating,
+        },
+        dynamicShadow,
+        baseShadowOpacity: baseOpacity,
+        baseShadowScale: dynamicShadow.scale.clone(),
+      });
+    }
+
+    this.rivalLiveGroup.visible = false;
+    void bay;
   }
 
   private createArticulatedMiniClaw(
@@ -1494,6 +1845,7 @@ export class PokemonThemeCabinet implements CabinetController {
     innerRing.position.y = 0.05;
 
     reticle.add(clawFloorShadow, outerRing, innerRing);
+    this.laserRings.push(outerRing, innerRing);
     reticle.position.set(this.clawPos.x, -h * 0.5 + 0.03, this.clawPos.z);
     this.root.add(reticle);
 
@@ -1645,8 +1997,11 @@ export class PokemonThemeCabinet implements CabinetController {
     const pulse = 1 + Math.sin(elapsedSec * 3.8) * 0.06;
     this.targetReticle.scale.set(pulse, 1, pulse);
     this.targetReticle.visible = snap.phase === 'IDLE' || snap.phase === 'LOWERING';
+    for (const ring of this.laserRings) {
+      ring.visible = this.laserGuideEnabled;
+    }
 
-    const showGuide = snap.phase === 'IDLE';
+    const showGuide = snap.phase === 'IDLE' && this.laserGuideEnabled;
     this.dropGuideLine.visible = showGuide;
     if (showGuide) {
       const topY = snap.lowestTipY;
@@ -1691,6 +2046,99 @@ export class PokemonThemeCabinet implements CabinetController {
       star.scale.set(0.68 * s, 1.4 * s, 0.68 * s);
       star.rotation.y = elapsedSec * 1.4 + idx;
     });
+  }
+
+  public setLaserGuideEnabled(enabled: boolean): void {
+    this.laserGuideEnabled = enabled;
+    for (const ring of this.laserRings) {
+      ring.visible = enabled;
+    }
+    if (!enabled) {
+      this.dropGuideLine.visible = false;
+    }
+  }
+
+  public isLaserGuideEnabled(): boolean {
+    return this.laserGuideEnabled;
+  }
+
+  public isRivalBayLive(): boolean {
+    return this.rivalLiveGroup.visible;
+  }
+
+  /**
+   * Drives the Right Neighbor Bay (x = +26.5) with live snapshots from AI Rival or
+   * Online Peer! Passing null restores the static single-player 3-plush showcase.
+   */
+  public syncRivalBay(
+    snap: ClawSimulationSnapshot | null,
+    elapsedSec: number
+  ): void {
+    if (!snap) {
+      this.rivalLiveGroup.visible = false;
+      this.rightStaticShowcaseGroup.visible = true;
+      return;
+    }
+
+    this.rightStaticShowcaseGroup.visible = false;
+    this.rivalLiveGroup.visible = true;
+
+    const sx = PokemonThemeCabinet.RIVAL_X_SCALE;
+    const rx = snap.clawX * sx;
+
+    this.rivalXBridge.position.z = snap.clawZ;
+    this.rivalCarriage.position.x = rx;
+    this.rivalPendulum.rotation.x = snap.swayX;
+    this.rivalPendulum.rotation.z = snap.swayZ;
+
+    const cableLen = 2.15 + snap.cableDrop * 0.94;
+    this.rivalCordMesh.scale.y = cableLen;
+    this.rivalCordMesh.position.y = -cableLen * 0.5;
+    this.rivalCollarMesh.position.y = -cableLen;
+    this.rivalClawHub.position.y = -3.15 - snap.cableDrop * 0.94;
+
+    for (let i = 0; i < this.rivalProngPivots.length; i++) {
+      this.rivalProngPivots[i].rotation.z = snap.prongAngles[i] ?? snap.prongAngle;
+    }
+
+    const surfY = snap.surfaceYBelowClaw;
+    const rPulse = 1 + Math.sin(elapsedSec * 3.8) * 0.06;
+    this.rivalReticle.position.set(rx, surfY + 0.03, snap.clawZ);
+    this.rivalReticle.scale.set(rPulse, 1, rPulse);
+    this.rivalReticle.visible = snap.phase === 'IDLE' || snap.phase === 'LOWERING';
+
+    const showRivalGuide = snap.phase === 'IDLE';
+    this.rivalGuideLine.visible = showRivalGuide;
+    if (showRivalGuide) {
+      const topY = snap.lowestTipY;
+      const botY = surfY + 0.08;
+      const len = Math.max(0.2, topY - botY);
+      this.rivalGuideLine.scale.y = len;
+      this.rivalGuideLine.position.set(rx, (topY + botY) * 0.5, snap.clawZ);
+    }
+
+    for (const ps of snap.plushStates) {
+      const managed = this.rivalManagedPlushies.get(ps.id);
+      if (!managed) continue;
+      const { instance, dynamicShadow, baseShadowOpacity, baseShadowScale } =
+        managed;
+
+      const disappeared = ps.captured && ps.pos.y < CABINET_FLOOR_Y - 4.5;
+      instance.group.visible = !disappeared;
+      instance.group.position.set(ps.pos.x * sx, ps.pos.y, ps.pos.z);
+      instance.group.quaternion.set(ps.quat.x, ps.quat.y, ps.quat.z, ps.quat.w);
+
+      const inHole = ps.surfaceY < CABINET_FLOOR_Y - 1.0;
+      dynamicShadow.visible = !ps.captured && !inHole;
+      if (dynamicShadow.visible) {
+        dynamicShadow.position.set(ps.pos.x * sx, ps.surfaceY + 0.03, ps.pos.z);
+        const fade = Math.max(0.14, 1 - ps.liftHeight / 10.5);
+        const shrink = Math.max(0.55, 1 - ps.liftHeight / 24.0);
+        dynamicShadow.scale.copy(baseShadowScale).multiplyScalar(shrink);
+        (dynamicShadow.material as THREE.MeshBasicMaterial).opacity =
+          baseShadowOpacity * fade;
+      }
+    }
   }
 
   setGridVisible(visible: boolean): void {
