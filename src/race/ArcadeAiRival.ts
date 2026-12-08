@@ -3,7 +3,8 @@ import {
   type ClawPhase,
   type ClawSimulationSnapshot,
 } from '../physics/ClawPhysicsWorld';
-import { MAIN_PLUSH_SPECS } from '../scene/PokemonThemeCabinet';
+import { CLAW_BOUNDS } from '../physics/PhysicsConfig';
+import type { PileLayout } from '../physics/plush/PileGenerator';
 
 export type AiDifficulty = 'normal' | 'pro';
 
@@ -15,7 +16,7 @@ export interface AiRivalCallbacks {
 }
 
 /**
- * Autonomous arcade opponent powered by its OWN real 60Hz Rapier3D ClawPhysicsWorld!
+ * Autonomous arcade opponent powered by its OWN real 120Hz Rapier3D ClawPhysicsWorld!
  * Drives the Right Neighbor Bay with authentic gantry motion, 3-prong grabs, slips, and chute drops.
  */
 export class ArcadeAiRival {
@@ -25,7 +26,7 @@ export class ArcadeAiRival {
   private restockWave = 1;
 
   private thinkCooldownSec = 0.6;
-  private targetPlushId: string | null = null;
+  private targetInstanceId: string | null = null;
   private targetAimX = 0;
   private targetAimZ = -18;
   private targetHintNameCn: string | null = null;
@@ -35,7 +36,7 @@ export class ArcadeAiRival {
 
   constructor(callbacks: AiRivalCallbacks = {}) {
     this.callbacks = callbacks;
-    this.world = new ClawPhysicsWorld(MAIN_PLUSH_SPECS, {
+    this.world = new ClawPhysicsWorld({
       onCapture: (id, nameCn) => {
         this.targetHintNameCn = null;
         callbacks.onCapture?.(id, nameCn);
@@ -66,12 +67,20 @@ export class ArcadeAiRival {
     return this.rngState / 4294967296;
   }
 
-  public resetForMatch(seed: number, difficulty: AiDifficulty): void {
+  public resetForMatch(
+    seed: number,
+    difficulty: AiDifficulty,
+    sharedLayout?: PileLayout | null
+  ): void {
     this.difficulty = difficulty;
     this.rngState = (seed ^ 0x9e3779b9) >>> 0;
     this.restockWave = 1;
-    this.world.resetWithSeed(seed);
-    this.targetPlushId = null;
+    if (sharedLayout) {
+      this.world.applyLayout(sharedLayout);
+    } else {
+      this.world.resetWithSeed(seed);
+    }
+    this.targetInstanceId = null;
     this.targetHintNameCn = null;
     this.thinkCooldownSec = difficulty === 'pro' ? 1.4 : 2.1;
     this.active = false;
@@ -94,8 +103,8 @@ export class ArcadeAiRival {
 
     const snap = this.world.getSnapshot();
 
-    // Auto-restock rival cabinet when <= 3 plushies remain and claw is idle
-    if (snap.phase === 'IDLE' && this.world.getUncapturedCount() <= 3) {
+    // Auto-restock rival cabinet when < 24 plushies remain and claw is idle
+    if (snap.phase === 'IDLE' && this.world.getUncapturedCount() < 24) {
       this.restockWave++;
       this.world.restockCapturedPlushies(this.rngState + this.restockWave * 97);
     }
@@ -104,11 +113,11 @@ export class ArcadeAiRival {
       if (this.thinkCooldownSec > 0) {
         this.thinkCooldownSec -= dtSec;
       } else {
-        if (!this.targetPlushId) {
+        if (!this.targetInstanceId) {
           this.pickNextTarget(snap);
         }
 
-        if (this.targetPlushId) {
+        if (this.targetInstanceId) {
           const dx = this.targetAimX - snap.clawX;
           const dz = this.targetAimZ - snap.clawZ;
           const dist = Math.hypot(dx, dz);
@@ -116,7 +125,7 @@ export class ArcadeAiRival {
           if (dist <= 0.28) {
             this.world.setClawPosition(this.targetAimX, this.targetAimZ);
             this.world.triggerDrop();
-            this.targetPlushId = null;
+            this.targetInstanceId = null;
             this.thinkCooldownSec =
               this.difficulty === 'pro'
                 ? 2.1 + this.nextRand() * 0.9
@@ -137,43 +146,46 @@ export class ArcadeAiRival {
   }
 
   private pickNextTarget(snap: ClawSimulationSnapshot): void {
-    const candidates = snap.plushStates.filter(
-      (p) => !p.captured && p.speed < 2.5 && p.pos.y > -12.0
-    );
-    if (candidates.length === 0) return;
+    const exposed = this.world.getExposedPlushies(12);
+    if (exposed.length === 0) return;
 
-    // Mix nearest reachable front/mid plushies with occasional bold Mew/rare picks
-    const weighted = candidates.map((c) => {
-      const dist = Math.hypot(c.pos.x - snap.clawX, c.pos.z - snap.clawZ);
-      const bonus =
-        this.difficulty === 'pro' && c.id === 'mew'
-          ? 6
-          : c.pos.z > -22
-            ? 3
+    // Score exposed surface plushies by reachability, exposure, height, and rarity
+    const weighted = exposed.map((c) => {
+      const dist = Math.hypot(c.com.x - snap.clawX, c.com.z - snap.clawZ);
+      const rarityBonus =
+        this.difficulty === 'pro' && c.speciesId === 'mew'
+          ? 7.5
+          : c.speciesId === 'gengar' || c.speciesId === 'snorlax'
+            ? 2.0
             : 0;
+      const clearanceBonus = c.exposure * 6.0;
       return {
-        plush: c,
-        score: -dist * 0.35 + bonus + this.nextRand() * 8.5,
+        candidate: c,
+        score:
+          clearanceBonus +
+          rarityBonus -
+          dist * 0.25 +
+          this.nextRand() * (this.difficulty === 'pro' ? 4.0 : 7.5),
       };
     });
     weighted.sort((a, b) => b.score - a.score);
-    const chosen = weighted[0].plush;
+    const chosen = weighted[0].candidate;
 
-    // Human-like aiming jitter (~65% solid catch + ~35% dramatic off-center slip/miss!)
-    const errMag = this.difficulty === 'pro' ? 1.68 : 2.05;
+    // Human-like aiming jitter (tighter for pro, looser for normal)
+    const errMag = this.difficulty === 'pro' ? 0.95 : 1.55;
     const angle = this.nextRand() * Math.PI * 2;
     const radius = this.nextRand() * errMag;
 
-    this.targetPlushId = chosen.id;
+    this.targetInstanceId = chosen.instanceId;
     this.targetHintNameCn = chosen.nameCn;
     this.callbacks.onTargetLocked?.(chosen.nameCn);
     this.targetAimX = Math.max(
-      -10.0,
-      Math.min(10.0, chosen.pos.x + Math.cos(angle) * radius)
+      CLAW_BOUNDS.minX,
+      Math.min(CLAW_BOUNDS.maxX, chosen.com.x + Math.cos(angle) * radius)
     );
     this.targetAimZ = Math.max(
-      -30.6,
-      Math.min(-4.6, chosen.pos.z + Math.sin(angle) * radius)
+      CLAW_BOUNDS.minZ,
+      Math.min(CLAW_BOUNDS.maxZ, chosen.com.z + Math.sin(angle) * radius)
     );
   }
 }

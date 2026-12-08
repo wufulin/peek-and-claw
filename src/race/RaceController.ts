@@ -651,7 +651,8 @@ export class RaceController {
 
     this.playerRestockWave = 1;
     this.playerWorld.resetWithSeed(this.matchSeed);
-    this.aiRival.resetForMatch(this.matchSeed, this.aiDifficulty);
+    const sharedLayout = this.playerWorld.getLayout();
+    this.aiRival.resetForMatch(this.matchSeed, this.aiDifficulty, sharedLayout);
 
     this.remainingSec = this.durationSec;
     this.overtimeRemainingSec = 0;
@@ -802,12 +803,12 @@ export class RaceController {
       return null;
     }
 
-    // Auto-restock local player's cabinet when <= 3 plushies remain
+    // Auto-restock local player's cabinet when < 24 plushies remain
     if (
       this.status === 'RACING' &&
       pSnap &&
       pSnap.phase === 'IDLE' &&
-      this.playerWorld.getUncapturedCount() <= 3
+      this.playerWorld.getUncapturedCount() < 24
     ) {
       this.playerRestockWave++;
       this.playerWorld.restockCapturedPlushies(

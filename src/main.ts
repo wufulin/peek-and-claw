@@ -11,11 +11,18 @@ import {
   type ClawPhase,
   type ClawSimulationSnapshot,
 } from './physics/ClawPhysicsWorld';
+import type { ExposedPlushCandidate, PileMetrics } from './physics/PhysicsProbe';
+import type { PileLayout } from './physics/plush/PileGenerator';
+import { SPECIES_ORDER } from './physics/plush/PlushCatalog';
 import { GlassReflection } from './scene/GlassReflection';
+import { PhysicsDebugOverlay } from './scene/PhysicsDebugOverlay';
 import { createArcadeEnvironment } from './scene/PlushMaterials';
+import {
+  evaluateSpeciesColliderCoverage,
+  type SpeciesColliderCoverageReport,
+} from './scene/PlushInstancePool';
 import { POKEMON_CAST } from './scene/PokemonPlushies';
 import {
-  MAIN_PLUSH_SPECS,
   PokemonThemeCabinet,
   type CabinetController,
 } from './scene/PokemonThemeCabinet';
@@ -55,13 +62,26 @@ interface PeekClawDebugApi {
   resetJitterWindow: () => void;
   getMetrics: () => RuntimeMetrics;
   getConfig: () => TrackingConfig;
-  // Phase 3 Rapier3D physics playtest hooks
+  // Phase 3 + Pile Physics hooks
   isPhysicsReady: () => boolean;
   setClawPosition: (x: number, z: number) => void;
   setGantryInput: (ix: number, iz: number) => void;
   dropClaw: () => boolean;
-  resetPlushies: () => void;
+  resetPlushies: (opts?: { animatePour?: boolean; seed?: number }) => void;
   getClawSnapshot: () => ClawSimulationSnapshot | null;
+  getPileMetrics: () => PileMetrics | null;
+  getExposedPlushies: (limit?: number) => ExposedPlushCandidate[];
+  getLayout: () => PileLayout | null;
+  getLayoutHash: () => string;
+  applyLayout: (layout: PileLayout) => void;
+  setDebugColliders: (enabled: boolean) => void;
+  getRenderStats: () => {
+    calls: number;
+    triangles: number;
+    lines: number;
+    points: number;
+  };
+  evaluateColliderCoverage: () => SpeciesColliderCoverageReport[];
   // Phase 4 Audio, Blind Vinyl & Pokédex hooks
   openPokedex: () => void;
   closePokedex: () => void;
@@ -310,6 +330,8 @@ function bootstrap(): void {
   syncAudioButtons();
 
   const pokemonCabinet = new PokemonThemeCabinet();
+  const physicsDebugOverlay = new PhysicsDebugOverlay();
+  pokemonCabinet.root.add(physicsDebugOverlay.lineSegments);
   const whiteboxCabinet = new WhiteboxCabinet();
   whiteboxCabinet.root.visible = !config.usePokemonTheme;
   pokemonCabinet.root.visible = config.usePokemonTheme;
@@ -324,6 +346,7 @@ function bootstrap(): void {
     whiteboxCabinet.root.visible = !config.usePokemonTheme;
     pokemonCabinet.setGridVisible(config.showDepthGrid);
     whiteboxCabinet.setGridVisible(config.showDepthGrid);
+    physicsDebugOverlay.setEnabled(config.showPhysicsColliders);
   };
   syncThemeVisibility();
 
@@ -346,8 +369,8 @@ function bootstrap(): void {
 
   const syncPokedexPill = () => {
     const unique = pokedexStore.getUniqueCount();
-    capturePill.innerHTML = `📖 图鉴: <strong class="ok">${unique} / ${MAIN_PLUSH_SPECS.length}</strong>`;
-    topHudMiniDex.textContent = `${unique}/${MAIN_PLUSH_SPECS.length}`;
+    capturePill.innerHTML = `📖 图鉴: <strong class="ok">${unique} / ${POKEMON_CAST.length}</strong>`;
+    topHudMiniDex.textContent = `${unique}/${POKEMON_CAST.length}`;
   };
   pokedexStore.subscribe(syncPokedexPill);
   syncPokedexPill();
@@ -358,7 +381,7 @@ function bootstrap(): void {
     syncPokedexPill();
   };
 
-  const physicsWorld = new ClawPhysicsWorld(MAIN_PLUSH_SPECS, {
+  const physicsWorld = new ClawPhysicsWorld({
     onPhaseChange(phase) {
       updateClawHud(phase);
       if (phase === 'LOWERING') {
@@ -431,7 +454,7 @@ function bootstrap(): void {
     }
   });
 
-  void physicsWorld.init().then(() => {
+  const physicsInitPromise = physicsWorld.init().then(() => {
     latestClawSnapshot = physicsWorld.getSnapshot();
     pokemonCabinet.syncFromPhysics(latestClawSnapshot, 0);
     updateClawHud(latestClawSnapshot.phase);
@@ -633,7 +656,7 @@ function bootstrap(): void {
     audioEngine.unlock();
     audioEngine.playUiClick();
     pokedexUI.hideCaptureCard();
-    physicsWorld.resetAllPlushies();
+    physicsWorld.resetAllPlushies({ animatePour: true });
     captureToast.hidden = true;
     updateClawHud('IDLE');
   });
@@ -773,7 +796,7 @@ function bootstrap(): void {
     }
     if (k === 'r' && !raceController.isRaceInProgress()) {
       pokedexUI.hideCaptureCard();
-      physicsWorld.resetAllPlushies();
+      physicsWorld.resetAllPlushies({ animatePour: true });
       captureToast.hidden = true;
       updateClawHud('IDLE');
     }
@@ -869,13 +892,34 @@ function bootstrap(): void {
       syntheticGantryInput = { x: ix, z: iz };
     },
     dropClaw: triggerDropSafe,
-    resetPlushies: () => {
+    resetPlushies: (opts?: { animatePour?: boolean; seed?: number }) => {
       pokedexUI.hideCaptureCard();
-      physicsWorld.resetAllPlushies();
+      physicsWorld.resetAllPlushies(opts);
       captureToast.hidden = true;
       updateClawHud('IDLE');
     },
     getClawSnapshot: () => (physicsWorld.isReady() ? physicsWorld.getSnapshot() : null),
+    getPileMetrics: () =>
+      physicsWorld.isReady() ? physicsWorld.getPileMetrics() : null,
+    getExposedPlushies: (limit = 12) =>
+      physicsWorld.isReady() ? physicsWorld.getExposedPlushies(limit) : [],
+    getLayout: () => (physicsWorld.isReady() ? physicsWorld.getLayout() : null),
+    getLayoutHash: () =>
+      physicsWorld.isReady() ? physicsWorld.getLayoutHash() : '',
+    applyLayout: (layout: PileLayout) => physicsWorld.applyLayout(layout),
+    setDebugColliders: (enabled: boolean) => {
+      config.showPhysicsColliders = enabled;
+      physicsDebugOverlay.setEnabled(enabled);
+      debugPanel.syncFromConfig();
+    },
+    getRenderStats: () => ({
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      lines: renderer.info.render.lines,
+      points: renderer.info.render.points,
+    }),
+    evaluateColliderCoverage: () =>
+      SPECIES_ORDER.map((sp) => evaluateSpeciesColliderCoverage(sp)),
     // Phase 4 E2E hooks
     openPokedex: () => pokedexUI.openPokedex(),
     closePokedex: () => pokedexUI.closePokedex(),
@@ -1056,6 +1100,12 @@ function bootstrap(): void {
       audioEngine.setGantryMoving(isMoving && latestClawSnapshot.phase === 'IDLE');
       pokemonCabinet.syncFromPhysics(latestClawSnapshot, elapsedSec);
 
+      if (physicsDebugOverlay.isEnabled()) {
+        physicsDebugOverlay.updateFromBuffers(
+          physicsWorld.getDebugRenderBuffers()
+        );
+      }
+
       const rivalSnapshot = raceController.update(dtSec, elapsedSec);
       pokemonCabinet.syncRivalBay(rivalSnapshot, elapsedSec);
     } else {
@@ -1168,7 +1218,11 @@ function bootstrap(): void {
     void raceController.joinOnlineRoom(cleanCode);
   }
 
-  requestAnimationFrame(animate);
+  // Wait for Rapier3D physics pre-settle & first sync before painting Frame 1 (no empty-cabinet flash!)
+  void physicsInitPromise.then(() => {
+    lastFrameMs = performance.now();
+    requestAnimationFrame(animate);
+  });
 }
 
 bootstrap();
