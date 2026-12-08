@@ -41,6 +41,14 @@ export class SnapshotInterpolator {
     c.hubWorldY += (t.hubWorldY - c.hubWorldY) * alpha;
     c.lowestTipY += (t.lowestTipY - c.lowestTipY) * alpha;
     c.surfaceYBelowClaw += (t.surfaceYBelowClaw - c.surfaceYBelowClaw) * alpha;
+    if (c.surfaceNormalBelowClaw && t.surfaceNormalBelowClaw) {
+      c.surfaceNormalBelowClaw.x +=
+        (t.surfaceNormalBelowClaw.x - c.surfaceNormalBelowClaw.x) * alpha;
+      c.surfaceNormalBelowClaw.y +=
+        (t.surfaceNormalBelowClaw.y - c.surfaceNormalBelowClaw.y) * alpha;
+      c.surfaceNormalBelowClaw.z +=
+        (t.surfaceNormalBelowClaw.z - c.surfaceNormalBelowClaw.z) * alpha;
+    }
     c.swayX += (t.swayX - c.swayX) * alpha;
     c.swayZ += (t.swayZ - c.swayZ) * alpha;
     c.prongAngle += (t.prongAngle - c.prongAngle) * alpha;
@@ -49,24 +57,41 @@ export class SnapshotInterpolator {
     }
 
     c.heldPlushId = t.heldPlushId;
+    c.heldSpeciesId = t.heldSpeciesId;
+    c.heldInstanceIds = t.heldInstanceIds;
     c.lastGrabQuality = t.lastGrabQuality;
+    c.gripMargin = t.gripMargin;
+    c.gripPreset = t.gripPreset;
     c.capturedIds = t.capturedIds;
+    c.capturedSpeciesIds = t.capturedSpeciesIds;
     c.totalCaptureCount = t.totalCaptureCount;
     c.dropAttemptCount = t.dropAttemptCount;
     c.lastCapturedId = t.lastCapturedId;
+    c.lastCapturedInstanceId = t.lastCapturedInstanceId;
     c.lastCapturedNameCn = t.lastCapturedNameCn;
+    c.sleepingCount = t.sleepingCount;
+    c.activePlushCount = t.activePlushCount;
+    c.pouringActive = t.pouringActive;
+    c.pileSeed = t.pileSeed;
+    c.layoutHash = t.layoutHash;
 
-    const targetMap = new Map(t.plushStates.map((p) => [p.id, p]));
+    // Rebuild list if plush instance roster changed (e.g., new pile layout)
+    if (c.plushStates.length !== t.plushStates.length) {
+      c.plushStates = structuredClone(t.plushStates);
+      return c;
+    }
+
+    const targetMap = new Map(t.plushStates.map((p) => [p.instanceId, p]));
     for (const cp of c.plushStates) {
-      const tp = targetMap.get(cp.id);
+      const tp = targetMap.get(cp.instanceId);
       if (!tp) continue;
-      // Snap immediately on restock teleport (> 5cm jump while unheld)
+      // Snap immediately on restock teleport (> 8 cm jump while unheld)
       const jump = Math.hypot(
         tp.pos.x - cp.pos.x,
         tp.pos.y - cp.pos.y,
         tp.pos.z - cp.pos.z
       );
-      if (jump > 5.0 && !tp.held) {
+      if (jump > 8.0 && !tp.held) {
         cp.pos.x = tp.pos.x;
         cp.pos.y = tp.pos.y;
         cp.pos.z = tp.pos.z;
@@ -86,6 +111,7 @@ export class SnapshotInterpolator {
       cp.speed = tp.speed;
       cp.captured = tp.captured;
       cp.held = tp.held;
+      cp.sleeping = tp.sleeping;
       cp.liftHeight += (tp.liftHeight - cp.liftHeight) * alpha;
       cp.surfaceY = tp.surfaceY;
     }

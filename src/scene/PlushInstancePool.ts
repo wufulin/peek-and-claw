@@ -1,0 +1,596 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {
+  CABINET_FLOOR_Y,
+  CHUTE_CENTER_X,
+  CHUTE_CENTER_Z,
+  CHUTE_HALF_D,
+  CHUTE_HALF_W,
+  getFloorSurfaceY,
+  type PokemonSpeciesId,
+} from '../physics/PhysicsConfig';
+import {
+  getEffectivePlushScale,
+  PLUSH_CATALOG,
+  SPECIES_ORDER,
+} from '../physics/plush/PlushCatalog';
+import { getContactShadowTexture } from './PlushMaterials';
+import { createPokemonPlushie } from './PokemonPlushies';
+
+interface MergedBucket {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  castShadow: boolean;
+  receiveShadow: boolean;
+}
+
+interface SpeciesPrototype {
+  speciesId: PokemonSpeciesId;
+  buckets: MergedBucket[];
+  localMinY: number;
+  shadowRadiusX: number;
+  shadowRadiusZ: number;
+  /** Sampled vertices in unscaled species local space (for P1-B02 collider coverage QA) */
+  localVertices: Float32Array;
+}
+
+export interface PlushInstancePoseInput {
+  instanceId: string;
+  speciesId: PokemonSpeciesId;
+  pos: { x: number; y: number; z: number };
+  quat: { x: number; y: number; z: number; w: number };
+  captured?: boolean;
+  visible?: boolean;
+}
+
+const prototypeCache = new Map<PokemonSpeciesId, SpeciesPrototype>();
+
+function normalizeGeometryForMerge(
+  source: THREE.BufferGeometry,
+  matrix: THREE.Matrix4
+): THREE.BufferGeometry {
+  // Compute smooth vertex normals BEFORE toNonIndexed() so plush spheres & capsules stay velvety smooth!
+  const cloned = source.clone();
+  if (!cloned.getAttribute('normal')) {
+    cloned.computeVertexNormals();
+  }
+  const geo = cloned.index ? cloned.toNonIndexed() : cloned;
+  geo.applyMatrix4(matrix);
+
+  // Flip triangle winding & invert normals if transform has negative determinant (mirrored mesh)
+  if (matrix.determinant() < 0) {
+    const pos = geo.getAttribute('position');
+    if (pos) {
+      for (let i = 0; i < pos.count; i += 3) {
+        const x1 = pos.getX(i + 1);
+        const y1 = pos.getY(i + 1);
+        const z1 = pos.getZ(i + 1);
+        pos.setXYZ(i + 1, pos.getX(i + 2), pos.getY(i + 2), pos.getZ(i + 2));
+        pos.setXYZ(i + 2, x1, y1, z1);
+      }
+      pos.needsUpdate = true;
+    }
+    const norm = geo.getAttribute('normal');
+    if (norm) {
+      for (let i = 0; i < norm.count; i += 3) {
+        const nx1 = norm.getX(i + 1);
+        const ny1 = norm.getY(i + 1);
+        const nz1 = norm.getZ(i + 1);
+        norm.setXYZ(i + 1, norm.getX(i + 2), norm.getY(i + 2), norm.getZ(i + 2));
+        norm.setXYZ(i + 2, nx1, ny1, nz1);
+      }
+      for (let i = 0; i < norm.count; i++) {
+        norm.setXYZ(i, -norm.getX(i), -norm.getY(i), -norm.getZ(i));
+      }
+      norm.needsUpdate = true;
+    }
+    const uv = geo.getAttribute('uv');
+    if (uv) {
+      for (let i = 0; i < uv.count; i += 3) {
+        const u1 = uv.getX(i + 1);
+        const v1 = uv.getY(i + 1);
+        uv.setXY(i + 1, uv.getX(i + 2), uv.getY(i + 2));
+        uv.setXY(i + 2, u1, v1);
+      }
+      uv.needsUpdate = true;
+    }
+  }
+
+  // Keep only consistent attributes (position, normal, uv) so mergeGeometries never fails
+  const posAttr = geo.getAttribute('position');
+  if (!geo.getAttribute('uv') && posAttr) {
+    geo.setAttribute(
+      'uv',
+      new THREE.BufferAttribute(new Float32Array(posAttr.count * 2), 2)
+    );
+  }
+  for (const attrName of Object.keys(geo.attributes)) {
+    if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv') {
+      geo.deleteAttribute(attrName);
+    }
+  }
+  return geo;
+}
+
+function getMaterialMergeKey(mat: THREE.Material): string {
+  if (mat instanceof THREE.MeshPhysicalMaterial) {
+    return [
+      'phys',
+      mat.color.getHexString(),
+      mat.roughness.toFixed(2),
+      mat.metalness.toFixed(2),
+      mat.sheen.toFixed(2),
+      mat.sheenColor.getHexString(),
+      mat.clearcoat.toFixed(2),
+      mat.emissive.getHexString(),
+      mat.emissiveIntensity.toFixed(2),
+      mat.bumpMap ? 'b1' : 'b0',
+      mat.side,
+    ].join('|');
+  }
+  if (mat instanceof THREE.MeshStandardMaterial) {
+    return [
+      'std',
+      mat.color.getHexString(),
+      mat.roughness.toFixed(2),
+      mat.metalness.toFixed(2),
+      mat.emissive.getHexString(),
+      mat.emissiveIntensity.toFixed(2),
+      mat.side,
+    ].join('|');
+  }
+  if (mat instanceof THREE.MeshBasicMaterial) {
+    return ['basic', mat.color.getHexString(), mat.opacity.toFixed(2), mat.side].join(
+      '|'
+    );
+  }
+  return mat.uuid;
+}
+
+/**
+ * Builds and caches the merged multi-bucket prototype for a single Pokémon species.
+ * Preserves 100% of original plush materials (sheen, bump, clearcoat eyes, emissives)
+ * while reducing each species to ~5-7 merged geometries suitable for InstancedMesh rendering.
+ */
+export function getSpeciesPrototype(
+  speciesId: PokemonSpeciesId
+): SpeciesPrototype {
+  const cached = prototypeCache.get(speciesId);
+  if (cached) return cached;
+
+  const rawGroup = createPokemonPlushie(speciesId);
+  rawGroup.updateMatrixWorld(true);
+
+  const grouped = new Map<
+    string,
+    {
+      material: THREE.Material;
+      geos: THREE.BufferGeometry[];
+      castShadow: boolean;
+      receiveShadow: boolean;
+    }
+  >();
+
+  let minY = Infinity;
+  let maxExtentX = 1.4;
+  let maxExtentZ = 1.4;
+  const allVerts: number[] = [];
+
+  rawGroup.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    if (obj.name === 'contact-shadow') return;
+    const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+    if (!mat) return;
+
+    const baked = normalizeGeometryForMerge(obj.geometry, obj.matrixWorld);
+    const posAttr = baked.getAttribute('position');
+    if (posAttr) {
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = posAttr.getX(i);
+        const vy = posAttr.getY(i);
+        const vz = posAttr.getZ(i);
+        if (vy < minY) minY = vy;
+        if (Math.abs(vx) > maxExtentX) maxExtentX = Math.abs(vx);
+        if (Math.abs(vz) > maxExtentZ) maxExtentZ = Math.abs(vz);
+        allVerts.push(vx, vy, vz);
+      }
+    }
+
+    const key = getMaterialMergeKey(mat);
+    const entry = grouped.get(key);
+    if (entry) {
+      entry.geos.push(baked);
+      entry.castShadow = entry.castShadow || obj.castShadow;
+      entry.receiveShadow = entry.receiveShadow || obj.receiveShadow;
+    } else {
+      grouped.set(key, {
+        material: mat,
+        geos: [baked],
+        castShadow: obj.castShadow,
+        receiveShadow: obj.receiveShadow,
+      });
+    }
+  });
+
+  const buckets: MergedBucket[] = [];
+  for (const entry of grouped.values()) {
+    const merged = mergeGeometries(entry.geos, false);
+    for (const g of entry.geos) g.dispose();
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    buckets.push({
+      geometry: merged,
+      material: entry.material,
+      // Tiny unlit eye/mouth accents don't need to cast shadow map passes
+      castShadow:
+        entry.castShadow && !(entry.material instanceof THREE.MeshBasicMaterial),
+      receiveShadow:
+        entry.receiveShadow && !(entry.material instanceof THREE.MeshBasicMaterial),
+    });
+  }
+
+  // Downsample vertices evenly (up to ~1800 vertices) for fast browser collider-coverage QA
+  const totalVerts = allVerts.length / 3;
+  const stride = Math.max(1, Math.floor(totalVerts / 1800));
+  const sampled: number[] = [];
+  for (let i = 0; i < totalVerts; i += stride) {
+    sampled.push(allVerts[i * 3], allVerts[i * 3 + 1], allVerts[i * 3 + 2]);
+  }
+
+  const proto: SpeciesPrototype = {
+    speciesId,
+    buckets,
+    localMinY: Number.isFinite(minY) ? minY : 0,
+    shadowRadiusX: Math.min(2.4, maxExtentX * 0.92),
+    shadowRadiusZ: Math.min(2.4, maxExtentZ * 0.92),
+    localVertices: new Float32Array(sampled),
+  };
+  prototypeCache.set(speciesId, proto);
+  return proto;
+}
+
+export interface SpeciesColliderCoverageReport {
+  speciesId: PokemonSpeciesId;
+  totalVertices: number;
+  coveredVertices: number;
+  coverageRatio: number;
+  volumeExcessRatio: number;
+}
+
+/**
+ * Creates a lightweight merged static showcase mesh (~5-6 draw calls instead of ~35)
+ * reusing cached prototype geometries & materials for display rails and neighbor bays.
+ */
+export function createMergedStaticPlushie(
+  speciesId: PokemonSpeciesId,
+  opts: { castShadow?: boolean; receiveShadow?: boolean } = {}
+): THREE.Group {
+  const proto = getSpeciesPrototype(speciesId);
+  const group = new THREE.Group();
+  const castShadow = opts.castShadow ?? false;
+  const receiveShadow = opts.receiveShadow ?? true;
+  for (const bucket of proto.buckets) {
+    const mesh = new THREE.Mesh(bucket.geometry, bucket.material);
+    mesh.castShadow = castShadow && bucket.castShadow;
+    mesh.receiveShadow = receiveShadow && bucket.receiveShadow;
+    group.add(mesh);
+  }
+  return group;
+}
+
+/**
+ * Evaluates visual mesh vertex coverage against the compound collider recipe in PlushCatalog
+ * (for P1-B02 automated browser verification across all 9 Pokémon species).
+ */
+export function evaluateSpeciesColliderCoverage(
+  speciesId: PokemonSpeciesId
+): SpeciesColliderCoverageReport {
+  const proto = getSpeciesPrototype(speciesId);
+  const spec = PLUSH_CATALOG[speciesId];
+  const verts = proto.localVertices;
+  const n = verts.length / 3;
+
+  // Precompute inverse rotations for capsule/cuboid/ellipsoid primitives in unscaled local space
+  const primInvQuats = spec.colliders.map((p) => {
+    if ('rotEuler' in p && p.rotEuler) {
+      return new THREE.Quaternion()
+        .setFromEuler(new THREE.Euler(p.rotEuler[0], p.rotEuler[1], p.rotEuler[2]))
+        .invert();
+    }
+    return null;
+  });
+
+  // Margin of 0.14 unscaled units (~0.17 cm) accounts for surface seam ridges/eyes/cheeks
+  const tol = 0.16;
+  const pt = new THREE.Vector3();
+  let covered = 0;
+
+  let meshMinX = Infinity;
+  let meshMaxX = -Infinity;
+  let meshMinY = Infinity;
+  let meshMaxY = -Infinity;
+  let meshMinZ = Infinity;
+  let meshMaxZ = -Infinity;
+
+  for (let i = 0; i < n; i++) {
+    const vx = verts[i * 3];
+    const vy = verts[i * 3 + 1];
+    const vz = verts[i * 3 + 2];
+    if (vx < meshMinX) meshMinX = vx;
+    if (vx > meshMaxX) meshMaxX = vx;
+    if (vy < meshMinY) meshMinY = vy;
+    if (vy > meshMaxY) meshMaxY = vy;
+    if (vz < meshMinZ) meshMinZ = vz;
+    if (vz > meshMaxZ) meshMaxZ = vz;
+
+    let inside = false;
+    for (let pIdx = 0; pIdx < spec.colliders.length; pIdx++) {
+      const prim = spec.colliders[pIdx];
+      pt.set(vx - prim.pos[0], vy - prim.pos[1], vz - prim.pos[2]);
+      const invQ = primInvQuats[pIdx];
+      if (invQ) pt.applyQuaternion(invQ);
+
+      if (prim.kind === 'ball') {
+        if (pt.length() <= prim.radius + tol) {
+          inside = true;
+          break;
+        }
+      } else if (prim.kind === 'capsule') {
+        const clampedY = Math.max(-prim.halfHeight, Math.min(prim.halfHeight, pt.y));
+        const dist = Math.hypot(pt.x, pt.y - clampedY, pt.z);
+        if (dist <= prim.radius + tol) {
+          inside = true;
+          break;
+        }
+      } else if (prim.kind === 'cuboid') {
+        if (
+          Math.abs(pt.x) <= prim.halfExtents[0] + tol &&
+          Math.abs(pt.y) <= prim.halfExtents[1] + tol &&
+          Math.abs(pt.z) <= prim.halfExtents[2] + tol
+        ) {
+          inside = true;
+          break;
+        }
+      } else {
+        const nx = pt.x / (prim.radii[0] + tol);
+        const ny = pt.y / (prim.radii[1] + tol);
+        const nz = pt.z / (prim.radii[2] + tol);
+        if (nx * nx + ny * ny + nz * nz <= 1.0) {
+          inside = true;
+          break;
+        }
+      }
+    }
+    if (inside) covered++;
+  }
+
+  // Approximate collider excess outside mesh bounding envelope via grid sampling
+  let colSamples = 0;
+  let colExcess = 0;
+  const step = 0.25;
+  for (let x = meshMinX - 0.5; x <= meshMaxX + 0.5; x += step) {
+    for (let y = meshMinY - 0.3; y <= meshMaxY + 0.5; y += step) {
+      for (let z = meshMinZ - 0.5; z <= meshMaxZ + 0.5; z += step) {
+        let inCollider = false;
+        for (let pIdx = 0; pIdx < spec.colliders.length; pIdx++) {
+          const prim = spec.colliders[pIdx];
+          pt.set(x - prim.pos[0], y - prim.pos[1], z - prim.pos[2]);
+          const invQ = primInvQuats[pIdx];
+          if (invQ) pt.applyQuaternion(invQ);
+          if (prim.kind === 'ball') {
+            if (pt.length() <= prim.radius) {
+              inCollider = true;
+              break;
+            }
+          } else if (prim.kind === 'capsule') {
+            const cy = Math.max(-prim.halfHeight, Math.min(prim.halfHeight, pt.y));
+            if (Math.hypot(pt.x, pt.y - cy, pt.z) <= prim.radius) {
+              inCollider = true;
+              break;
+            }
+          } else if (prim.kind === 'cuboid') {
+            if (
+              Math.abs(pt.x) <= prim.halfExtents[0] &&
+              Math.abs(pt.y) <= prim.halfExtents[1] &&
+              Math.abs(pt.z) <= prim.halfExtents[2]
+            ) {
+              inCollider = true;
+              break;
+            }
+          } else {
+            const nx = pt.x / prim.radii[0];
+            const ny = pt.y / prim.radii[1];
+            const nz = pt.z / prim.radii[2];
+            if (nx * nx + ny * ny + nz * nz <= 1.0) {
+              inCollider = true;
+              break;
+            }
+          }
+        }
+        if (!inCollider) continue;
+        colSamples++;
+        const outOfMeshBox =
+          x < meshMinX - 0.12 ||
+          x > meshMaxX + 0.12 ||
+          y < meshMinY - 0.12 ||
+          y > meshMaxY + 0.12 ||
+          z < meshMinZ - 0.12 ||
+          z > meshMaxZ + 0.12;
+        if (outOfMeshBox) colExcess++;
+      }
+    }
+  }
+
+  return {
+    speciesId,
+    totalVertices: n,
+    coveredVertices: covered,
+    coverageRatio: n > 0 ? covered / n : 1,
+    volumeExcessRatio: colSamples > 0 ? colExcess / colSamples : 0,
+  };
+}
+
+interface SpeciesInstancedGroup {
+  speciesId: PokemonSpeciesId;
+  capacity: number;
+  meshes: THREE.InstancedMesh[];
+  proto: SpeciesPrototype;
+}
+
+/**
+ * Instanced high-performance plushie pool rendering up to ~80 multi-instance Pokémon plushies
+ * in ~52 total draw calls (+1 draw call for all floor-proximity contact shadows).
+ */
+export class PlushInstancePool {
+  public readonly root = new THREE.Group();
+  private readonly speciesGroups = new Map<PokemonSpeciesId, SpeciesInstancedGroup>();
+  private readonly shadowMesh: THREE.InstancedMesh;
+  private readonly maxShadows: number;
+  private readonly castShadows: boolean;
+
+  private readonly tmpMat = new THREE.Matrix4();
+  private readonly tmpPos = new THREE.Vector3();
+  private readonly tmpQuat = new THREE.Quaternion();
+  private readonly tmpScale = new THREE.Vector3();
+  private readonly tmpShadowMat = new THREE.Matrix4();
+  private readonly tmpShadowQuat = new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(1, 0, 0),
+    -Math.PI * 0.5
+  );
+  private readonly tmpComOffset = new THREE.Vector3();
+
+  constructor(opts: { maxPerSpecies?: number; castShadows?: boolean } = {}) {
+    const maxPerSpecies = opts.maxPerSpecies ?? 20;
+    this.castShadows = opts.castShadows ?? true;
+    this.maxShadows = maxPerSpecies * SPECIES_ORDER.length;
+
+    for (const speciesId of SPECIES_ORDER) {
+      const proto = getSpeciesPrototype(speciesId);
+      const meshes: THREE.InstancedMesh[] = [];
+      for (const bucket of proto.buckets) {
+        const im = new THREE.InstancedMesh(
+          bucket.geometry,
+          bucket.material,
+          maxPerSpecies
+        );
+        im.count = 0;
+        im.frustumCulled = false;
+        im.castShadow = this.castShadows && bucket.castShadow;
+        im.receiveShadow = bucket.receiveShadow;
+        this.root.add(im);
+        meshes.push(im);
+      }
+      this.speciesGroups.set(speciesId, {
+        speciesId,
+        capacity: maxPerSpecies,
+        meshes,
+        proto,
+      });
+    }
+
+    // Single InstancedMesh for floor-proximity contact shadows (only drawn when near floor < 0.5cm)
+    const shadowGeo = new THREE.PlaneGeometry(2, 2);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: getContactShadowTexture(),
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    this.shadowMesh = new THREE.InstancedMesh(
+      shadowGeo,
+      shadowMat,
+      this.maxShadows
+    );
+    this.shadowMesh.count = 0;
+    this.shadowMesh.frustumCulled = false;
+    this.shadowMesh.renderOrder = 1;
+    this.root.add(this.shadowMesh);
+  }
+
+  /**
+   * Syncs all live plushie transforms from a ClawSimulationSnapshot (or rival snapshot)
+   * in a single zero-allocation pass.
+   */
+  public syncFromStates(
+    states: PlushInstancePoseInput[],
+    opts: { showShadows?: boolean; hideCapturedDeep?: boolean } = {}
+  ): void {
+    const showShadows = opts.showShadows ?? true;
+    const hideCapturedDeep = opts.hideCapturedDeep ?? true;
+
+    const counters = new Map<PokemonSpeciesId, number>();
+    for (const sp of SPECIES_ORDER) counters.set(sp, 0);
+
+    let shadowIdx = 0;
+
+    for (const st of states) {
+      if (st.visible === false) continue;
+      if (hideCapturedDeep && st.captured && st.pos.y < CABINET_FLOOR_Y - 9.0) {
+        continue;
+      }
+
+      const grp = this.speciesGroups.get(st.speciesId);
+      if (!grp) continue;
+      const idx = counters.get(st.speciesId) ?? 0;
+      if (idx >= grp.capacity) continue;
+      counters.set(st.speciesId, idx + 1);
+
+      const scale = getEffectivePlushScale(st.speciesId);
+      this.tmpPos.set(st.pos.x, st.pos.y, st.pos.z);
+      this.tmpQuat.set(st.quat.x, st.quat.y, st.quat.z, st.quat.w);
+      this.tmpScale.set(scale, scale, scale);
+      this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+
+      for (const im of grp.meshes) {
+        im.setMatrixAt(idx, this.tmpMat);
+      }
+
+      // Ground contact shadow ONLY when plushie lowest approximate surface is within 0.5 cm of floor
+      if (showShadows && !st.captured && shadowIdx < this.maxShadows) {
+        const spec = PLUSH_CATALOG[st.speciesId];
+        this.tmpComOffset
+          .set(0, spec.waistHeight * scale, 0)
+          .applyQuaternion(this.tmpQuat)
+          .add(this.tmpPos);
+        const approxBottomY = this.tmpComOffset.y - spec.bodyRadius * scale * 0.92;
+        const floorY = getFloorSurfaceY(this.tmpComOffset.z);
+        const heightAboveFloor = approxBottomY - floorY;
+        const overChuteHole =
+          Math.abs(this.tmpComOffset.x - CHUTE_CENTER_X) < CHUTE_HALF_W + 0.15 &&
+          Math.abs(this.tmpComOffset.z - CHUTE_CENTER_Z) < CHUTE_HALF_D + 0.15;
+
+        if (!overChuteHole && heightAboveFloor <= 0.55 && heightAboveFloor >= -1.2) {
+          const rx = grp.proto.shadowRadiusX * scale * 0.95;
+          const rz = grp.proto.shadowRadiusZ * scale * 0.95;
+          this.tmpPos.set(this.tmpComOffset.x, floorY + 0.035, this.tmpComOffset.z);
+          this.tmpScale.set(rx, rz, 1);
+          this.tmpShadowMat.compose(this.tmpPos, this.tmpShadowQuat, this.tmpScale);
+          this.shadowMesh.setMatrixAt(shadowIdx, this.tmpShadowMat);
+          shadowIdx++;
+        }
+      }
+    }
+
+    for (const [sp, grp] of this.speciesGroups) {
+      const count = counters.get(sp) ?? 0;
+      for (const im of grp.meshes) {
+        im.count = count;
+        im.instanceMatrix.needsUpdate = true;
+      }
+    }
+
+    this.shadowMesh.count = shadowIdx;
+    this.shadowMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  public dispose(): void {
+    for (const grp of this.speciesGroups.values()) {
+      for (const im of grp.meshes) {
+        im.dispose();
+      }
+    }
+    this.shadowMesh.geometry.dispose();
+    (this.shadowMesh.material as THREE.Material).dispose();
+    this.shadowMesh.dispose();
+  }
+}

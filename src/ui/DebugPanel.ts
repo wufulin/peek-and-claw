@@ -29,6 +29,7 @@ const TOGGLES: ToggleDef[] = [
   { key: 'stabilizationEnabled', label: '启用 Deadzone + One-Euro 稳像' },
   { key: 'showGlassReflection', label: '显示前玻璃动态反光层' },
   { key: 'showDepthGrid', label: '显示机台内部深度参照网格' },
+  { key: 'showPhysicsColliders', label: '显示 Rapier3D 物理碰撞体线框' },
 ];
 
 export class DebugPanel {

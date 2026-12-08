@@ -58,6 +58,8 @@ export interface TrackingConfig {
   showGlassReflection: boolean;
   /** Show depth reference grid inside cabinet */
   showDepthGrid: boolean;
+  /** Show live Rapier3D physics collider wireframe overlay */
+  showPhysicsColliders: boolean;
 }
 
 export const DEFAULT_TRACKING_CONFIG: TrackingConfig = {
@@ -77,6 +79,7 @@ export const DEFAULT_TRACKING_CONFIG: TrackingConfig = {
   usePokemonTheme: true,
   showGlassReflection: true,
   showDepthGrid: false,
+  showPhysicsColliders: false,
 };
 
 export interface RuntimeMetrics {
