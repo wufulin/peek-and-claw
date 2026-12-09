@@ -1,3 +1,9 @@
+import {
+  DEFAULT_GRIP_PRESET,
+  GRIP_PRESETS,
+  type GripPresetId,
+} from '../physics/PhysicsConfig';
+import type { ClawGrabTelemetry } from '../physics/ClawPhysicsWorld';
 import { DEFAULT_TRACKING_CONFIG, type RuntimeMetrics, type TrackingConfig } from '../types';
 
 interface SliderDef {
@@ -37,6 +43,7 @@ export class DebugPanel {
   private readonly config: TrackingConfig;
   private readonly onChange: () => void;
   private readonly onResetCalibration: () => void;
+  private readonly onGripPresetChange?: (preset: GripPresetId) => void;
 
   private readonly sliderInputs = new Map<
     keyof TrackingConfig,
@@ -46,18 +53,21 @@ export class DebugPanel {
     keyof TrackingConfig,
     HTMLInputElement
   >();
+  private gripPresetSelect: HTMLSelectElement | null = null;
   private readonly telemetryEl: HTMLElement;
 
   constructor(
     container: HTMLElement,
     config: TrackingConfig,
     onChange: () => void,
-    onResetCalibration: () => void
+    onResetCalibration: () => void,
+    onGripPresetChange?: (preset: GripPresetId) => void
   ) {
     this.container = container;
     this.config = config;
     this.onChange = onChange;
     this.onResetCalibration = onResetCalibration;
+    this.onGripPresetChange = onGripPresetChange;
 
     this.telemetryEl = document.createElement('div');
     this.telemetryEl.className = 'telemetry-box';
@@ -90,6 +100,34 @@ export class DebugPanel {
       this.toggleInputs.set(def.key, input);
     }
     this.container.appendChild(toggleSection);
+
+    // Physical Claw Grip Feel Preset selector (Phase 2)
+    const presetSection = document.createElement('div');
+    presetSection.className = 'panel-section';
+    const presetRow = document.createElement('div');
+    presetRow.className = 'slider-row';
+    const presetMeta = document.createElement('div');
+    presetMeta.className = 'slider-meta';
+    const presetLabel = document.createElement('span');
+    presetLabel.textContent = '抓力手感预设';
+    const presetSelect = document.createElement('select');
+    presetSelect.id = 'debug-grip-preset';
+    presetSelect.className = 'panel-select';
+    for (const key of ['casual', 'arcade', 'hardcore'] as GripPresetId[]) {
+      const opt = document.createElement('option');
+      opt.value = key;
+      opt.textContent = GRIP_PRESETS[key].labelCn;
+      if (key === DEFAULT_GRIP_PRESET) opt.selected = true;
+      presetSelect.appendChild(opt);
+    }
+    presetSelect.addEventListener('change', () => {
+      this.onGripPresetChange?.(presetSelect.value as GripPresetId);
+    });
+    presetMeta.append(presetLabel, presetSelect);
+    presetRow.appendChild(presetMeta);
+    presetSection.appendChild(presetRow);
+    this.container.appendChild(presetSection);
+    this.gripPresetSelect = presetSelect;
 
     const sliderSection = document.createElement('div');
     sliderSection.className = 'panel-section';
@@ -164,13 +202,39 @@ export class DebugPanel {
     }
   }
 
-  updateTelemetry(m: RuntimeMetrics): void {
+  public setGripPresetValue(preset: GripPresetId): void {
+    if (this.gripPresetSelect) {
+      this.gripPresetSelect.value = preset;
+    }
+  }
+
+  updateTelemetry(m: RuntimeMetrics, grab?: ClawGrabTelemetry | null): void {
     const fp = m.filteredPose;
     const rp = m.rawPose;
+    const grabQualityLabel =
+      grab?.lastGrabQuality === 'solid'
+        ? '稳固 (solid)'
+        : grab?.lastGrabQuality === 'unstable'
+          ? '摇晃 (unstable)'
+          : grab?.lastGrabQuality === 'miss'
+            ? '未抓牢 (miss)'
+            : '待机 (none)';
+    const marginClass =
+      (grab?.gripMargin ?? 0) >= 1.25
+        ? 'ok'
+        : (grab?.gripMargin ?? 0) >= 0.9
+          ? 'warn'
+          : '';
+    const anglesText = grab
+      ? grab.prongAngles.map((a) => `${((a * 180) / Math.PI).toFixed(0)}°`).join('/')
+      : '—';
     this.telemetryEl.innerHTML = `
       <div class="tele-row"><span>渲染帧率</span><strong>${m.fps.toFixed(0)} FPS (${m.frameTimeMs.toFixed(1)} ms)</strong></div>
       <div class="tele-row"><span>原始抖动 (未滤波)</span><strong>${m.rawJitterPx.toFixed(2)} px</strong></div>
       <div class="tele-row"><span>稳像后抖动</span><strong class="${m.filteredJitterPx < 1.0 ? 'ok' : 'warn'}">${m.filteredJitterPx.toFixed(2)} px</strong></div>
+      <div class="tele-row"><span>抓取质量</span><strong id="tele-grab-quality" class="${marginClass}">${grabQualityLabel}</strong></div>
+      <div class="tele-row"><span>握持裕度 / 锚点</span><strong id="tele-grip-margin" class="${marginClass}">${(grab?.gripMargin ?? 0).toFixed(2)}× (${grab?.activeAnchorCount ?? 0})</strong></div>
+      <div class="tele-row"><span>爪臂物理角</span><strong id="tele-prong-angles">${anglesText}</strong></div>
       <div class="tele-row"><span>人眼滤波坐标 (cm)</span><strong>${fp.x.toFixed(1)}, ${fp.y.toFixed(1)}, ${fp.z.toFixed(1)}</strong></div>
       <div class="tele-row"><span>原始输入坐标 (cm)</span><strong>${rp.x.toFixed(1)}, ${rp.y.toFixed(1)}, ${rp.z.toFixed(1)}</strong></div>
     `;

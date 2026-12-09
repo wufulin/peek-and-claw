@@ -95,7 +95,7 @@ export const SAFETY_FLOOR_MARGIN = 0.25;
 
 export const PRONG_OPEN_ANGLE = 0.64;
 export const PRONG_IDLE_ANGLE = 0.14;
-export const PRONG_CLOSE_TARGET_ANGLE = -0.14;
+export const PRONG_CLOSE_TARGET_ANGLE = -0.09;
 export const PRONG_MIN_LIMIT_ANGLE = -0.15;
 export const PRONG_MAX_LIMIT_ANGLE = 0.7;
 
@@ -170,29 +170,29 @@ export const GRIP_PRESETS: Record<GripPresetId, GripPresetConfig> = {
   casual: {
     id: 'casual',
     labelCn: '休闲畅抓',
-    motorMaxForceScale: 1.3,
-    muAssist: 0.75,
-    liftHoldRatio: 1.0,
-    topHoldRatio: 0.95,
-    tipFriction: 1.5,
+    motorMaxForceScale: 1.85,
+    muAssist: 18.0,
+    liftHoldRatio: 0.94,
+    topHoldRatio: 0.82,
+    tipFriction: 1.45,
   },
   arcade: {
     id: 'arcade',
     labelCn: '真实街机',
-    motorMaxForceScale: 1.0,
-    muAssist: 0.55,
-    liftHoldRatio: 0.9,
-    topHoldRatio: 0.78,
-    tipFriction: 1.3,
+    motorMaxForceScale: 1.28,
+    muAssist: 12.2,
+    liftHoldRatio: 0.74,
+    topHoldRatio: 0.085,
+    tipFriction: 0.53,
   },
   hardcore: {
     id: 'hardcore',
     labelCn: '硬核拟真',
-    motorMaxForceScale: 0.85,
-    muAssist: 0.4,
-    liftHoldRatio: 0.8,
-    topHoldRatio: 0.6,
-    tipFriction: 1.1,
+    motorMaxForceScale: 1.0,
+    muAssist: 0.2,
+    liftHoldRatio: 0.42,
+    topHoldRatio: 0.06,
+    tipFriction: 0.4,
   },
 };
 

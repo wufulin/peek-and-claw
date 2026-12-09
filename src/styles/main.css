@@ -455,7 +455,7 @@ body,
   top: 64px;
   right: 16px;
   width: 260px;
-  max-height: calc(100vh - 290px);
+  max-height: calc(100vh - 144px);
   overflow-y: auto;
   border-radius: 16px;
   background: var(--bg-glass-strong);
@@ -586,6 +586,17 @@ body,
 
 .panel-btn:hover {
   background: rgba(255, 255, 255, 0.16);
+}
+
+.panel-select {
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(173, 211, 255, 0.28);
+  background: rgba(20, 34, 58, 0.9);
+  color: var(--text-main);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 /* Bottom-right PiP camera preview (compact & translucent so sister bay shines through) */
