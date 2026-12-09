@@ -480,6 +480,7 @@ export class RaceController {
       this.resetScoreStates();
 
       this.playerRestockWave = 1;
+      this.playerWorld.setAutoRestockEnabled(false);
       this.playerWorld.resetWithSeed(this.matchSeed);
       this.interpolator.reset();
       if (this.playerWorld.isReady()) {
@@ -650,6 +651,7 @@ export class RaceController {
     this.resetScoreStates();
 
     this.playerRestockWave = 1;
+    this.playerWorld.setAutoRestockEnabled(false);
     this.playerWorld.resetWithSeed(this.matchSeed);
     const sharedLayout = this.playerWorld.getLayout();
     this.aiRival.resetForMatch(this.matchSeed, this.aiDifficulty, sharedLayout);
@@ -674,6 +676,7 @@ export class RaceController {
     this.status = 'IDLE';
     this.laserGuide = true;
     this.latestEventBanner = null;
+    this.playerWorld.setAutoRestockEnabled(true);
     this.playerWorld.resetAllPlushies();
     this.emit();
   }

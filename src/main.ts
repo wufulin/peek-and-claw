@@ -12,6 +12,8 @@ import {
   type ClawPhase,
   type ClawSimulationSnapshot,
   type GripPresetId,
+  type TestScenarioName,
+  type TestScenarioResult,
 } from './physics/ClawPhysicsWorld';
 import type { ExposedPlushCandidate, PileMetrics } from './physics/PhysicsProbe';
 import type { PileLayout } from './physics/plush/PileGenerator';
@@ -88,6 +90,20 @@ interface PeekClawDebugApi {
     points: number;
   };
   evaluateColliderCoverage: () => SpeciesColliderCoverageReport[];
+  // Phase 3 Drop, Bounce, Capture, Auto-Restock & Feedback hooks
+  spawnTestScenario: (
+    name: TestScenarioName,
+    opts?: { offsetX?: number; orientationIndex?: number; seed?: number }
+  ) => TestScenarioResult;
+  getAudioEventCount: () => number;
+  resetAudioEventCount: () => void;
+  getReticleDebugState: () => ReturnType<PokemonThemeCabinet['getReticleDebugState']>;
+  getShadowedInstanceIds: () => string[];
+  getDisplayRailDebugInfo: () => ReturnType<
+    PokemonThemeCabinet['getDisplayRailDebugInfo']
+  >;
+  getSlipEventCount: () => number;
+  setAutoRestockEnabled: (enabled: boolean) => void;
   // Phase 4 Audio, Blind Vinyl & Pokédex hooks
   openPokedex: () => void;
   closePokedex: () => void;
@@ -310,6 +326,10 @@ function bootstrap(): void {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
+  // Disable autoReset so multi-pass Race Mode (main viewport + PiP monitor) accumulates true total draw calls
+  renderer.info.autoReset = false;
+  let lastFrameRenderStats = { calls: 0, triangles: 0, lines: 0, points: 0 };
+  let slipEventCount = 0;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcce2f8);
@@ -422,10 +442,14 @@ function bootstrap(): void {
       );
     },
     onSlip(_id, nameCn) {
+      slipEventCount++;
       audioEngine.playSlipSigh();
       if (!raceController.isRaceInProgress()) {
         showGameToast(`💨 差一点！${nameCn} 滑脱了，试着歪头再对准 Z 轴！`, true);
       }
+    },
+    onContactImpulse(kind, impulseMag) {
+      audioEngine.playCollisionSfx(kind, impulseMag);
     },
   });
 
@@ -929,14 +953,23 @@ function bootstrap(): void {
       physicsDebugOverlay.setEnabled(enabled);
       debugPanel.syncFromConfig();
     },
-    getRenderStats: () => ({
-      calls: renderer.info.render.calls,
-      triangles: renderer.info.render.triangles,
-      lines: renderer.info.render.lines,
-      points: renderer.info.render.points,
-    }),
+    getRenderStats: () => ({ ...lastFrameRenderStats }),
     evaluateColliderCoverage: () =>
       SPECIES_ORDER.map((sp) => evaluateSpeciesColliderCoverage(sp)),
+    // Phase 3 Drop, Bounce, Capture, Auto-Restock & Feedback hooks
+    spawnTestScenario: (name, opts) => {
+      pokedexUI.hideCaptureCard();
+      captureToast.hidden = true;
+      return physicsWorld.spawnTestScenario(name, opts);
+    },
+    getAudioEventCount: () => physicsWorld.getAudioEventCount(),
+    resetAudioEventCount: () => physicsWorld.resetAudioEventCount(),
+    getReticleDebugState: () => pokemonCabinet.getReticleDebugState(),
+    getShadowedInstanceIds: () => pokemonCabinet.getShadowedInstanceIds(),
+    getDisplayRailDebugInfo: () => pokemonCabinet.getDisplayRailDebugInfo(),
+    getSlipEventCount: () => slipEventCount,
+    setAutoRestockEnabled: (enabled) =>
+      physicsWorld.setAutoRestockEnabled(enabled),
     // Phase 4 E2E hooks
     openPokedex: () => pokedexUI.openPokedex(),
     closePokedex: () => pokedexUI.closePokedex(),
@@ -1141,6 +1174,7 @@ function bootstrap(): void {
       stabilized.y,
       config.showGlassReflection
     );
+    renderer.info.reset();
     renderer.setViewport(0, 0, vw, vh);
     renderer.setScissorTest(false);
     renderer.render(scene, camera);
@@ -1148,7 +1182,10 @@ function bootstrap(): void {
     const rivalRect = raceModeUI.getRivalMonitorViewportRect();
     if (rivalRect && config.usePokemonTheme) {
       const prevGlassVis = glassReflection.group.visible;
+      const prevShadowAuto = renderer.shadowMap.autoUpdate;
       glassReflection.group.visible = false;
+      // Reuse the freshly rendered Pass-1 shadow map instead of redrawing the 2048x2048 shadow pass in PiP!
+      renderer.shadowMap.autoUpdate = false;
       rivalMonitorCamera.aspect = rivalRect.width / Math.max(1, rivalRect.height);
       rivalMonitorCamera.updateProjectionMatrix();
 
@@ -1166,8 +1203,15 @@ function bootstrap(): void {
       renderer.autoClear = true;
       renderer.setScissorTest(false);
       renderer.setViewport(0, 0, vw, vh);
+      renderer.shadowMap.autoUpdate = prevShadowAuto;
       glassReflection.group.visible = prevGlassVis;
     }
+    lastFrameRenderStats = {
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      lines: renderer.info.render.lines,
+      points: renderer.info.render.points,
+    };
 
     // 8) Telemetry & PiP overlay
     const filteredPose: HeadPose = {
