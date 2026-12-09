@@ -9,6 +9,7 @@ import {
   getFloorSurfaceY,
   type PokemonSpeciesId,
 } from '../physics/PhysicsConfig';
+import { computeRotatedAabbExtents } from '../physics/plush/PileGenerator';
 import {
   getEffectivePlushScale,
   PLUSH_CATALOG,
@@ -120,11 +121,13 @@ function getMaterialMergeKey(mat: THREE.Material): string {
       mat.roughness.toFixed(2),
       mat.metalness.toFixed(2),
       mat.sheen.toFixed(2),
+      mat.sheenRoughness.toFixed(2),
       mat.sheenColor.getHexString(),
       mat.clearcoat.toFixed(2),
+      mat.clearcoatRoughness.toFixed(2),
       mat.emissive.getHexString(),
       mat.emissiveIntensity.toFixed(2),
-      mat.bumpMap ? 'b1' : 'b0',
+      mat.bumpMap ? `b:${mat.bumpMap.uuid}` : 'b0',
       mat.side,
     ].join('|');
   }
@@ -145,6 +148,75 @@ function getMaterialMergeKey(mat: THREE.Material): string {
     );
   }
   return mat.uuid;
+}
+
+/**
+ * Merges opaque, untextured static Mesh children inside `group` by identical material
+ * and shadow flags into single draw calls without changing visual appearance or mutating
+ * any shared cached BufferGeometries.
+ */
+export function mergeStaticGroupMeshes(group: THREE.Group): void {
+  group.updateMatrixWorld(true);
+  const invGroup = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const localMat = new THREE.Matrix4();
+
+  const buckets = new Map<
+    string,
+    {
+      material: THREE.Material;
+      castShadow: boolean;
+      receiveShadow: boolean;
+      meshes: THREE.Mesh[];
+    }
+  >();
+
+  group.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    if (obj instanceof THREE.InstancedMesh) return;
+    if (obj.name === 'contact-shadow' || obj.renderOrder !== 0) return;
+    if (Array.isArray(obj.material)) return;
+    const mat = obj.material;
+    if (mat.transparent) return;
+    if (
+      ('map' in mat && (mat as THREE.MeshStandardMaterial).map) ||
+      ('emissiveMap' in mat && (mat as THREE.MeshStandardMaterial).emissiveMap)
+    ) {
+      return;
+    }
+
+    const key = `${getMaterialMergeKey(mat)}|c${obj.castShadow ? 1 : 0}|r${obj.receiveShadow ? 1 : 0}`;
+    const entry = buckets.get(key);
+    if (entry) {
+      entry.meshes.push(obj);
+    } else {
+      buckets.set(key, {
+        material: mat,
+        castShadow: obj.castShadow,
+        receiveShadow: obj.receiveShadow,
+        meshes: [obj],
+      });
+    }
+  });
+
+  for (const entry of buckets.values()) {
+    if (entry.meshes.length < 2) continue;
+    const bakedGeos: THREE.BufferGeometry[] = [];
+    for (const m of entry.meshes) {
+      localMat.multiplyMatrices(invGroup, m.matrixWorld);
+      bakedGeos.push(normalizeGeometryForMerge(m.geometry, localMat));
+    }
+    const merged = mergeGeometries(bakedGeos, false);
+    for (const g of bakedGeos) g.dispose();
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    for (const m of entry.meshes) {
+      m.parent?.remove(m);
+    }
+    const mergedMesh = new THREE.Mesh(merged, entry.material);
+    mergedMesh.castShadow = entry.castShadow;
+    mergedMesh.receiveShadow = entry.receiveShadow;
+    group.add(mergedMesh);
+  }
 }
 
 /**
@@ -447,6 +519,7 @@ export class PlushInstancePool {
   private readonly shadowMesh: THREE.InstancedMesh;
   private readonly maxShadows: number;
   private readonly castShadows: boolean;
+  private lastShadowedInstanceIds: string[] = [];
 
   private readonly tmpMat = new THREE.Matrix4();
   private readonly tmpPos = new THREE.Vector3();
@@ -522,6 +595,7 @@ export class PlushInstancePool {
     for (const sp of SPECIES_ORDER) counters.set(sp, 0);
 
     let shadowIdx = 0;
+    const shadowedIds: string[] = [];
 
     for (const st of states) {
       if (st.visible === false) continue;
@@ -545,31 +619,35 @@ export class PlushInstancePool {
         im.setMatrixAt(idx, this.tmpMat);
       }
 
-      // Ground contact shadow ONLY when plushie lowest approximate surface is within 0.5 cm of floor
+      // Ground contact shadow ONLY when plushie exact rotated lowest point is < 0.5 cm above floor!
       if (showShadows && !st.captured && shadowIdx < this.maxShadows) {
         const spec = PLUSH_CATALOG[st.speciesId];
+        const ext = computeRotatedAabbExtents(st.speciesId, st.quat);
+        const lowestWorldY = st.pos.y + ext.minY;
         this.tmpComOffset
           .set(0, spec.waistHeight * scale, 0)
           .applyQuaternion(this.tmpQuat)
           .add(this.tmpPos);
-        const approxBottomY = this.tmpComOffset.y - spec.bodyRadius * scale * 0.92;
         const floorY = getFloorSurfaceY(this.tmpComOffset.z);
-        const heightAboveFloor = approxBottomY - floorY;
+        const heightAboveFloor = lowestWorldY - floorY;
         const overChuteHole =
           Math.abs(this.tmpComOffset.x - CHUTE_CENTER_X) < CHUTE_HALF_W + 0.15 &&
           Math.abs(this.tmpComOffset.z - CHUTE_CENTER_Z) < CHUTE_HALF_D + 0.15;
 
-        if (!overChuteHole && heightAboveFloor <= 0.55 && heightAboveFloor >= -1.2) {
+        if (!overChuteHole && heightAboveFloor < 0.5 && heightAboveFloor >= -0.8) {
           const rx = grp.proto.shadowRadiusX * scale * 0.95;
           const rz = grp.proto.shadowRadiusZ * scale * 0.95;
           this.tmpPos.set(this.tmpComOffset.x, floorY + 0.035, this.tmpComOffset.z);
           this.tmpScale.set(rx, rz, 1);
           this.tmpShadowMat.compose(this.tmpPos, this.tmpShadowQuat, this.tmpScale);
           this.shadowMesh.setMatrixAt(shadowIdx, this.tmpShadowMat);
+          shadowedIds.push(st.instanceId);
           shadowIdx++;
         }
       }
     }
+
+    this.lastShadowedInstanceIds = shadowedIds;
 
     for (const [sp, grp] of this.speciesGroups) {
       const count = counters.get(sp) ?? 0;
@@ -581,6 +659,10 @@ export class PlushInstancePool {
 
     this.shadowMesh.count = shadowIdx;
     this.shadowMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  public getShadowedInstanceIds(): string[] {
+    return [...this.lastShadowedInstanceIds];
   }
 
   public dispose(): void {

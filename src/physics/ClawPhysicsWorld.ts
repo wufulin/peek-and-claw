@@ -116,6 +116,19 @@ export type ClawPhase =
   | 'RELEASING'
   | 'SCORING';
 
+export type TestScenarioName =
+  | 'chute-lip'
+  | 'double-catch'
+  | 'inverted-drop'
+  | 'slip-over-pile';
+
+export interface TestScenarioResult {
+  scenario: TestScenarioName;
+  targetInstanceIds: string[];
+  aimX: number;
+  aimZ: number;
+}
+
 export interface PlushBodyState {
   index: number;
   instanceId: string;
@@ -127,9 +140,12 @@ export interface PlushBodyState {
   quat: { x: number; y: number; z: number; w: number };
   speed: number;
   captured: boolean;
+  disabledInShaft: boolean;
+  visible: boolean;
   held: boolean;
   sleeping: boolean;
   liftHeight: number;
+  lowestHeightAboveFloorCm: number;
   surfaceY: number;
 }
 
@@ -272,6 +288,24 @@ export class ClawPhysicsWorld {
   private pourMewVerified = false;
   private pourMewSecondCheck = false;
 
+  // Staggered ceiling airdrop restock (solo auto-restock < 24 & race restock)
+  private autoRestockEnabled = true;
+  private autoRestockThreshold = 24;
+  private autoRestockWave = 1;
+  private airdropQueue: Array<{
+    releaseAtSec: number;
+    rec: ManagedPlushRecord;
+    x: number;
+    z: number;
+    quat: { x: number; y: number; z: number; w: number };
+    angvel: { x: number; y: number; z: number };
+  }> = [];
+
+  // Rate-limited impulse collision SFX telemetry (<= 12/s, 0 when pile sleeping)
+  private totalAudioEventCount = 0;
+  private audioEventTimestampsSec: number[] = [];
+  private readonly audioPairLastEmitSec = new Map<string, number>();
+
   // Claw kinematics & real physical state machine
   private phase: ClawPhase = 'IDLE';
   private phaseTimer = 0;
@@ -405,6 +439,7 @@ export class ClawPhysicsWorld {
 
   private generateSettledForSeed(seed: number): void {
     this.clearPourState();
+    this.airdropQueue = [];
     this.gripAssist.clearAll();
     clearPlushBodiesFromWorld(this.world, this.records);
     this.records = [];
@@ -462,6 +497,7 @@ export class ClawPhysicsWorld {
    */
   private beginAnimatedPour(seed: number): void {
     this.clearPourState();
+    this.airdropQueue = [];
     this.gripAssist.clearAll();
     clearPlushBodiesFromWorld(this.world, this.records);
     this.records = [];
@@ -605,7 +641,7 @@ export class ClawPhysicsWorld {
         [12, 4.5, 56],
       ];
       for (let gx = -7.5; gx <= 7.5; gx += 1.5) {
-        for (let gz = -29.0; gz <= -22.6; gz += 1.2) {
+        for (let gz = -29.6; gz <= -24.2; gz += 1.2) {
           const hit = raycastSurfaceAt(this.world, gx, gz, true, excludeBody);
           const absH = hit.y - CABINET_FLOOR_Y;
           let clearEyes = 0;
@@ -631,10 +667,10 @@ export class ClawPhysicsWorld {
               if (!rHit) clearEyes++;
             }
           }
-          const capPen = absH > 6.2 ? (absH - 6.2) * 5.0 : 0;
+          const capPen = absH > 5.4 ? (absH - 5.4) * 9.0 : 0;
           const sc =
-            clearEyes * 12.0 +
-            absH * 2.2 -
+            clearEyes * 14.0 +
+            absH * 2.0 -
             capPen +
             Math.sin(seedIdx * 3.1 + gx) * 0.15;
           if (sc > bestScore) {
@@ -647,8 +683,8 @@ export class ClawPhysicsWorld {
       return { x: bestX, z: bestZ };
     }
 
-    const xs = [-10.5, -6.8, -3.0, 0.8, 4.6, 8.4, 10.6];
-    const zs = [-34.0, -29.2, -24.2, -19.2, -14.2, -9.2, -4.4];
+    const xs = [-10.8, -8.4, -6.0, -3.6, -1.2, 1.2, 3.6, 6.0, 8.4, 10.6];
+    const zs = [-34.6, -31.0, -27.4, -23.8, -20.2, -16.6, -13.0, -9.4, -5.8];
     let bestX = 2.0;
     let bestZ = -18.0;
     let bestScore = Infinity;
@@ -660,17 +696,32 @@ export class ClawPhysicsWorld {
 
     for (const gx of xs) {
       for (const gz of zs) {
-        if (isInsideChuteOpeningXZ(gx, gz, 4.2)) continue;
+        if (isInsideChuteOpeningXZ(gx, gz, 4.4)) continue;
         if (gx > 9.0 && gz > -5.5) continue;
-        // Avoid dropping relocated non-Mew plushies directly on top of Mew
+        // Avoid dropping relocated non-Mew plushies directly on top of or in front of Mew
         if (
           mewPosForValley &&
           Math.hypot(gx - mewPosForValley.x, gz - mewPosForValley.z) < 4.5
         ) {
           continue;
         }
-        const hit = raycastSurfaceAt(this.world, gx, gz, true, excludeBody);
-        const absH = hit.y - CABINET_FLOOR_Y;
+        let maxY = raycastSurfaceAt(this.world, gx, gz, true, excludeBody).y;
+        for (const [ox, oz] of [
+          [1.0, 0],
+          [-1.0, 0],
+          [0, 1.0],
+          [0, -1.0],
+        ]) {
+          const hy = raycastSurfaceAt(
+            this.world,
+            Math.max(-CABINET_HALF_W + 0.5, Math.min(CABINET_HALF_W - 0.5, gx + ox)),
+            Math.max(-CABINET_DEPTH + 0.5, Math.min(CABINET_FRONT_GLASS_Z - 0.5, gz + oz)),
+            true,
+            excludeBody
+          ).y;
+          if (hy > maxY) maxY = hy;
+        }
+        const absH = maxY - CABINET_FLOOR_Y;
         let heavyPen = 0;
         for (const rec of this.records) {
           if (rec.speciesId === 'snorlax' || rec.speciesId === 'gengar') {
@@ -681,7 +732,7 @@ export class ClawPhysicsWorld {
             }
           }
         }
-        const jitter = Math.sin(seedIdx * 12.9898 + gx * 78.233 + gz * 37.719) * 0.55;
+        const jitter = Math.sin(seedIdx * 12.9898 + gx * 78.233 + gz * 37.719) * 0.35;
         const sc = absH + heavyPen + jitter;
         if (sc < bestScore) {
           bestScore = sc;
@@ -807,14 +858,29 @@ export class ClawPhysicsWorld {
         const q = rec.body.rotation();
         const qObj = { x: q.x, y: q.y, z: q.z, w: q.w };
         const ext = computeRotatedAabbExtents(rec.speciesId, qObj);
-        const topHit = raycastSurfaceAt(
+        let topY = raycastSurfaceAt(
           this.world,
           valley.x,
           valley.z,
           true,
           rec.body
-        );
-        const dropY = Math.min(-0.6 - ext.maxY, topHit.y + 0.35 - ext.minY);
+        ).y;
+        for (const [ox, oz] of [
+          [0.9, 0],
+          [-0.9, 0],
+          [0, 0.9],
+          [0, -0.9],
+        ]) {
+          const hy = raycastSurfaceAt(
+            this.world,
+            Math.max(-CABINET_HALF_W + 0.5, Math.min(CABINET_HALF_W - 0.5, valley.x + ox)),
+            Math.max(-CABINET_DEPTH + 0.5, Math.min(CABINET_FRONT_GLASS_Z - 0.5, valley.z + oz)),
+            true,
+            rec.body
+          ).y;
+          if (hy > topY) topY = hy;
+        }
+        const dropY = topY + 0.18 - ext.minY;
         rec.body.setTranslation(
           {
             x: Math.max(
@@ -876,7 +942,7 @@ export class ClawPhysicsWorld {
             true,
             mewRec.body
           );
-          const dropY = Math.min(-0.1 - ext.maxY, topHit.y + 0.25 - ext.minY);
+          const dropY = topHit.y + 0.18 - ext.minY;
           mewRec.body.setTranslation(
             {
               x: spot.x - (ext.minX + ext.maxX) * 0.5,
@@ -930,12 +996,12 @@ export class ClawPhysicsWorld {
             ),
           };
         })
-        .filter((item) => item.inChuteExcl || item.topH > 10.7)
+        .filter((item) => item.inChuteExcl || item.topH > 9.7)
         .sort(
           (a, b) =>
             Number(b.inChuteExcl) - Number(a.inChuteExcl) || b.topH - a.topH
         )
-        .slice(0, 4);
+        .slice(0, 10);
       for (let i = 0; i < residualSpires.length; i++) {
         const rec = residualSpires[i].rec;
         const valley = this.pickLivePourValley(
@@ -946,14 +1012,29 @@ export class ClawPhysicsWorld {
         const q = rec.body.rotation();
         const qObj = { x: q.x, y: q.y, z: q.z, w: q.w };
         const ext = computeRotatedAabbExtents(rec.speciesId, qObj);
-        const topHit = raycastSurfaceAt(
+        let topY = raycastSurfaceAt(
           this.world,
           valley.x,
           valley.z,
           true,
           rec.body
-        );
-        const dropY = Math.min(-0.6 - ext.maxY, topHit.y + 0.25 - ext.minY);
+        ).y;
+        for (const [ox, oz] of [
+          [0.9, 0],
+          [-0.9, 0],
+          [0, 0.9],
+          [0, -0.9],
+        ]) {
+          const hy = raycastSurfaceAt(
+            this.world,
+            Math.max(-CABINET_HALF_W + 0.5, Math.min(CABINET_HALF_W - 0.5, valley.x + ox)),
+            Math.max(-CABINET_DEPTH + 0.5, Math.min(CABINET_FRONT_GLASS_Z - 0.5, valley.z + oz)),
+            true,
+            rec.body
+          ).y;
+          if (hy > topY) topY = hy;
+        }
+        const dropY = topY + 0.16 - ext.minY;
         rec.body.setTranslation(
           {
             x: Math.max(
@@ -976,6 +1057,8 @@ export class ClawPhysicsWorld {
         );
         rec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
         rec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        rec.body.setLinearDamping(6.0);
+        rec.body.setAngularDamping(10.0);
         rec.body.wakeUp();
         this.world.propagateModifiedBodyPositionsToColliders();
       }
@@ -998,10 +1081,10 @@ export class ClawPhysicsWorld {
         );
         if (
           !mewVis.found ||
-          mewVis.posZ > -22.2 ||
-          mewVis.unblockedRays < 6 ||
-          mewVis.occlusionRatio > 0.45 ||
-          mewTopH > 11.1
+          mewVis.posZ > -23.0 ||
+          mewVis.unblockedRays < 9 ||
+          mewVis.occlusionRatio > 0.35 ||
+          mewTopH > 10.6
         ) {
           const spot = this.pickLivePourValley(
             this.currentSeed + 313,
@@ -1025,7 +1108,7 @@ export class ClawPhysicsWorld {
             true,
             mewRec.body
           );
-          const dropY = Math.min(-0.15 - ext.maxY, topHit.y + 0.25 - ext.minY);
+          const dropY = topHit.y + 0.18 - ext.minY;
           mewRec.body.setTranslation(
             {
               x: spot.x - (ext.minX + ext.maxX) * 0.5,
@@ -1252,6 +1335,7 @@ export class ClawPhysicsWorld {
   public applyLayout(layout: PileLayout): void {
     if (!this.ready) return;
     this.clearPourState();
+    this.airdropQueue = [];
     this.gripAssist.clearAll();
     this.heldInstanceIds = [];
     this.primaryHeldInstanceId = null;
@@ -1436,40 +1520,376 @@ export class ClawPhysicsWorld {
     return this.records;
   }
 
-  /**
-   * Re-drops captured plushies from high altitude into the pit (avoiding chute) for long play/race.
-   */
-  public restockCapturedPlushies(seed: number): number {
-    if (!this.ready) return 0;
-    const rng = createSeededRng(seed);
-    let restocked = 0;
+  public setAutoRestockEnabled(enabled: boolean): void {
+    this.autoRestockEnabled = enabled;
+  }
+
+  public isAutoRestockEnabled(): boolean {
+    return this.autoRestockEnabled;
+  }
+
+  public getAudioEventCount(): number {
+    return this.totalAudioEventCount;
+  }
+
+  public resetAudioEventCount(): void {
+    this.totalAudioEventCount = 0;
+    this.audioEventTimestampsSec = [];
+    this.audioPairLastEmitSec.clear();
+  }
+
+  public getRecentAudioRatePerSec(): number {
+    const cutoff = this.simTimeSec - 1.0;
+    while (
+      this.audioEventTimestampsSec.length > 0 &&
+      this.audioEventTimestampsSec[0] < cutoff
+    ) {
+      this.audioEventTimestampsSec.shift();
+    }
+    return this.audioEventTimestampsSec.length;
+  }
+
+  public getActiveShaftBodyCount(): number {
+    let count = 0;
     for (const rec of this.records) {
-      if (!rec.captured || this.heldInstanceIds.includes(rec.instanceId)) continue;
-      let tx = (rng() - 0.5) * 20.0;
-      let tz = -33.0 + rng() * 26.0;
-      for (let t = 0; t < 8; t++) {
-        if (!isInsideChuteOpeningXZ(tx, tz, 3.6)) break;
-        tx = (rng() - 0.5) * 20.0;
-        tz = -33.0 + rng() * 26.0;
+      if (rec.disabledInShaft || !rec.body.isEnabled()) continue;
+      const com = rec.body.worldCom();
+      if (isInsideChuteOpeningXZ(com.x, com.z, 0.35) && com.y < CABINET_FLOOR_Y) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  public getPendingAirdropCount(): number {
+    return this.airdropQueue.length;
+  }
+
+  /**
+   * Re-drops captured plushies from ceiling height into the pit (strictly avoiding the chute opening).
+   * When staggered=true (default), drops are spaced 0.25s apart for natural ceiling airdrops.
+   */
+  public restockCapturedPlushies(
+    seed: number,
+    opts: { staggered?: boolean; staggerSec?: number } = {}
+  ): number {
+    if (!this.ready) return 0;
+    const staggered = opts.staggered ?? true;
+    const staggerSec = opts.staggerSec ?? 0.25;
+    const rng = createSeededRng(seed);
+    const queuedIds = new Set(this.airdropQueue.map((q) => q.rec.instanceId));
+    let restocked = 0;
+
+    for (const rec of this.records) {
+      if (
+        !rec.captured ||
+        this.heldInstanceIds.includes(rec.instanceId) ||
+        queuedIds.has(rec.instanceId)
+      ) {
+        continue;
+      }
+      let tx = (rng() - 0.5) * 19.0;
+      let tz = -33.0 + rng() * 25.0;
+      for (let t = 0; t < 16; t++) {
+        if (!isInsideChuteOpeningXZ(tx, tz, 4.4)) break;
+        tx = (rng() - 0.5) * 19.0;
+        tz = -33.0 + rng() * 25.0;
+      }
+      if (isInsideChuteOpeningXZ(tx, tz, 4.4)) {
+        tx = 3.5 + rng() * 6.5;
+        tz = -24.0 + rng() * 14.0;
       }
       const q = sampleRecliningQuaternion(rng, 72, 108, true);
+      const angvel = {
+        x: (rng() - 0.5) * 1.5,
+        y: (rng() - 0.5) * 1.5,
+        z: (rng() - 0.5) * 1.5,
+      };
+
+      if (staggered) {
+        this.airdropQueue.push({
+          releaseAtSec: this.simTimeSec + restocked * staggerSec,
+          rec,
+          x: tx,
+          z: tz,
+          quat: q,
+          angvel,
+        });
+      } else {
+        rec.captured = false;
+        rec.capturedAtSec = null;
+        rec.disabledInShaft = false;
+        rec.body.setEnabled(true);
+        rec.body.setLinearDamping(PLUSH_LINEAR_DAMPING);
+        rec.body.setAngularDamping(PLUSH_ANGULAR_DAMPING);
+        rec.body.setTranslation(
+          { x: tx, y: 2.8 + (restocked % 4) * 1.3, z: tz },
+          true
+        );
+        rec.body.setRotation(q, true);
+        rec.body.setLinvel({ x: 0, y: -4.0, z: 0 }, true);
+        rec.body.setAngvel(angvel, true);
+        rec.body.wakeUp();
+      }
+      restocked++;
+    }
+    return restocked;
+  }
+
+  private stepAirdropQueue(): void {
+    while (
+      this.airdropQueue.length > 0 &&
+      this.airdropQueue[0].releaseAtSec <= this.simTimeSec
+    ) {
+      const item = this.airdropQueue.shift()!;
+      const rec = item.rec;
+      const ext = computeRotatedAabbExtents(rec.speciesId, item.quat);
+      const dropY = Math.min(4.8 - ext.maxY, 3.2 - ext.minY);
       rec.captured = false;
       rec.capturedAtSec = null;
       rec.disabledInShaft = false;
       rec.body.setEnabled(true);
       rec.body.setLinearDamping(PLUSH_LINEAR_DAMPING);
       rec.body.setAngularDamping(PLUSH_ANGULAR_DAMPING);
-      rec.body.setTranslation({ x: tx, y: 2.5 + (restocked % 4) * 1.4, z: tz }, true);
-      rec.body.setRotation(q, true);
-      rec.body.setLinvel({ x: 0, y: -4.0, z: 0 }, true);
-      rec.body.setAngvel(
-        { x: (rng() - 0.5) * 1.5, y: (rng() - 0.5) * 1.5, z: (rng() - 0.5) * 1.5 },
+      rec.body.setTranslation(
+        {
+          x: Math.max(
+            -CABINET_HALF_W + 0.5 - ext.minX,
+            Math.min(
+              CABINET_HALF_W - 0.5 - ext.maxX,
+              item.x - (ext.minX + ext.maxX) * 0.5
+            )
+          ),
+          y: dropY,
+          z: Math.max(
+            -CABINET_DEPTH + 0.5 - ext.minZ,
+            Math.min(
+              CABINET_FRONT_GLASS_Z - 0.5 - ext.maxZ,
+              item.z - (ext.minZ + ext.maxZ) * 0.5
+            )
+          ),
+        },
         true
       );
+      rec.body.setRotation(item.quat, true);
+      rec.body.setLinvel({ x: 0, y: -5.0, z: 0 }, true);
+      rec.body.setAngvel(item.angvel, true);
       rec.body.wakeUp();
-      restocked++;
     }
-    return restocked;
+  }
+
+  /**
+   * Built-in deterministic physical verification scenarios (Phase 3):
+   * - 'chute-lip': drops a plushie directly onto the 4.0 cm acrylic chute guard lip
+   * - 'double-catch': opens claw over the chute releasing two plushies for a 1-claw double capture
+   * - 'inverted-drop': drops an inverted (or custom-oriented) plushie straight into the shaft
+   * - 'slip-over-pile': aims off-center over an exposed foreground crest plushie to scatter the pile
+   */
+  public spawnTestScenario(
+    name: TestScenarioName,
+    opts: { offsetX?: number; orientationIndex?: number; seed?: number } = {}
+  ): TestScenarioResult {
+    if (!this.ready) {
+      return { scenario: name, targetInstanceIds: [], aimX: 0, aimZ: -18 };
+    }
+    this.airdropQueue = [];
+    const baseSeed = opts.seed ?? 20261208;
+    if (this.currentSeed !== baseSeed || !this.currentLayout) {
+      this.resetWithSeed(baseSeed);
+    } else {
+      this.applyLayout(this.currentLayout);
+    }
+
+    const pickRec = (species: PokemonSpeciesId, exclude?: Set<string>) =>
+      this.records.find(
+        (r) =>
+          r.speciesId === species &&
+          !r.captured &&
+          (!exclude || !exclude.has(r.instanceId))
+      ) ?? this.records.find((r) => !exclude || !exclude.has(r.instanceId))!;
+
+    if (name === 'chute-lip') {
+      const target = pickRec('pikachu');
+      const lipX = CHUTE_CENTER_X + CHUTE_HALF_W + (opts.offsetX ?? 0.05);
+      const lipZ = CHUTE_CENTER_Z;
+      // Clear a clean strip right outside the right acrylic chute guard wall so lip-bounce physics
+      // is tested purely against the 4.0 cm acrylic guard lip (not a tall plush slope right beside it)
+      let shifted = 0;
+      for (const rec of this.records) {
+        if (rec.instanceId === target.instanceId) continue;
+        const c = rec.body.worldCom();
+        if (c.x < -1.2 && c.z > -9.4) {
+          const sx = 6.5 + (shifted % 3) * 2.2;
+          const sz = -31.0 - Math.floor(shifted / 3) * 2.2;
+          rec.body.setTranslation({ x: sx, y: -6.0, z: sz }, true);
+          rec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          rec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          rec.body.sleep();
+          shifted++;
+        }
+      }
+      const q = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(0.18, 0.4, 0.12, 'YXZ')
+      );
+      const qObj = { x: q.x, y: q.y, z: q.z, w: q.w };
+      const ext = computeRotatedAabbExtents(target.speciesId, qObj);
+      // Lowest point sits 2.6 cm cleanly above the 4.0 cm acrylic chute guard lip
+      const dropY = CABINET_FLOOR_Y + CHUTE_WALL_HEIGHT + 2.6 - ext.minY;
+      // Park claw cleanly aside so falling plushie interacts purely with the acrylic chute guard lip
+      this.setClawPosition(0.0, -18.0);
+      target.captured = false;
+      target.capturedAtSec = null;
+      target.disabledInShaft = false;
+      target.body.setEnabled(true);
+      target.body.setTranslation(
+        {
+          x: lipX - (ext.minX + ext.maxX) * 0.5,
+          y: dropY,
+          z: lipZ - (ext.minZ + ext.maxZ) * 0.5,
+        },
+        true
+      );
+      target.body.setRotation(qObj, true);
+      target.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      target.body.setAngvel({ x: 0.4, y: 0.2, z: -0.3 }, true);
+      target.body.wakeUp();
+      this.world.propagateModifiedBodyPositionsToColliders();
+      return {
+        scenario: name,
+        targetInstanceIds: [target.instanceId],
+        aimX: lipX,
+        aimZ: lipZ,
+      };
+    }
+
+    if (name === 'double-catch') {
+      const used = new Set<string>();
+      const first = pickRec('piplup', used);
+      used.add(first.instanceId);
+      const second = pickRec('rowlet', used);
+      const q1 = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(0.25, 0.5, 0.2, 'YXZ')
+      );
+      const q2 = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(-0.35, -0.4, 0.3, 'YXZ')
+      );
+      // Park claw open over the Prize Chute and release two clustered plushies from claw height
+      this.setClawPosition(CHUTE_DROP_X, CHUTE_CENTER_Z);
+      this.scoringWaitTimer = 0;
+      this.setPhase('RELEASING');
+
+      first.captured = false;
+      first.capturedAtSec = null;
+      first.disabledInShaft = false;
+      first.body.setEnabled(true);
+      first.body.setTranslation(
+        { x: CHUTE_CENTER_X - 1.15, y: CABINET_FLOOR_Y + 6.4, z: CHUTE_CENTER_Z - 0.65 },
+        true
+      );
+      first.body.setRotation({ x: q1.x, y: q1.y, z: q1.z, w: q1.w }, true);
+      first.body.setLinvel({ x: 1.5, y: -2.0, z: 0.5 }, true);
+      first.body.setAngvel({ x: 1.2, y: 0.6, z: -0.8 }, true);
+      first.body.wakeUp();
+
+      second.captured = false;
+      second.capturedAtSec = null;
+      second.disabledInShaft = false;
+      second.body.setEnabled(true);
+      second.body.setTranslation(
+        { x: CHUTE_CENTER_X + 1.15, y: CABINET_FLOOR_Y + 7.6, z: CHUTE_CENTER_Z + 0.6 },
+        true
+      );
+      second.body.setRotation({ x: q2.x, y: q2.y, z: q2.z, w: q2.w }, true);
+      second.body.setLinvel({ x: -1.8, y: -1.5, z: -0.6 }, true);
+      second.body.setAngvel({ x: -0.9, y: 1.1, z: 1.3 }, true);
+      second.body.wakeUp();
+
+      this.world.propagateModifiedBodyPositionsToColliders();
+      return {
+        scenario: name,
+        targetInstanceIds: [first.instanceId, second.instanceId],
+        aimX: CHUTE_DROP_X,
+        aimZ: CHUTE_CENTER_Z,
+      };
+    }
+
+    if (name === 'inverted-drop') {
+      const target = pickRec('pikachu');
+      const orientations: Array<[number, number, number]> = [
+        [0, 0, 0], // upright
+        [Math.PI, 0, 0], // inverted (head-down 180 deg)
+        [Math.PI * 0.5, 0, 0], // face-down
+        [-Math.PI * 0.5, 0, 0], // face-up
+        [0, 0, Math.PI * 0.5], // left-side
+        [0, 0, -Math.PI * 0.5], // right-side
+      ];
+      const idx = opts.orientationIndex ?? 1;
+      const [rx, ry, rz] = orientations[idx % orientations.length];
+      const q = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(rx, ry, rz, 'YXZ')
+      );
+      const qObj = { x: q.x, y: q.y, z: q.z, w: q.w };
+      const ext = computeRotatedAabbExtents(target.speciesId, qObj);
+      this.setClawPosition(CHUTE_DROP_X, CHUTE_CENTER_Z);
+      this.scoringWaitTimer = 0;
+      this.setPhase('RELEASING');
+
+      target.captured = false;
+      target.capturedAtSec = null;
+      target.disabledInShaft = false;
+      target.body.setEnabled(true);
+      target.body.setTranslation(
+        {
+          x: CHUTE_CENTER_X - (ext.minX + ext.maxX) * 0.5,
+          y: CABINET_FLOOR_Y + 6.4 - ext.minY,
+          z: CHUTE_CENTER_Z - (ext.minZ + ext.maxZ) * 0.5,
+        },
+        true
+      );
+      target.body.setRotation(qObj, true);
+      target.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      target.body.setAngvel({ x: 0.5, y: 0.3, z: 0.4 }, true);
+      target.body.wakeUp();
+      this.world.propagateModifiedBodyPositionsToColliders();
+      return {
+        scenario: name,
+        targetInstanceIds: [target.instanceId],
+        aimX: CHUTE_CENTER_X,
+        aimZ: CHUTE_CENTER_Z,
+      };
+    }
+
+    // 'slip-over-pile': find a high foreground exposed plushie & position claw off-center to trigger genuine mid-air slip & pile scatter
+    const exposed = this.getExposedPlushies(30);
+    const candidate =
+      exposed
+        .filter(
+          (c) =>
+            c.exposure >= 0.8 &&
+            c.speciesId !== 'snorlax' &&
+            c.speciesId !== 'gengar' &&
+            !(c.com.x < -2.6 && c.com.z > -11.2) &&
+            c.com.x >= -6.5 &&
+            c.com.x <= 6.5 &&
+            c.com.z >= -19.0 &&
+            c.com.z <= -6.5
+        )
+        .sort((a, b) => b.topY - a.topY)[0] ?? exposed[0];
+    const aimX = Math.max(
+      this.bounds.minX,
+      Math.min(this.bounds.maxX, (candidate?.com.x ?? 0) + (opts.offsetX ?? 1.35))
+    );
+    const aimZ = Math.max(
+      this.bounds.minZ,
+      Math.min(this.bounds.maxZ, candidate?.com.z ?? -15.0)
+    );
+    this.setClawPosition(aimX, aimZ);
+    return {
+      scenario: name,
+      targetInstanceIds: candidate ? [candidate.instanceId] : [],
+      aimX,
+      aimZ,
+    };
   }
 
   /**
@@ -1498,9 +1918,24 @@ export class ClawPhysicsWorld {
     this.simTimeSec += dt;
     this.phaseTimer += dt;
 
-    // 1) Update live animated pouring if active
+    // 1) Update live animated pouring & staggered ceiling airdrop restocking
     if (this.pouringActive) {
       this.stepLivePour(dt);
+    }
+    if (this.airdropQueue.length > 0) {
+      this.stepAirdropQueue();
+    } else if (
+      this.autoRestockEnabled &&
+      this.phase === 'IDLE' &&
+      !this.pouringActive &&
+      this.records.length >= this.autoRestockThreshold &&
+      this.getUncapturedCount() < this.autoRestockThreshold
+    ) {
+      this.autoRestockWave++;
+      this.restockCapturedPlushies(
+        this.currentSeed + this.autoRestockWave * 997,
+        { staggered: true, staggerSec: 0.25 }
+      );
     }
 
     // 2) Update physical state machine using contacts from previous substep
@@ -1687,8 +2122,18 @@ export class ClawPhysicsWorld {
     this.eventQueue.drainCollisionEvents(() => {
       // Drained each step to keep Rapier event queue empty
     });
+
+    // Prune timestamps older than 1.0s from sliding rate-limit window (strictly <= 12 events/sec)
+    const cutoff = this.simTimeSec - 1.0;
+    while (
+      this.audioEventTimestampsSec.length > 0 &&
+      this.audioEventTimestampsSec[0] < cutoff
+    ) {
+      this.audioEventTimestampsSec.shift();
+    }
+
     this.eventQueue.drainContactForceEvents((ev) => {
-      if (!cb) return;
+      if (this.audioEventTimestampsSec.length >= 12) return;
       const h1 = ev.collider1();
       const h2 = ev.collider2();
       if (this.clawRig.isClawCollider(h1) || this.clawRig.isClawCollider(h2)) {
@@ -1697,13 +2142,39 @@ export class ClawPhysicsWorld {
       const p1 = this.colliderToPlush.get(h1);
       const p2 = this.colliderToPlush.get(h2);
       if (!p1 && !p2) return;
-      const impulseMag = ev.totalForceMagnitude() * FIXED_DT;
-      if (impulseMag < 1.2) return;
+
+      // Require at least one awake, actively moving plushie so a resting/sleeping pile emits 0 events!
+      let impactSpeed = 0;
       if (p1 && p2) {
-        cb('plush-plush', impulseMag);
+        if (p1.body.isSleeping() && p2.body.isSleeping()) return;
+        const v1 = p1.body.linvel();
+        const v2 = p2.body.linvel();
+        impactSpeed = Math.hypot(v1.x - v2.x, v1.y - v2.y, v1.z - v2.z);
       } else {
-        cb('plush-cabinet', impulseMag);
+        const p = (p1 ?? p2)!;
+        if (p.body.isSleeping()) return;
+        const v = p.body.linvel();
+        impactSpeed = Math.hypot(v.x, v.y, v.z);
       }
+      if (impactSpeed < 4.5) return;
+
+      const impulseMag = ev.totalForceMagnitude() * FIXED_DT;
+      if (impulseMag < 1.8) return;
+
+      const pairKey =
+        p1 && p2
+          ? p1.index < p2.index
+            ? `${p1.index}:${p2.index}`
+            : `${p2.index}:${p1.index}`
+          : `${(p1 ?? p2)!.index}:cab`;
+      const prevEmit = this.audioPairLastEmitSec.get(pairKey) ?? -999;
+      if (this.simTimeSec - prevEmit < 0.14) return;
+
+      this.audioPairLastEmitSec.set(pairKey, this.simTimeSec);
+      this.audioEventTimestampsSec.push(this.simTimeSec);
+      this.totalAudioEventCount++;
+      const kind = p1 && p2 ? 'plush-plush' : 'plush-cabinet';
+      cb?.(kind, impulseMag);
     });
   }
 
@@ -2045,8 +2516,14 @@ export class ClawPhysicsWorld {
 
       const com = rec.body.worldCom();
       const insideXZ = isInsideChuteOpeningXZ(com.x, com.z, 0.35);
-      const inSensor =
-        insideXZ && com.y < CABINET_FLOOR_Y + CHUTE_CAPTURE_Y_OFFSET;
+      const belowLip = com.y < CABINET_FLOOR_Y + CHUTE_CAPTURE_Y_OFFSET;
+      const touchesShaftSensor =
+        insideXZ &&
+        belowLip &&
+        rec.colliders.some((c) =>
+          this.world.intersectionPair(c, this.cabinet.shaftSensor)
+        );
+      const inSensor = touchesShaftSensor;
 
       if (inSensor) {
         rec.captured = true;
@@ -2127,6 +2604,13 @@ export class ClawPhysicsWorld {
       const sleeping = rec.disabledInShaft ? true : rec.body.isSleeping();
       const surfY = getFloorSurfaceY(p.z);
       const liftHeight = Math.max(0, p.y - surfY);
+      const extForSnap = computeRotatedAabbExtents(rec.speciesId, {
+        x: q.x,
+        y: q.y,
+        z: q.z,
+        w: q.w,
+      });
+      const lowestHeightAboveFloorCm = p.y + extForSnap.minY - surfY;
 
       if (!rec.captured) {
         activePlushCount++;
@@ -2151,9 +2635,12 @@ export class ClawPhysicsWorld {
         quat: { x: q.x, y: q.y, z: q.z, w: q.w },
         speed,
         captured: rec.captured,
+        disabledInShaft: rec.disabledInShaft,
+        visible: !rec.disabledInShaft,
         held: heldSet.has(rec.instanceId),
         sleeping,
         liftHeight,
+        lowestHeightAboveFloorCm,
         surfaceY: surfY,
       });
     }

@@ -703,6 +703,69 @@ export class ArcadeAudioEngine {
     this.playSynthNote(783.99, now + 0.09, 0.18, 'triangle', 0.14, 3800, this.sfxGain);
   }
 
+  /**
+   * Impulse-driven physical collision SFX (Phase 3):
+   * - 'plush-plush': soft muffled cotton thud ("噗") scaled by impact impulse
+   * - 'plush-cabinet': crisp hollow acrylic/metal tap scaled by impact impulse
+   */
+  public playCollisionSfx(
+    kind: 'plush-plush' | 'plush-cabinet',
+    impulseMag: number
+  ): void {
+    if (!this.ctx || !this.sfxGain || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    const intensity = Math.max(0.08, Math.min(1.0, (impulseMag - 1.5) / 28.0));
+
+    if (kind === 'plush-plush') {
+      // Soft muffled low-frequency cotton thud
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const env = this.ctx.createGain();
+      osc.type = 'sine';
+      const startFreq = 128 + intensity * 42 + (Math.random() - 0.5) * 18;
+      osc.frequency.setValueAtTime(startFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(58, now + 0.085);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(340 + intensity * 180, now);
+
+      const peakGain = 0.04 + intensity * 0.13;
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(peakGain, now + 0.008);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+
+      osc.connect(filter);
+      filter.connect(env);
+      env.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    } else {
+      // Light acrylic guard / cabinet wall tap
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const env = this.ctx.createGain();
+      osc.type = 'triangle';
+      const baseFreq = 560 + intensity * 240 + (Math.random() - 0.5) * 60;
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.62, now + 0.055);
+
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1100 + intensity * 550, now);
+      filter.Q.setValueAtTime(2.4, now);
+
+      const peakGain = 0.03 + intensity * 0.11;
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(peakGain, now + 0.004);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.068);
+
+      osc.connect(filter);
+      filter.connect(env);
+      env.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.075);
+    }
+  }
+
   public speakCapture(text: string): void {
     if (!this.settings.voiceEnabled || this.settings.muted) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;

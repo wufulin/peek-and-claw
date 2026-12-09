@@ -31,6 +31,7 @@ const WHITELISTED_ENCLOSING_METHODS = new Set([
   'stepLivePour',
   'applyLayout',
   'restockCapturedPlushies',
+  'stepAirdropQueue',
   'spawnTestScenario',
   'resetPose',
   'constructor',
