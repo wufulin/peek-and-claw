@@ -287,6 +287,7 @@ export class ClawPhysicsWorld {
   private pourDampBoostApplied = false;
   private pourMewVerified = false;
   private pourMewSecondCheck = false;
+  private pourFinalCheck = false;
 
   // Staggered ceiling airdrop restock (solo auto-restock < 24 & race restock)
   private autoRestockEnabled = true;
@@ -487,6 +488,7 @@ export class ClawPhysicsWorld {
     this.pourDampBoostApplied = false;
     this.pourMewVerified = false;
     this.pourMewSecondCheck = false;
+    this.pourFinalCheck = false;
     if (this.ready && this.clawRig) {
       this.clawRig.setPlushCollisionEnabled(true);
     }
@@ -623,12 +625,14 @@ export class ClawPhysicsWorld {
     this.pourDampBoostApplied = false;
     this.pourMewVerified = false;
     this.pourMewSecondCheck = false;
+    this.pourFinalCheck = false;
   }
 
   private pickLivePourValley(
     seedIdx: number,
     isMew: boolean,
-    excludeBody?: RAPIER.RigidBody
+    excludeBody?: RAPIER.RigidBody,
+    usedValleys: Array<{ x: number; z: number }> = []
   ): { x: number; z: number } {
     if (isMew) {
       let bestX = 0;
@@ -642,11 +646,26 @@ export class ClawPhysicsWorld {
       ];
       for (let gx = -7.5; gx <= 7.5; gx += 1.5) {
         for (let gz = -29.6; gz <= -24.2; gz += 1.2) {
-          const hit = raycastSurfaceAt(this.world, gx, gz, true, excludeBody);
-          const absH = hit.y - CABINET_FLOOR_Y;
+          let maxSupportY = raycastSurfaceAt(this.world, gx, gz, true, excludeBody).y;
+          for (const [ox, oz] of [
+            [0.85, 0],
+            [-0.85, 0],
+            [0, 0.85],
+            [0, -0.85],
+          ]) {
+            const hy = raycastSurfaceAt(
+              this.world,
+              Math.max(-CABINET_HALF_W + 0.5, Math.min(CABINET_HALF_W - 0.5, gx + ox)),
+              Math.max(-CABINET_DEPTH + 0.5, Math.min(CABINET_FRONT_GLASS_Z - 0.5, gz + oz)),
+              true,
+              excludeBody
+            ).y;
+            if (hy > maxSupportY) maxSupportY = hy;
+          }
+          const absH = maxSupportY - CABINET_FLOOR_Y;
           let clearEyes = 0;
           for (const headOffsetY of [1.1, 1.85]) {
-            const targetY = hit.y + headOffsetY;
+            const targetY = maxSupportY + headOffsetY;
             for (const [ex, ey, ez] of viewerPoses) {
               const dx = gx - ex;
               const dy = targetY - ey;
@@ -667,10 +686,11 @@ export class ClawPhysicsWorld {
               if (!rHit) clearEyes++;
             }
           }
-          const capPen = absH > 5.4 ? (absH - 5.4) * 9.0 : 0;
+          // Hard-penalize footprints > 5.35 cm so Mew's crown stays strictly <= 10.6 cm (< 11.4 cm ceiling)
+          const capPen = absH > 5.35 ? 260.0 + (absH - 5.35) * 120.0 : 0;
           const sc =
-            clearEyes * 14.0 +
-            absH * 2.0 -
+            clearEyes * 16.0 +
+            absH * 2.2 -
             capPen +
             Math.sin(seedIdx * 3.1 + gx) * 0.15;
           if (sc > bestScore) {
@@ -698,10 +718,17 @@ export class ClawPhysicsWorld {
       for (const gz of zs) {
         if (isInsideChuteOpeningXZ(gx, gz, 4.4)) continue;
         if (gx > 9.0 && gz > -5.5) continue;
-        // Avoid dropping relocated non-Mew plushies directly on top of or in front of Mew
+        // Avoid stacking two relocated spires on top of each other in the same pass
+        if (
+          usedValleys.some((uv) => Math.hypot(gx - uv.x, gz - uv.z) < 4.2)
+        ) {
+          continue;
+        }
+        // Avoid dropping relocated non-Mew plushies directly on top of or directly in front of Mew's sightline
         if (
           mewPosForValley &&
-          Math.hypot(gx - mewPosForValley.x, gz - mewPosForValley.z) < 4.5
+          (Math.hypot(gx - mewPosForValley.x, gz - mewPosForValley.z) < 4.5 ||
+            (Math.abs(gx - mewPosForValley.x) < 3.4 && gz > mewPosForValley.z))
         ) {
           continue;
         }
@@ -1002,15 +1029,18 @@ export class ClawPhysicsWorld {
             Number(b.inChuteExcl) - Number(a.inChuteExcl) || b.topH - a.topH
         )
         .slice(0, 10);
+      const flatRng = createSeededRng((this.currentSeed + 9173) >>> 0);
+      const usedValleys236: Array<{ x: number; z: number }> = [];
       for (let i = 0; i < residualSpires.length; i++) {
         const rec = residualSpires[i].rec;
         const valley = this.pickLivePourValley(
           this.currentSeed + 419 + i * 29,
           false,
-          rec.body
+          rec.body,
+          usedValleys236
         );
-        const q = rec.body.rotation();
-        const qObj = { x: q.x, y: q.y, z: q.z, w: q.w };
+        usedValleys236.push(valley);
+        const qObj = sampleRecliningQuaternion(flatRng, 80, 100, true);
         const ext = computeRotatedAabbExtents(rec.speciesId, qObj);
         let topY = raycastSurfaceAt(
           this.world,
@@ -1055,6 +1085,7 @@ export class ClawPhysicsWorld {
           },
           true
         );
+        rec.body.setRotation(qObj, true);
         rec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
         rec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
         rec.body.setLinearDamping(6.0);
@@ -1128,6 +1159,155 @@ export class ClawPhysicsWorld {
       }
     }
 
+    if (!this.pourFinalCheck && this.pourElapsedSec >= 2.62) {
+      this.pourFinalCheck = true;
+      const lateRng = createSeededRng((this.currentSeed + 14921) >>> 0);
+      const usedValleysFinal: Array<{ x: number; z: number }> = [];
+      const lateSpires = this.records
+        .filter((r) => r.speciesId !== 'mew')
+        .map((r) => {
+          const pos = r.body.translation();
+          const com = r.body.worldCom();
+          const q = r.body.rotation();
+          const ext = computeRotatedAabbExtents(r.speciesId, {
+            x: q.x,
+            y: q.y,
+            z: q.z,
+            w: q.w,
+          });
+          return {
+            rec: r,
+            topH: pos.y + ext.maxY - CABINET_FLOOR_Y,
+            inChuteExcl: isInsideChuteOpeningXZ(
+              com.x,
+              com.z,
+              CHUTE_SPAWN_EXCLUSION_MARGIN + 0.25
+            ),
+          };
+        })
+        .filter((item) => item.inChuteExcl || item.topH > 10.2)
+        .sort((a, b) => b.topH - a.topH)
+        .slice(0, 8);
+      for (let i = 0; i < lateSpires.length; i++) {
+        const rec = lateSpires[i].rec;
+        const valley = this.pickLivePourValley(
+          this.currentSeed + 613 + i * 31,
+          false,
+          rec.body,
+          usedValleysFinal
+        );
+        usedValleysFinal.push(valley);
+        const qObj = sampleRecliningQuaternion(lateRng, 82, 98, true);
+        const ext = computeRotatedAabbExtents(rec.speciesId, qObj);
+        const topY = raycastSurfaceAt(this.world, valley.x, valley.z, true, rec.body).y;
+        rec.body.setTranslation(
+          {
+            x: Math.max(
+              -CABINET_HALF_W + 0.4 - ext.minX,
+              Math.min(
+                CABINET_HALF_W - 0.4 - ext.maxX,
+                valley.x - (ext.minX + ext.maxX) * 0.5
+              )
+            ),
+            y: topY + 0.14 - ext.minY,
+            z: Math.max(
+              -CABINET_DEPTH + 0.4 - ext.minZ,
+              Math.min(
+                CABINET_FRONT_GLASS_Z - 0.4 - ext.maxZ,
+                valley.z - (ext.minZ + ext.maxZ) * 0.5
+              )
+            ),
+          },
+          true
+        );
+        rec.body.setRotation(qObj, true);
+        rec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        rec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        rec.body.setLinearDamping(8.0);
+        rec.body.setAngularDamping(12.0);
+        rec.body.wakeUp();
+        this.world.propagateModifiedBodyPositionsToColliders();
+      }
+
+      const mewRec = this.records.find((r) => r.speciesId === 'mew');
+      if (mewRec) {
+        const mewPos = mewRec.body.translation();
+        const mewQ = mewRec.body.rotation();
+        const mewExt = computeRotatedAabbExtents('mew', {
+          x: mewQ.x,
+          y: mewQ.y,
+          z: mewQ.z,
+          w: mewQ.w,
+        });
+        const mewTopH = mewPos.y + mewExt.maxY - CABINET_FLOOR_Y;
+        const mewVis = measureMewVisibility(
+          this.world,
+          this.records,
+          this.colliderToPlush
+        );
+        if (
+          !mewVis.found ||
+          mewVis.posZ > -23.0 ||
+          mewVis.unblockedRays < 8 ||
+          mewVis.occlusionRatio > 0.4 ||
+          mewTopH > 11.0
+        ) {
+          const spot = this.pickLivePourValley(
+            this.currentSeed + 521,
+            true,
+            mewRec.body
+          );
+          const upright = new THREE.Quaternion().setFromEuler(
+            new THREE.Euler(-0.42, 0.0, 0.0, 'YXZ')
+          );
+          const qObj = {
+            x: upright.x,
+            y: upright.y,
+            z: upright.z,
+            w: upright.w,
+          };
+          const ext = computeRotatedAabbExtents('mew', qObj);
+          let topY = raycastSurfaceAt(
+            this.world,
+            spot.x,
+            spot.z,
+            true,
+            mewRec.body
+          ).y;
+          for (const [ox, oz] of [
+            [0.75, 0],
+            [-0.75, 0],
+            [0, 0.75],
+            [0, -0.75],
+          ]) {
+            const hy = raycastSurfaceAt(
+              this.world,
+              Math.max(-CABINET_HALF_W + 0.5, Math.min(CABINET_HALF_W - 0.5, spot.x + ox)),
+              Math.max(-CABINET_DEPTH + 0.5, Math.min(CABINET_FRONT_GLASS_Z - 0.5, spot.z + oz)),
+              true,
+              mewRec.body
+            ).y;
+            if (hy > topY) topY = hy;
+          }
+          mewRec.body.setTranslation(
+            {
+              x: spot.x - (ext.minX + ext.maxX) * 0.5,
+              y: topY + 0.12 - ext.minY,
+              z: spot.z - (ext.minZ + ext.maxZ) * 0.5,
+            },
+            true
+          );
+          mewRec.body.setRotation(qObj, true);
+          mewRec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          mewRec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          mewRec.body.setLinearDamping(8.0);
+          mewRec.body.setAngularDamping(12.0);
+          mewRec.body.wakeUp();
+          this.world.propagateModifiedBodyPositionsToColliders();
+        }
+      }
+    }
+
     if (this.pourSpawnLid && this.pourElapsedSec >= 2.55) {
       this.cabinet.removeSpawnLid(this.pourSpawnLid);
       this.pourSpawnLid = null;
@@ -1142,11 +1322,12 @@ export class ClawPhysicsWorld {
     const allDropped = this.pourQueue.length === 0;
     const allSleeping =
       allDropped &&
-      this.pourElapsedSec >= 2.6 &&
+      this.pourFinalCheck &&
+      this.pourElapsedSec >= 2.82 &&
       this.records.length > 0 &&
       this.records.every((r) => r.body.isSleeping());
 
-    if (allDropped && (allSleeping || this.pourElapsedSec >= 2.95)) {
+    if (allDropped && (allSleeping || this.pourElapsedSec >= 3.05)) {
       this.records.sort((a, b) => a.index - b.index);
       for (const rec of this.records) {
         rec.body.setLinearDamping(PLUSH_LINEAR_DAMPING);
@@ -1168,6 +1349,10 @@ export class ClawPhysicsWorld {
 
   public getPhase(): ClawPhase {
     return this.phase;
+  }
+
+  public getClawXZ(): { x: number; z: number } {
+    return { x: this.clawX, z: this.clawZ };
   }
 
   public getGripPreset(): GripPresetId {
@@ -1294,6 +1479,7 @@ export class ClawPhysicsWorld {
     this.supportedLoadMass = 0;
     this.capturedSpeciesIds = [];
     this.totalCaptureCount = 0;
+    this.dropAttemptCount = 0;
     this.lastCapturedId = null;
     this.lastCapturedInstanceId = null;
     this.lastCapturedNameCn = null;
@@ -1347,6 +1533,7 @@ export class ClawPhysicsWorld {
     this.supportedLoadMass = 0;
     this.capturedSpeciesIds = [];
     this.totalCaptureCount = 0;
+    this.dropAttemptCount = 0;
     this.lastCapturedId = null;
     this.lastCapturedInstanceId = null;
     this.lastCapturedNameCn = null;
@@ -1430,11 +1617,13 @@ export class ClawPhysicsWorld {
     const pose = this.computeHubWorldPose();
     this.clawRig.resetPose(pose.pos, pose.quat, PRONG_IDLE_ANGLE);
     this.world.propagateModifiedBodyPositionsToColliders();
+    // Serialize the exact applied layout BEFORE the 1-step broadphase/contact warm-up
+    // so both peers share the identical authoritative layoutHash while keeping Rapier contacts hot.
+    this.currentLayout = serializePileLayout(this.records, layout.seed);
     this.world.step(this.eventQueue);
     this.drainContactEventsForAudio();
     this.prongAngles = this.clawRig.readProngAngles();
     this.currentSeed = layout.seed;
-    this.currentLayout = serializePileLayout(this.records, layout.seed);
   }
 
   public getLayout(): PileLayout {

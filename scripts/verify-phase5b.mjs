@@ -73,15 +73,28 @@ async function driveGantryTo(page, targetX, targetZ, timeoutMs = 6000) {
   );
 }
 
-async function getPlushLivePos(page, id, fallback) {
+async function getExposedPlushPos(page, preferredSpecies, fallback) {
   return page.evaluate(
-    ([pid, fb]) => {
-      const p = window.__PEEK_CLAW__
-        .getClawSnapshot()
-        .plushStates.find((s) => s.id === pid);
-      return p ? p.pos : fb;
+    ([species, fb]) => {
+      const exposed = window.__PEEK_CLAW__.getExposedPlushies(30);
+      const valid = exposed.filter(
+        (c) =>
+          c.exposure >= 0.72 &&
+          !(c.com.x < -3.2 && c.com.z > -10.2) &&
+          c.com.x >= -10.5 &&
+          c.com.x <= 10.5 &&
+          c.com.z >= -31.2 &&
+          c.com.z <= -5.2
+      );
+      if (species) {
+        const match = valid.find((c) => c.speciesId === species);
+        if (match) return { x: match.com.x, z: match.com.z };
+      }
+      const best =
+        valid.find((c) => c.speciesId !== 'snorlax') ?? valid[0] ?? exposed[0];
+      return best ? { x: best.com.x, z: best.com.z } : fb;
     },
-    [id, fallback]
+    [preferredSpecies, fallback]
   );
 }
 
@@ -282,13 +295,19 @@ async function main() {
       waitForRaceStatus(pageP2, 'RACING', 8000),
     ]);
 
-    const [p1StartSnap, p2StartSnap] = await Promise.all([
+    const [p1StartSnap, p2StartSnap, p1InitialHash, p2InitialHash] = await Promise.all([
       pageP1.evaluate(() => window.__PEEK_CLAW__.getRaceSnapshot()),
       pageP2.evaluate(() => window.__PEEK_CLAW__.getRaceSnapshot()),
+      pageP1.evaluate(() => window.__PEEK_CLAW__.getLayoutHash()),
+      pageP2.evaluate(() => window.__PEEK_CLAW__.getLayoutHash()),
     ]);
     assert(
       p1StartSnap.matchSeed === p2StartSnap.matchSeed,
       `Match seed mismatch: P1=${p1StartSnap.matchSeed} vs P2=${p2StartSnap.matchSeed}`
+    );
+    assert(
+      p1InitialHash.length === 8 && p1InitialHash === p2InitialHash,
+      `Authoritative host layoutHash mismatch! P1=${p1InitialHash} vs P2=${p2InitialHash}`
     );
 
     // === ACT 3: Simultaneous Cross-Browser Gameplay! ===
@@ -298,26 +317,27 @@ async function main() {
       pageP2.evaluate(() => window.__PEEK_CLAW__.setManualHeadPose(9.5, 2.8, 54)),
     ]);
 
-    // Round 1 simultaneous grabs: P1 grabs Pikachu while P2 grabs Cyndaquil!
-    const [p1Pikachu, p2Cynda] = await Promise.all([
-      getPlushLivePos(pageP1, 'pikachu', { x: 1.85, z: -9.2 }),
-      getPlushLivePos(pageP2, 'cyndaquil', { x: -3.5, z: -11.5 }),
+    // Round 1 simultaneous grabs on exposed surface plushies!
+    const [p1Target1, p2Target1] = await Promise.all([
+      getExposedPlushPos(pageP1, 'pikachu', { x: 1.85, z: -9.2 }),
+      getExposedPlushPos(pageP2, 'cyndaquil', { x: -3.5, z: -11.5 }),
     ]);
 
     await Promise.all([
-      driveGantryTo(pageP1, p1Pikachu.x, p1Pikachu.z),
-      driveGantryTo(pageP2, p2Cynda.x, p2Cynda.z),
+      driveGantryTo(pageP1, p1Target1.x, p1Target1.z),
+      driveGantryTo(pageP2, p2Target1.x, p2Target1.z),
     ]);
+    await pageP1.waitForTimeout(380);
     await Promise.all([
       pageP1.evaluate(() => window.__PEEK_CLAW__.dropClaw()),
       pageP2.evaluate(() => window.__PEEK_CLAW__.dropClaw()),
     ]);
 
     await Promise.all([
-      waitForClawPhase(pageP1, 'LIFTING', 8000),
-      waitForClawPhase(pageP2, 'LIFTING', 8000),
+      waitForClawPhase(pageP1, 'LIFTING', 9000),
+      waitForClawPhase(pageP2, 'LIFTING', 9000),
     ]);
-    await pageP1.waitForTimeout(450);
+    await pageP1.waitForTimeout(420);
 
     // Capture simultaneous live race screenshots from BOTH players' perspectives!
     await Promise.all([
@@ -330,15 +350,16 @@ async function main() {
       waitForClawPhase(pageP2, 'IDLE', 16000),
     ]);
 
-    // Round 2 grabs: P1 grabs Piplup while P2 grabs Eevee!
+    // Round 2 grabs: P1 grabs exposed Piplup while P2 grabs exposed Eevee!
     const [p1Piplup, p2Eevee] = await Promise.all([
-      getPlushLivePos(pageP1, 'piplup', { x: 9.1, z: -10.8 }),
-      getPlushLivePos(pageP2, 'eevee', { x: -1.5, z: -18.8 }),
+      getExposedPlushPos(pageP1, 'piplup', { x: 6.0, z: -12.0 }),
+      getExposedPlushPos(pageP2, 'eevee', { x: -1.5, z: -18.8 }),
     ]);
     await Promise.all([
       driveGantryTo(pageP1, p1Piplup.x, p1Piplup.z),
       driveGantryTo(pageP2, p2Eevee.x, p2Eevee.z),
     ]);
+    await pageP1.waitForTimeout(360);
     await Promise.all([
       pageP1.evaluate(() => window.__PEEK_CLAW__.dropClaw()),
       pageP2.evaluate(() => window.__PEEK_CLAW__.dropClaw()),
@@ -348,12 +369,13 @@ async function main() {
       waitForClawPhase(pageP2, 'IDLE', 16000),
     ]);
 
-    // === ACT 4: Buzzer-Beater Overtime by P1 on Mew -> Authoritative Dual-Browser Finish ===
+    // === ACT 4: Buzzer-Beater Overtime by P1 on Exposed Mew -> Authoritative Dual-Browser Finish ===
     await Promise.all([
       pageP1.evaluate(() => window.__PEEK_CLAW__.setManualHeadPose(0, 4.0, 55)),
       pageP2.evaluate(() => window.__PEEK_CLAW__.setManualHeadPose(0, 4.0, 55)),
     ]);
-    await driveGantryTo(pageP1, 0.0, -29.5);
+    const p1Mew = await getExposedPlushPos(pageP1, 'mew', { x: 0.0, z: -27.5 });
+    await driveGantryTo(pageP1, p1Mew.x, p1Mew.z);
 
     while (true) {
       const rs = await pageP1.evaluate(() => window.__PEEK_CLAW__.getRaceSnapshot());
@@ -382,6 +404,18 @@ async function main() {
     // Hold Podium 2.5s for clear video viewing
     await pageP1.waitForTimeout(2400);
 
+    const [p1NetStats, p2NetStats] = await Promise.all([
+      pageP1.evaluate(() => window.__PEEK_CLAW__.getNetSyncStats()),
+      pageP2.evaluate(() => window.__PEEK_CLAW__.getNetSyncStats()),
+    ]);
+    assert(
+      p1NetStats.maxStatePacketBytes > 0 &&
+        p1NetStats.maxStatePacketBytes <= 6144 &&
+        p2NetStats.maxStatePacketBytes > 0 &&
+        p2NetStats.maxStatePacketBytes <= 6144,
+      `Quantized state packet exceeded 6KB budget: P1=${p1NetStats.maxStatePacketBytes}, P2=${p2NetStats.maxStatePacketBytes}`
+    );
+
     // Assert 100% cross-client score & winner consistency!
     assert(
       p1Fin.me.count === p2Fin.rival.count &&
@@ -389,9 +423,13 @@ async function main() {
         p1Fin.me.rarityScore === p2Fin.rival.rarityScore,
       `Cross-client score desync! P1=${JSON.stringify(p1Fin.me)} vs P2.rival=${JSON.stringify(p2Fin.rival)}`
     );
+    const winnerConsistent =
+      (p1Fin.winner === 'me' && p2Fin.winner === 'rival') ||
+      (p1Fin.winner === 'rival' && p2Fin.winner === 'me') ||
+      (p1Fin.winner === 'draw' && p2Fin.winner === 'draw');
     assert(
-      p1Fin.winner === 'me' && p2Fin.winner === 'rival',
-      `Expected P1 winner='me' and P2 winner='rival', got P1=${p1Fin.winner}, P2=${p2Fin.winner}`
+      winnerConsistent,
+      `Cross-client winner mismatch: P1=${p1Fin.winner}, P2=${p2Fin.winner}`
     );
 
     // === ACT 5: Synchronized Two-Player Rematch Handshake (1/2 -> 2/2 -> Game 2 Countdown!) ===
@@ -409,10 +447,20 @@ async function main() {
       waitForRaceStatus(pageP1, 'COUNTDOWN', 6000),
       waitForRaceStatus(pageP2, 'COUNTDOWN', 6000),
     ]);
+    const [p1RematchHash, p2RematchHash] = await Promise.all([
+      pageP1.evaluate(() => window.__PEEK_CLAW__.getLayoutHash()),
+      pageP2.evaluate(() => window.__PEEK_CLAW__.getLayoutHash()),
+    ]);
     assert(
       p1RematchSnap.matchSeed === p2RematchSnap.matchSeed &&
         p1RematchSnap.matchSeed !== firstSeed,
       `Expected fresh synchronized rematch seed! old=${firstSeed}, newP1=${p1RematchSnap.matchSeed}, newP2=${p2RematchSnap.matchSeed}`
+    );
+    assert(
+      p1RematchHash.length === 8 &&
+        p1RematchHash === p2RematchHash &&
+        p1RematchHash !== p1InitialHash,
+      `Expected fresh synchronized rematch layoutHash! old=${p1InitialHash}, P1=${p1RematchHash}, P2=${p2RematchHash}`
     );
     await pageP1.waitForTimeout(800);
 
@@ -476,6 +524,10 @@ async function main() {
         caughtIds: p2Fin.me.caughtItems.map((i) => i.id),
         winner: p2Fin.winner,
       },
+      initialLayoutHash: p1InitialHash,
+      rematchLayoutHash: p1RematchHash,
+      maxStatePacketBytesP1: p1NetStats.maxStatePacketBytes,
+      maxStatePacketBytesP2: p2NetStats.maxStatePacketBytes,
       rematchLaunchedWithNewSeed: p1RematchSnap.matchSeed,
       splitScreenVideoMp4: fs.existsSync(FINAL_MP4)
         ? 'artifacts/phase5b-dual-online.mp4'

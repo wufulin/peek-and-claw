@@ -4,11 +4,19 @@ import {
   type RoomScorePayload,
   type ServerRoomMessage,
 } from '../network/RoomTransport';
+import {
+  buildPlushRosterFromLayout,
+  buildPlushRosterFromSnapshot,
+  decodeQuantizedSnapshot,
+  encodeQuantizedSnapshot,
+  type PlushRosterEntry,
+} from '../network/SnapshotCodec';
 import type {
   ClawPhysicsWorld,
   ClawPhase,
   ClawSimulationSnapshot,
 } from '../physics/ClawPhysicsWorld';
+import { CATALOG_HASH } from '../physics/plush/PlushCatalog';
 import { POKEMON_CAST, type PlushRarity } from '../scene/PokemonPlushies';
 import { ArcadeAiRival, type AiDifficulty } from './ArcadeAiRival';
 import { SnapshotInterpolator } from './SnapshotInterpolator';
@@ -132,6 +140,10 @@ export class RaceController {
   private matchElapsedMs = 0;
   private playerRestockWave = 1;
   private netTickAccSec = 0;
+  private matchRoster: PlushRosterEntry[] = [];
+  private lastStatePacketBytes = 0;
+  private maxStatePacketBytes = 0;
+  private lastRivalSnapshot: ClawSimulationSnapshot | null = null;
 
   private meState!: RacerScoreState;
   private rivalState!: RacerScoreState;
@@ -391,17 +403,57 @@ export class RaceController {
   public startOnlineMatch(customSeed?: number): void {
     if (!this.onlineState.roomCode || this.onlineState.mySlot !== 'p1') return;
     this.onlineState.errorMessage = null;
-    this.transport.startMatch(customSeed);
+    const seed =
+      typeof customSeed === 'number'
+        ? customSeed >>> 0
+        : Math.floor(100000 + Math.random() * 899999);
+    // Authoritative Host (P1) settles the match layout once and distributes it via START_MATCH
+    this.playerWorld.resetWithSeed(seed);
+    const layout = this.playerWorld.isReady() ? this.playerWorld.getLayout() : null;
+    this.transport.startMatch(seed, layout, CATALOG_HASH);
   }
 
   public triggerRematch(): void {
     if (this.mode === 'online' && this.onlineState.roomCode) {
       this.onlineState.myRematchReady = true;
-      this.transport.requestRematch();
+      if (this.onlineState.mySlot === 'p1' && this.playerWorld.isReady()) {
+        // Host generates a brand-new authoritative seed + PileLayout for the synchronized rematch!
+        let nextSeed = Math.floor(100000 + Math.random() * 899999);
+        if (nextSeed === this.matchSeed) {
+          nextSeed = ((nextSeed + 104729) % 899999) + 100000;
+        }
+        this.playerWorld.resetWithSeed(nextSeed);
+        const rematchLayout = this.playerWorld.getLayout();
+        this.transport.requestRematch(nextSeed, rematchLayout);
+      } else {
+        this.transport.requestRematch();
+      }
       this.emit();
     } else {
       this.startAiRace();
     }
+  }
+
+  public getNetSyncStats(): {
+    catalogHash: string;
+    layoutHash: string;
+    lastStatePacketBytes: number;
+    maxStatePacketBytes: number;
+    rosterCount: number;
+  } {
+    return {
+      catalogHash: CATALOG_HASH,
+      layoutHash: this.playerWorld.isReady()
+        ? this.playerWorld.getLayoutHash()
+        : '',
+      lastStatePacketBytes: this.lastStatePacketBytes,
+      maxStatePacketBytes: this.maxStatePacketBytes,
+      rosterCount: this.matchRoster.length,
+    };
+  }
+
+  public getLastRivalSnapshot(): ClawSimulationSnapshot | null {
+    return this.lastRivalSnapshot;
   }
 
   private clearUrlRoomParam(): void {
@@ -481,10 +533,25 @@ export class RaceController {
 
       this.playerRestockWave = 1;
       this.playerWorld.setAutoRestockEnabled(false);
-      this.playerWorld.resetWithSeed(this.matchSeed);
+      if (msg.layout && msg.layout.instances?.length > 0) {
+        if (msg.layout.catalogHash && msg.layout.catalogHash !== CATALOG_HASH) {
+          this.onlineState.errorMessage =
+            '版本不一致（开局布局目录校验不匹配），请双方刷新页面后重试';
+          this.emit();
+          return;
+        }
+        this.playerWorld.applyLayout(msg.layout);
+      } else {
+        this.playerWorld.resetWithSeed(this.matchSeed);
+      }
       this.interpolator.reset();
+      this.lastStatePacketBytes = 0;
+      this.maxStatePacketBytes = 0;
       if (this.playerWorld.isReady()) {
-        this.interpolator.pushTarget(this.playerWorld.getSnapshot());
+        this.matchRoster = buildPlushRosterFromLayout(this.playerWorld.getLayout());
+        const initialSnap = this.playerWorld.getSnapshot();
+        this.interpolator.pushTarget(initialSnap);
+        this.lastRivalSnapshot = initialSnap;
       }
 
       this.remainingSec = msg.durationSec;
@@ -539,12 +606,24 @@ export class RaceController {
     }
 
     if (msg.type === 'RIVAL_STATE_TICK') {
-      this.interpolator.pushTarget(msg.snap);
-      this.rivalState.currentPhase = msg.snap.phase;
+      let decoded: ClawSimulationSnapshot | null = null;
+      if (msg.qSnap) {
+        if (this.matchRoster.length === 0 && this.playerWorld.isReady()) {
+          this.matchRoster = buildPlushRosterFromSnapshot(
+            this.playerWorld.getSnapshot()
+          );
+        }
+        decoded = decodeQuantizedSnapshot(msg.qSnap, this.matchRoster);
+      } else if (msg.snap) {
+        decoded = msg.snap;
+      }
+      if (!decoded) return;
+      this.interpolator.pushTarget(decoded);
+      this.rivalState.currentPhase = decoded.phase;
       this.rivalState.attempts = msg.attempts;
       if (
         this.status === 'OVERTIME' &&
-        msg.snap.phase === 'IDLE'
+        decoded.phase === 'IDLE'
       ) {
         this.rivalState.statusLine = '已收杆 · 等待压哨回合最终结算...';
       } else if (msg.statusLine) {
@@ -815,7 +894,8 @@ export class RaceController {
     ) {
       this.playerRestockWave++;
       this.playerWorld.restockCapturedPlushies(
-        this.matchSeed + this.playerRestockWave * 131
+        this.matchSeed + this.playerRestockWave * 131,
+        { staggered: true, staggerSec: 0.2 }
       );
     }
 
@@ -840,15 +920,24 @@ export class RaceController {
         this.netTickAccSec += dtSec;
         if (this.netTickAccSec >= 0.05) {
           this.netTickAccSec = 0;
-          this.transport.sendStateTick(
-            pSnap,
+          const qSnap = encodeQuantizedSnapshot(pSnap);
+          const bytes = this.transport.sendStateTick(
+            qSnap,
             this.describeMyLiveStatus(pSnap),
             pSnap.phase !== 'IDLE',
             pSnap.dropAttemptCount
           );
+          if (bytes > 0) {
+            this.lastStatePacketBytes = bytes;
+            if (bytes > this.maxStatePacketBytes) {
+              this.maxStatePacketBytes = bytes;
+            }
+          }
         }
       }
-      return this.interpolator.sample(dtSec);
+      const sampled = this.interpolator.sample(dtSec);
+      this.lastRivalSnapshot = sampled;
+      return sampled;
     }
 
     // ---- LOCAL AI MODE ----
@@ -873,7 +962,9 @@ export class RaceController {
         this.emit();
       }
       this.aiRival.step(dtSec, elapsedSec, false);
-      return this.aiRival.getSnapshot();
+      const rSnapCd = this.aiRival.getSnapshot();
+      this.lastRivalSnapshot = rSnapCd;
+      return rSnapCd;
     }
 
     if (this.status === 'RACING') {
@@ -883,6 +974,7 @@ export class RaceController {
 
       this.aiRival.step(dtSec, elapsedSec, this.remainingSec > 0.05);
       const rSnap = this.aiRival.getSnapshot();
+      this.lastRivalSnapshot = rSnap;
 
       if (Math.ceil(this.remainingSec) !== prevCeil) {
         if (this.remainingSec > 0 && Math.ceil(this.remainingSec) <= 5) {

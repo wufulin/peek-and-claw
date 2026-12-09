@@ -14,6 +14,7 @@
     "test:physics:p1": "node --import ./scripts/lib/ts-loader.mjs scripts/physics/test-phase1.ts",
     "test:physics:p2": "node --import ./scripts/lib/ts-loader.mjs scripts/physics/test-phase2.ts",
     "test:physics:p3": "node --import ./scripts/lib/ts-loader.mjs scripts/physics/test-phase3.ts",
+    "test:physics:p4": "node --import ./scripts/lib/ts-loader.mjs scripts/physics/test-phase4.ts",
     "bench:grab": "node --import ./scripts/lib/ts-loader.mjs scripts/physics/grab-bench.ts",
     "test:physics": "pnpm lint:physics && pnpm test:physics:p1 && pnpm test:physics:p2 && pnpm test:physics:p3",
     "verify:pile1": "node scripts/verify-pile-p1.mjs",

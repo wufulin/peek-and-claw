@@ -3,7 +3,15 @@ import {
   type ClawPhase,
   type ClawSimulationSnapshot,
 } from '../physics/ClawPhysicsWorld';
-import { CLAW_BOUNDS } from '../physics/PhysicsConfig';
+import {
+  CABINET_FLOOR_Y,
+  CHUTE_CENTER_X,
+  CHUTE_CENTER_Z,
+  CHUTE_HALF_D,
+  CHUTE_HALF_W,
+  CHUTE_WALL_HEIGHT,
+  CLAW_BOUNDS,
+} from '../physics/PhysicsConfig';
 import type { PileLayout } from '../physics/plush/PileGenerator';
 
 export type AiDifficulty = 'normal' | 'pro';
@@ -17,7 +25,8 @@ export interface AiRivalCallbacks {
 
 /**
  * Autonomous arcade opponent powered by its OWN real 120Hz Rapier3D ClawPhysicsWorld!
- * Drives the Right Neighbor Bay with authentic gantry motion, 3-prong grabs, slips, and chute drops.
+ * Selects exposed surface plushies via raycast exposure, avoids buried targets,
+ * and adds a chute-lip nudge strategy in 'pro' difficulty.
  */
 export class ArcadeAiRival {
   private readonly world: ClawPhysicsWorld;
@@ -31,6 +40,8 @@ export class ArcadeAiRival {
   private targetAimZ = -18;
   private targetHintNameCn: string | null = null;
   private rngState = 1234567;
+  private nudgeAttemptCount = 0;
+  private recentTargetIds: string[] = [];
 
   private readonly callbacks: AiRivalCallbacks;
 
@@ -56,10 +67,23 @@ export class ArcadeAiRival {
 
   public async init(): Promise<void> {
     await this.world.init();
+    this.world.setAutoRestockEnabled(false);
   }
 
   public isReady(): boolean {
     return this.world.isReady();
+  }
+
+  public getWorld(): ClawPhysicsWorld {
+    return this.world;
+  }
+
+  public getNudgeAttemptCount(): number {
+    return this.nudgeAttemptCount;
+  }
+
+  public getLayoutHash(): string {
+    return this.world.isReady() ? this.world.getLayoutHash() : '';
   }
 
   private nextRand(): number {
@@ -75,6 +99,9 @@ export class ArcadeAiRival {
     this.difficulty = difficulty;
     this.rngState = (seed ^ 0x9e3779b9) >>> 0;
     this.restockWave = 1;
+    this.nudgeAttemptCount = 0;
+    this.recentTargetIds = [];
+    this.world.setAutoRestockEnabled(false);
     if (sharedLayout) {
       this.world.applyLayout(sharedLayout);
     } else {
@@ -82,7 +109,7 @@ export class ArcadeAiRival {
     }
     this.targetInstanceId = null;
     this.targetHintNameCn = null;
-    this.thinkCooldownSec = difficulty === 'pro' ? 1.4 : 2.1;
+    this.thinkCooldownSec = difficulty === 'pro' ? 0.55 : 0.95;
     this.active = false;
   }
 
@@ -101,37 +128,45 @@ export class ArcadeAiRival {
   public step(dtSec: number, elapsedSec: number, canStartNewDrop: boolean): void {
     if (!this.world.isReady()) return;
 
-    const snap = this.world.getSnapshot();
+    const phase = this.world.getPhase();
 
-    // Auto-restock rival cabinet when < 24 plushies remain and claw is idle
-    if (snap.phase === 'IDLE' && this.world.getUncapturedCount() < 24) {
+    // Staggered ceiling airdrop restock when < 24 plushies remain and claw is idle
+    if (
+      phase === 'IDLE' &&
+      this.world.getPendingAirdropCount() === 0 &&
+      this.world.getUncapturedCount() < 24
+    ) {
       this.restockWave++;
-      this.world.restockCapturedPlushies(this.rngState + this.restockWave * 97);
+      this.world.restockCapturedPlushies(
+        this.rngState + this.restockWave * 97,
+        { staggered: true, staggerSec: 0.2 }
+      );
     }
 
-    if (this.active && snap.phase === 'IDLE' && canStartNewDrop) {
+    if (this.active && phase === 'IDLE' && canStartNewDrop) {
       if (this.thinkCooldownSec > 0) {
         this.thinkCooldownSec -= dtSec;
       } else {
+        const clawPos = this.world.getClawXZ();
         if (!this.targetInstanceId) {
-          this.pickNextTarget(snap);
+          this.pickNextTarget(clawPos.x, clawPos.z);
         }
 
         if (this.targetInstanceId) {
-          const dx = this.targetAimX - snap.clawX;
-          const dz = this.targetAimZ - snap.clawZ;
+          const dx = this.targetAimX - clawPos.x;
+          const dz = this.targetAimZ - clawPos.z;
           const dist = Math.hypot(dx, dz);
 
-          if (dist <= 0.28) {
+          if (dist <= 0.3) {
             this.world.setClawPosition(this.targetAimX, this.targetAimZ);
             this.world.triggerDrop();
             this.targetInstanceId = null;
             this.thinkCooldownSec =
               this.difficulty === 'pro'
-                ? 2.1 + this.nextRand() * 0.9
-                : 2.8 + this.nextRand() * 1.1;
+                ? 1.15 + this.nextRand() * 0.65
+                : 1.9 + this.nextRand() * 0.9;
           } else {
-            const speedScale = this.difficulty === 'pro' ? 0.78 : 0.65;
+            const speedScale = this.difficulty === 'pro' ? 0.88 : 0.72;
             const ix =
               Math.abs(dx) > 0.14 ? Math.sign(dx) * speedScale : dx * 2.5;
             const iz =
@@ -145,47 +180,116 @@ export class ArcadeAiRival {
     this.world.step(dtSec, elapsedSec);
   }
 
-  private pickNextTarget(snap: ClawSimulationSnapshot): void {
-    const exposed = this.world.getExposedPlushies(12);
+  private pickNextTarget(clawX: number, clawZ: number): void {
+    const exposed = this.world.getExposedPlushies(24);
     if (exposed.length === 0) return;
 
-    // Score exposed surface plushies by reachability, exposure, height, and rarity
+    const rightLipX = CHUTE_CENTER_X + CHUTE_HALF_W;
+    const backLipZ = CHUTE_CENTER_Z - CHUTE_HALF_D;
+    const lipMinY = CABINET_FLOOR_Y + CHUTE_WALL_HEIGHT - 1.2;
+
+    // Score exposed surface plushies by exposure, height, distance, rarity, and pro chute-lip nudge opportunities
     const weighted = exposed.map((c) => {
-      const dist = Math.hypot(c.com.x - snap.clawX, c.com.z - snap.clawZ);
+      const dist = Math.hypot(c.com.x - clawX, c.com.z - clawZ);
+      const recentPenalty = this.recentTargetIds.includes(c.instanceId)
+        ? 4.5
+        : 0;
+
+      // Detect perched plushies right along the acrylic chute guard lip for pro nudge shots!
+      const nearRightLip =
+        c.com.x >= rightLipX - 0.5 &&
+        c.com.x <= rightLipX + 2.6 &&
+        c.com.z >= backLipZ - 0.4 &&
+        c.com.z <= CHUTE_CENTER_Z + CHUTE_HALF_D + 0.5 &&
+        c.topY >= lipMinY;
+      const nearBackLip =
+        c.com.z >= backLipZ - 2.6 &&
+        c.com.z <= backLipZ + 0.5 &&
+        c.com.x >= CHUTE_CENTER_X - CHUTE_HALF_W - 0.4 &&
+        c.com.x <= rightLipX + 0.5 &&
+        c.topY >= lipMinY;
+
+      let nudgeOffsetX = 0;
+      let nudgeOffsetZ = 0;
+      let isLipNudge = false;
+      if (this.difficulty === 'pro' && (nearRightLip || nearBackLip)) {
+        isLipNudge = true;
+        if (nearRightLip) {
+          // Aim slightly on the pit side of the plushie to tip/nudge it over the right acrylic guard
+          nudgeOffsetX = 1.15;
+        } else {
+          // Aim slightly behind to tip/nudge it forward over the rear acrylic guard
+          nudgeOffsetZ = -1.15;
+        }
+      }
+
       const rarityBonus =
-        this.difficulty === 'pro' && c.speciesId === 'mew'
-          ? 7.5
-          : c.speciesId === 'gengar' || c.speciesId === 'snorlax'
-            ? 2.0
+        this.difficulty === 'pro'
+          ? c.speciesId === 'mew'
+            ? 7.5
+            : c.speciesId === 'snorlax'
+              ? -2.8
+              : c.speciesId === 'gengar'
+                ? -0.8
+                : 1.2
+          : c.speciesId === 'snorlax'
+            ? -1.2
             : 0;
-      const clearanceBonus = c.exposure * 6.0;
+
+      const lipNudgeBonus = isLipNudge ? 5.5 : 0;
+      const clearanceBonus = c.exposure * 7.5 + (c.topY - CABINET_FLOOR_Y) * 0.4;
+      const randJitter =
+        this.nextRand() * (this.difficulty === 'pro' ? 2.6 : 6.2);
+
       return {
         candidate: c,
+        isLipNudge,
+        nudgeOffsetX,
+        nudgeOffsetZ,
         score:
           clearanceBonus +
-          rarityBonus -
-          dist * 0.25 +
-          this.nextRand() * (this.difficulty === 'pro' ? 4.0 : 7.5),
+          rarityBonus +
+          lipNudgeBonus -
+          recentPenalty -
+          dist * 0.16 +
+          randJitter,
       };
     });
-    weighted.sort((a, b) => b.score - a.score);
-    const chosen = weighted[0].candidate;
 
-    // Human-like aiming jitter (tighter for pro, looser for normal)
-    const errMag = this.difficulty === 'pro' ? 0.95 : 1.55;
+    weighted.sort((a, b) => b.score - a.score);
+    const pick = weighted[0];
+    const chosen = pick.candidate;
+
+    if (pick.isLipNudge) {
+      this.nudgeAttemptCount++;
+    }
+
+    // Track last 3 targets so AI naturally rotates across the pile instead of looping on one wedged plush
+    this.recentTargetIds.push(chosen.instanceId);
+    if (this.recentTargetIds.length > 3) {
+      this.recentTargetIds.shift();
+    }
+
+    // Human-like aiming jitter (tighter for pro, broader for normal)
+    const errMag = this.difficulty === 'pro' ? 0.82 : 1.82;
     const angle = this.nextRand() * Math.PI * 2;
     const radius = this.nextRand() * errMag;
 
     this.targetInstanceId = chosen.instanceId;
-    this.targetHintNameCn = chosen.nameCn;
-    this.callbacks.onTargetLocked?.(chosen.nameCn);
+    this.targetHintNameCn = pick.isLipNudge
+      ? `${chosen.nameCn}（拨边）`
+      : chosen.nameCn;
+    this.callbacks.onTargetLocked?.(this.targetHintNameCn);
+
+    const rawAimX = chosen.com.x + pick.nudgeOffsetX + Math.cos(angle) * radius;
+    const rawAimZ = chosen.com.z + pick.nudgeOffsetZ + Math.sin(angle) * radius;
     this.targetAimX = Math.max(
       CLAW_BOUNDS.minX,
-      Math.min(CLAW_BOUNDS.maxX, chosen.com.x + Math.cos(angle) * radius)
+      Math.min(CLAW_BOUNDS.maxX, rawAimX)
     );
     this.targetAimZ = Math.max(
       CLAW_BOUNDS.minZ,
-      Math.min(CLAW_BOUNDS.maxZ, chosen.com.z + Math.sin(angle) * radius)
+      Math.min(CLAW_BOUNDS.maxZ, rawAimZ)
     );
   }
 }

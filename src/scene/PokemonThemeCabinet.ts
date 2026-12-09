@@ -1885,6 +1885,14 @@ export class PokemonThemeCabinet implements CabinetController {
     ];
   }
 
+  public getRivalVisualProngAngles(): [number, number, number] {
+    return [
+      this.rivalProngPivots[0]?.rotation.z ?? 0,
+      this.rivalProngPivots[1]?.rotation.z ?? 0,
+      this.rivalProngPivots[2]?.rotation.z ?? 0,
+    ];
+  }
+
   public getReticleDebugState(): {
     visible: boolean;
     pos: { x: number; y: number; z: number };
