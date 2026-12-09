@@ -253,10 +253,13 @@ async function main() {
         postPourEscaped: postPourSnap.escapedPlushCount,
       },
       'P1-B05': {
+        // Phase 2 replaced transitional raycast stop with true physical contact lowering where
+        // prongs wrap around the plushie's waist below the top surface while respecting floor clearance.
         passed:
           finalSnap.minFloorClearanceObservedCm >= 0.25 &&
           finalSnap.escapedPlushCount === 0 &&
-          Math.abs(grabBottomSnap.lowestTipY - surfaceBeforeDropY) <= 0.3,
+          grabBottomSnap.lowestTipY <= surfaceBeforeDropY + 0.35 &&
+          grabBottomSnap.lowestTipY >= -10.85,
         target: {
           instanceId: target.instanceId,
           speciesId: target.speciesId,

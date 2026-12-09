@@ -8,8 +8,10 @@ import {
 import { OffAxisCamera } from './camera/OffAxisCamera';
 import {
   ClawPhysicsWorld,
+  type ClawGrabTelemetry,
   type ClawPhase,
   type ClawSimulationSnapshot,
+  type GripPresetId,
 } from './physics/ClawPhysicsWorld';
 import type { ExposedPlushCandidate, PileMetrics } from './physics/PhysicsProbe';
 import type { PileLayout } from './physics/plush/PileGenerator';
@@ -69,6 +71,10 @@ interface PeekClawDebugApi {
   dropClaw: () => boolean;
   resetPlushies: (opts?: { animatePour?: boolean; seed?: number }) => void;
   getClawSnapshot: () => ClawSimulationSnapshot | null;
+  getGrabTelemetry: () => ClawGrabTelemetry | null;
+  getGripPreset: () => GripPresetId;
+  setGripPreset: (preset: GripPresetId) => void;
+  getVisualProngAngles: () => [number, number, number];
   getPileMetrics: () => PileMetrics | null;
   getExposedPlushies: (limit?: number) => ExposedPlushCandidate[];
   getLayout: () => PileLayout | null;
@@ -563,7 +569,10 @@ function bootstrap(): void {
       filteredJitterMeter.reset();
       rawJitterMeter.reset();
     },
-    resetCalibration
+    resetCalibration,
+    (preset) => {
+      physicsWorld.setGripPreset(preset);
+    }
   );
 
   const modeChips = Array.from(
@@ -899,6 +908,14 @@ function bootstrap(): void {
       updateClawHud('IDLE');
     },
     getClawSnapshot: () => (physicsWorld.isReady() ? physicsWorld.getSnapshot() : null),
+    getGrabTelemetry: () =>
+      physicsWorld.isReady() ? physicsWorld.getGrabTelemetry() : null,
+    getGripPreset: () => physicsWorld.getGripPreset(),
+    setGripPreset: (preset: GripPresetId) => {
+      physicsWorld.setGripPreset(preset);
+      debugPanel.setGripPresetValue(preset);
+    },
+    getVisualProngAngles: () => pokemonCabinet.getVisualProngAngles(),
     getPileMetrics: () =>
       physicsWorld.isReady() ? physicsWorld.getPileMetrics() : null,
     getExposedPlushies: (limit = 12) =>
@@ -1193,7 +1210,10 @@ function bootstrap(): void {
       const jitterClass = filteredJitterPx < 1.0 ? 'ok' : 'warn';
       fpsPill.innerHTML = `FPS: <strong class="${fpsClass}">${fpsSmoothed.toFixed(0)}</strong>`;
       jitterPill.innerHTML = `抖动: <strong class="${jitterClass}">${filteredJitterPx.toFixed(2)} px</strong>`;
-      debugPanel.updateTelemetry(latestMetrics);
+      debugPanel.updateTelemetry(
+        latestMetrics,
+        physicsWorld.isReady() ? physicsWorld.getGrabTelemetry() : null
+      );
     }
   };
 

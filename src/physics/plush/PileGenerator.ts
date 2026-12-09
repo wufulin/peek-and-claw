@@ -254,10 +254,10 @@ export function applyPileLayoutToRecords(
     rec.body.setEnabled(true);
     rec.body.setLinearDamping(PLUSH_LINEAR_DAMPING);
     rec.body.setAngularDamping(PLUSH_ANGULAR_DAMPING);
-    rec.body.setTranslation({ x: inst.p[0], y: inst.p[1], z: inst.p[2] }, false);
+    rec.body.setTranslation({ x: inst.p[0], y: inst.p[1], z: inst.p[2] }, true);
     rec.body.setRotation(
       { x: inst.q[0], y: inst.q[1], z: inst.q[2], w: inst.q[3] },
-      false
+      true
     );
     rec.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
     rec.body.setAngvel({ x: 0, y: 0, z: 0 }, false);

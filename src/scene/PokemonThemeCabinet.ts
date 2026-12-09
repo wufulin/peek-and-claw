@@ -1819,6 +1819,14 @@ export class PokemonThemeCabinet implements CabinetController {
     return this.rivalLiveGroup.visible;
   }
 
+  public getVisualProngAngles(): [number, number, number] {
+    return [
+      this.prongPivots[0]?.rotation.z ?? 0,
+      this.prongPivots[1]?.rotation.z ?? 0,
+      this.prongPivots[2]?.rotation.z ?? 0,
+    ];
+  }
+
   /**
    * Drives the Right Neighbor Bay (x = +26.5) with live snapshots from AI Rival or
    * Online Peer! Passing null restores the static single-player 3-plush showcase.

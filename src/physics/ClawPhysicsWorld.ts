@@ -5,6 +5,16 @@ import {
   type CabinetColliderHandles,
 } from './CabinetColliders';
 import {
+  BASE_CLAW_MOTOR_MAX_TORQUE,
+  CLAW_EQUIV_WEIGHT,
+  CLAW_MOTOR_DAMPING,
+  CLAW_MOTOR_STIFFNESS,
+  ClawRig,
+  PRONG_MAX_CLOSED_TIP_REACH,
+  type ClawStepContacts,
+} from './claw/ClawRig';
+import { GripAssist, type GripTelemetry } from './claw/GripAssist';
+import {
   CABINET_DEPTH,
   CABINET_FLOOR_Y,
   CABINET_FRONT_GLASS_Z,
@@ -17,6 +27,7 @@ import {
   CHUTE_HALF_D,
   CHUTE_HALF_W,
   CHUTE_SHAFT_DEPTH,
+  CHUTE_SPAWN_EXCLUSION_MARGIN,
   CHUTE_WALL_HEIGHT,
   CLAW_BOUNDS,
   CONTACT_NATURAL_FREQUENCY,
@@ -26,6 +37,7 @@ import {
   FIXED_DT,
   getFloorSurfaceY,
   GRAVITY_Y,
+  GRIP_PRESETS,
   HUB_REST_OFFSET,
   makeCollisionGroups,
   MAX_SUBSTEPS_PER_FRAME,
@@ -34,15 +46,11 @@ import {
   PHYSICS_LENGTH_UNIT,
   PLUSH_ANGULAR_DAMPING,
   PLUSH_LINEAR_DAMPING,
-  PRONG_ARM_LEN,
   PRONG_AZIMUTHS,
   PRONG_CLOSE_TARGET_ANGLE,
-  PRONG_HINGE_DROP,
-  PRONG_HINGE_RADIUS,
   PRONG_IDLE_ANGLE,
-  PRONG_MAX_REACH_BELOW_HUB,
+  PRONG_MAX_LIMIT_ANGLE,
   PRONG_OPEN_ANGLE,
-  PRONG_TIP_PAD,
   SAFETY_FLOOR_MARGIN,
   SLOPE_END_Z,
   SLOPE_HEIGHT,
@@ -76,7 +84,6 @@ import {
 } from './plush/PileGenerator';
 import {
   createPlushRigidBody,
-  getEffectivePlushScale,
   PLUSH_CATALOG,
 } from './plush/PlushCatalog';
 
@@ -90,6 +97,7 @@ export {
   CHUTE_HALF_D,
   CHUTE_HALF_W,
   CHUTE_SHAFT_DEPTH,
+  CHUTE_SPAWN_EXCLUSION_MARGIN,
   CHUTE_WALL_HEIGHT,
   getFloorSurfaceY,
   SLOPE_END_Z,
@@ -125,6 +133,27 @@ export interface PlushBodyState {
   surfaceY: number;
 }
 
+export interface ClawGrabTelemetry {
+  phase: ClawPhase;
+  gripPreset: GripPresetId;
+  gripMargin: number;
+  lastGrabQuality: 'none' | 'solid' | 'unstable' | 'miss';
+  heldInstanceIds: string[];
+  activeAnchorCount: number;
+  prongAngles: [number, number, number];
+  prongAngularVelocities: [number, number, number];
+  motorMaxTorque: number;
+  upwardSupportForce: number;
+  horizontalReactionX: number;
+  horizontalReactionZ: number;
+  swayX: number;
+  swayZ: number;
+  maxProngPenetrationCm: number;
+  loweringFirstContactHubY: number | null;
+  loweringStopHubY: number | null;
+  lastSubstepMs: number;
+}
+
 export interface ClawSimulationSnapshot {
   phase: ClawPhase;
   clawX: number;
@@ -148,6 +177,7 @@ export interface ClawSimulationSnapshot {
   lastGrabQuality: 'none' | 'solid' | 'unstable' | 'miss';
   gripMargin: number;
   gripPreset: GripPresetId;
+  activeAnchorCount: number;
   /** Unique captured species IDs (for Pokédex) */
   capturedIds: PokemonSpeciesId[];
   capturedSpeciesIds: PokemonSpeciesId[];
@@ -178,6 +208,10 @@ export interface ClawPhysicsCallbacks {
     nameCn: string,
     instanceId?: string
   ) => void;
+  onContactImpulse?: (
+    kind: 'plush-plush' | 'plush-cabinet',
+    impulseMag: number
+  ) => void;
 }
 
 interface PendingPourDrop {
@@ -197,20 +231,24 @@ async function ensureRapierReady(): Promise<void> {
   await rapierInitPromise;
 }
 
+const tmpHubEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+const tmpHubQuat = new THREE.Quaternion();
+const tmpHubOffset = new THREE.Vector3();
+
 /**
- * Rapier3D 120Hz Physics World for Peek & Claw (Phase 1 Multi-Instance Physical Plush Pile).
+ * Rapier3D 120Hz True Physical Claw Machine Simulation (Phase 2).
  *
- * Phase 1 upgrades:
- * - True lengthUnit=10, 120Hz fixed substep, 10 solver iterations, 60 multi-instance plush pile
- * - Compound multi-shape rigid bodies per species (zero Mew floating pedestal / Rowlet riser)
- * - Gentle rear floor ramp + enlarged 8.4x8.4cm chute with 4.0cm acrylic guard & 10cm shaft
- * - Deterministic seed-based pile pre-settling + live animated pouring on R reset
- * - Raycasted pile-top targeting and transitional no-clip drop stop (replaced by full physical
- *   dynamic-prong ClawRig + GripAssist in Phase 2)
+ * - KinematicPositionBased Pokeball hub + 3 dynamic revolute-jointed torque-limited curved prongs
+ * - Breakable tangential static-friction GripAssist (strictly impulse-based, zero velocity overrides)
+ * - Contact-force lowering stop, ramp lifting, arcade top-relax returning, and real pendulum sway coupling
+ * - 60 multi-instance compound-collider plushie pile with deterministic seed settling & live pouring
  */
 export class ClawPhysicsWorld {
   private world!: RAPIER.World;
+  private eventQueue!: RAPIER.EventQueue;
   private cabinet!: CabinetColliderHandles;
+  private clawRig!: ClawRig;
+  private readonly gripAssist = new GripAssist();
   private readonly callbacks: ClawPhysicsCallbacks;
 
   private records: ManagedPlushRecord[] = [];
@@ -232,8 +270,9 @@ export class ClawPhysicsWorld {
   private pourSpawnLid: RAPIER.Collider | null = null;
   private pourDampBoostApplied = false;
   private pourMewVerified = false;
+  private pourMewSecondCheck = false;
 
-  // Claw kinematics & state machine
+  // Claw kinematics & real physical state machine
   private phase: ClawPhase = 'IDLE';
   private phaseTimer = 0;
 
@@ -243,33 +282,66 @@ export class ClawPhysicsWorld {
   private prevClawZ = -18.0;
   private prevGantryVx = 0.0;
   private prevGantryVz = 0.0;
+  private gantryDrivenInIdle = false;
+  private returnVx = 0.0;
+  private returnVz = 0.0;
+  private returnHoldTimer = 0.0;
 
   private cableDrop = 0.0;
-  private targetCableDrop = 0.0;
+  private prevCableDropVel = 0.0;
+  private grabStartCableDrop = 0.0;
+  private liftStartCableDrop = 0.0;
+  private loweringSupportSteps = 0;
+  private loweringFirstContactHubY: number | null = null;
+  private loweringStopHubY: number | null = null;
+  private grabStillSteps = 0;
+  private topIdleSettleTimer = 0;
+
   private prongAngles: [number, number, number] = [
     PRONG_IDLE_ANGLE,
     PRONG_IDLE_ANGLE,
     PRONG_IDLE_ANGLE,
   ];
-  private targetProngAngles: [number, number, number] = [
-    PRONG_IDLE_ANGLE,
-    PRONG_IDLE_ANGLE,
-    PRONG_IDLE_ANGLE,
-  ];
+  private prongAngularVelocities: [number, number, number] = [0, 0, 0];
+  private motorTargetAngle = PRONG_IDLE_ANGLE;
+  private motorHoldRatio = 1.0;
+  private motorStiffness = 2800.0;
+  private motorDamping = 220.0;
 
-  // 2-axis spring pendulum sway coupled to gantry acceleration
+  // 2-axis spring pendulum sway coupled to gantry acceleration, contact reactions & load mass
   private swayX = 0;
   private swayZ = 0;
   private swayVelX = 0;
   private swayVelZ = 0;
+  private filteredReactionX = 0;
+  private filteredReactionZ = 0;
 
-  // Phase 1 transitional hold state (replaced by real ClawRig + GripAssist in Phase 2)
-  private heldInstanceId: string | null = null;
-  private heldOffset = new THREE.Vector3(0, -4.5, 0);
+  // Physical grip telemetry & observational slip tracking (zero scripted grip!)
+  private heldInstanceIds: string[] = [];
+  private primaryHeldInstanceId: string | null = null;
   private grabQuality: 'none' | 'solid' | 'unstable' | 'miss' = 'none';
   private gripMargin = 0;
-  private slipHeightDropTrigger: number | null = null;
-  private unstableLiftTime = 0;
+  private activeAnchorCount = 0;
+  private supportedLoadMass = 0;
+  private liftedTrackedIds = new Set<string>();
+  private slipLostTimers = new Map<string, number>();
+
+  private lastStepContacts: ClawStepContacts = {
+    hubTouchingAny: false,
+    hubTouchingPlush: false,
+    upperNeckUpwardHit: false,
+    upwardSupportForce: 0,
+    upwardStaticForce: 0,
+    upwardPlushForce: 0,
+    prongsWithUpwardSupport: 0,
+    horizontalReactionX: 0,
+    horizontalReactionZ: 0,
+    maxProngPenetrationCm: 0,
+    prongPlushContacts: [],
+    contactingPlushIds: new Set<string>(),
+  };
+  private maxObservedProngPenetrationCm = 0;
+  private lastSubstepMs = 0;
 
   // Telemetry & scoring
   private capturedSpeciesIds: PokemonSpeciesId[] = [];
@@ -310,17 +382,42 @@ export class ClawPhysicsWorld {
       NORMALIZED_ALLOWED_LINEAR_ERROR;
     this.world.integrationParameters.normalizedPredictionDistance =
       NORMALIZED_PREDICTION_DISTANCE;
+    this.eventQueue = new RAPIER.EventQueue(true);
 
     this.cabinet = buildCabinetStaticColliders(this.world);
+
+    const initPose = this.computeHubWorldPose();
+    const preset = GRIP_PRESETS[this.gripPreset];
+    this.clawRig = new ClawRig(
+      this.world,
+      initPose.pos,
+      initPose.quat,
+      PRONG_IDLE_ANGLE,
+      preset.tipFriction
+    );
+
     this.generateSettledForSeed(seed);
+    // Warm up query pipeline & sync initial prong angles
+    this.world.step(this.eventQueue);
+    this.drainContactEventsForAudio();
+    this.prongAngles = this.clawRig.readProngAngles();
   }
 
   private generateSettledForSeed(seed: number): void {
     this.clearPourState();
+    this.gripAssist.clearAll();
     clearPlushBodiesFromWorld(this.world, this.records);
     this.records = [];
     this.recordByInstanceId.clear();
     this.colliderToPlush.clear();
+
+    // Park claw assembly well above the cabinet ceiling during pre-settling so falling
+    // plushies can NEVER snag or balance on the stationary claw during pile generation!
+    this.clawRig.resetPose(
+      { x: 0, y: 28.0, z: -18.0 },
+      { x: 0, y: 0, z: 0, w: 1 },
+      PRONG_IDLE_ANGLE
+    );
 
     const gen = generateSettledPile(
       this.world,
@@ -328,91 +425,111 @@ export class ClawPhysicsWorld {
       DEFAULT_PILE_COMPOSITION,
       seed
     );
-    this.currentSeed = seed;
     this.records = gen.records;
+    this.currentSeed = seed;
     this.currentLayout = gen.layout;
+
     for (const rec of this.records) {
       this.recordByInstanceId.set(rec.instanceId, rec);
       for (const col of rec.colliders) {
         this.colliderToPlush.set(col.handle, rec);
       }
     }
+
+    const pose = this.computeHubWorldPose();
+    this.clawRig.resetPose(pose.pos, pose.quat, PRONG_IDLE_ANGLE);
+    this.prongAngles = this.clawRig.readProngAngles();
   }
 
   private clearPourState(): void {
-    this.pouringActive = false;
-    this.pourElapsedSec = 0;
-    this.pourQueue = [];
-    this.pourDampBoostApplied = false;
     if (this.pourSpawnLid) {
       this.cabinet.removeSpawnLid(this.pourSpawnLid);
       this.pourSpawnLid = null;
     }
+    this.pouringActive = false;
+    this.pourElapsedSec = 0;
+    this.pourQueue = [];
+    this.pourDampBoostApplied = false;
+    this.pourMewVerified = false;
+    this.pourMewSecondCheck = false;
+    if (this.ready && this.clawRig) {
+      this.clawRig.setPlushCollisionEnabled(true);
+    }
   }
 
   /**
-   * Starts a live ~2.4s animated pouring sequence (press R) where plushies cascade
-   * visibly into the cabinet in waves and settle naturally before gameplay resumes.
+   * Starts a live animated physical pour from ceiling height (used on interactive R reset).
    */
   private beginAnimatedPour(seed: number): void {
     this.clearPourState();
+    this.gripAssist.clearAll();
     clearPlushBodiesFromWorld(this.world, this.records);
     this.records = [];
     this.recordByInstanceId.clear();
     this.colliderToPlush.clear();
 
     this.currentSeed = seed;
+    this.currentLayout = null;
+    // Park claw cleanly over the front-left chute corner during pouring so falling plushies never clip the claw!
+    this.clawX = CHUTE_DROP_X;
+    this.clawZ = CHUTE_CENTER_Z;
+    this.prevClawX = this.clawX;
+    this.prevClawZ = this.clawZ;
+    this.cableDrop = 0;
+    this.swayX = 0;
+    this.swayZ = 0;
+    this.swayVelX = 0;
+    this.swayVelZ = 0;
+    this.filteredReactionX = 0;
+    this.filteredReactionZ = 0;
+    const parkPose = this.computeHubWorldPose();
+    this.clawRig.resetPose(parkPose.pos, parkPose.quat, PRONG_IDLE_ANGLE);
+    this.clawRig.setPlushCollisionEnabled(false);
+
     const rng = createSeededRng(seed);
-    const canonical = buildCanonicalInstanceSpecs(DEFAULT_PILE_COMPOSITION);
-    const heavy = canonical.filter(
+    const allSpecs = buildCanonicalInstanceSpecs(DEFAULT_PILE_COMPOSITION);
+    const heavy = allSpecs.filter(
       (s) => s.speciesId === 'snorlax' || s.speciesId === 'gengar'
     );
-    const common = canonical.filter(
+    const common = allSpecs.filter(
       (s) =>
         s.speciesId !== 'snorlax' &&
         s.speciesId !== 'gengar' &&
         s.speciesId !== 'mew'
     );
-    const mew = canonical.find((s) => s.speciesId === 'mew');
+    const mew = allSpecs.find((s) => s.speciesId === 'mew');
 
-    // Shuffle common
-    for (let i = common.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      const tmp = common[i];
-      common[i] = common[j];
-      common[j] = tmp;
-    }
-
-    const baseCols = [-10.8, -5.4, 0.0, 5.4, 10.8];
-    const baseRows = [-35.0, -28.6, -22.2, -15.8, -9.6, -3.4];
-    const slots: Array<{ x: number; z: number; front: boolean }> = [];
-    for (const bz of baseRows) {
-      for (const bx of baseCols) {
-        if (isInsideChuteOpeningXZ(bx, bz, 1.5)) continue;
-        if (bx > 9.4 && bz > -5.0) continue;
-        slots.push({ x: bx, z: bz, front: bz >= -23.0 });
+    const shuffle = <T>(arr: T[]): T[] => {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const tmp = arr[i];
+        arr[i] = arr[j];
+        arr[j] = tmp;
       }
-    }
-    for (let i = slots.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      const tmp = slots[i];
-      slots[i] = slots[j];
-      slots[j] = tmp;
-    }
+      return arr;
+    };
+    shuffle(heavy);
+    shuffle(common);
 
     const queue: PendingPourDrop[] = [];
-    const frontSlots = slots.filter((s) => s.front);
-    const otherSlots = slots.filter((s) => !s.front);
 
-    // Park claw cleanly over the front-left Prize Chute corner during live pour
-    // so falling plushies NEVER clip claw prongs or overhead gantry!
-    this.clawX = CHUTE_CENTER_X;
-    this.clawZ = CHUTE_CENTER_Z;
-    this.cableDrop = 0;
+    // Wave 1 (t=0..0.42s): 28 well-spaced base-layer plushies covering the floor evenly (avoiding chute!)
+    const baseCols = [-10.4, -5.2, 0.0, 5.2, 10.4];
+    const baseRows = [-34.6, -28.6, -22.6, -16.6, -10.6, -4.6];
+    const baseSlots: Array<{ x: number; z: number }> = [];
+    for (const z of baseRows) {
+      for (const x of baseCols) {
+        if (isInsideChuteOpeningXZ(x, z, 3.6)) continue;
+        if (x > 9.0 && z > -5.5) continue;
+        baseSlots.push({ x, z });
+      }
+    }
+    shuffle(baseSlots);
+    const frontSlots = baseSlots.filter((s) => s.z >= -20);
+    const otherSlots = baseSlots.filter((s) => s.z < -20);
 
-    // Wave 0-1 (t=0.0..0.32s): Heavy + Tier 1 blanket
-    const tier1Specs = [...heavy, ...common.slice(0, Math.max(0, slots.length - heavy.length))];
-    const tier2Specs = common.slice(Math.max(0, slots.length - heavy.length));
+    const tier1Specs = [...heavy, ...common.slice(0, Math.min(24, baseSlots.length - heavy.length))];
+    const tier2Specs = common.slice(tier1Specs.length - heavy.length);
 
     tier1Specs.forEach((spec, idx) => {
       const isHeavy = spec.speciesId === 'snorlax' || spec.speciesId === 'gengar';
@@ -431,12 +548,12 @@ export class ClawPhysicsWorld {
       });
     });
 
-    // Wave 2-5 (t=0.44..1.16s): Dynamic valley-guided upper mound pouring (resolved at release time)
+    // Wave 2-5 (t=0.44..1.16s): Dynamic valley-guided upper mound pouring
     tier2Specs.forEach((spec, idx) => {
       queue.push({
         releaseTimeSec: 0.44 + Math.floor(idx / 6) * 0.15 + rng() * 0.04,
         spec,
-        targetX: Number.NaN, // NaN signals valley-guided pick at release time!
+        targetX: Number.NaN,
         targetZ: Number.NaN,
         isMew: false,
         quat: sampleRecliningQuaternion(rng, 78, 98, true),
@@ -469,6 +586,7 @@ export class ClawPhysicsWorld {
     this.pourElapsedSec = 0;
     this.pourDampBoostApplied = false;
     this.pourMewVerified = false;
+    this.pourMewSecondCheck = false;
   }
 
   private pickLivePourValley(
@@ -477,7 +595,6 @@ export class ClawPhysicsWorld {
     excludeBody?: RAPIER.RigidBody
   ): { x: number; z: number } {
     if (isMew) {
-      // Pick highest unobstructed rear-center crest spot using 3-pose viewer sightlines
       let bestX = 0;
       let bestZ = -26.8;
       let bestScore = -Infinity;
@@ -487,35 +604,37 @@ export class ClawPhysicsWorld {
         [-12, 4.5, 56],
         [12, 4.5, 56],
       ];
-      for (let gx = -4.5; gx <= 4.5; gx += 1.5) {
-        for (let gz = -29.0; gz <= -25.0; gz += 1.2) {
+      for (let gx = -7.5; gx <= 7.5; gx += 1.5) {
+        for (let gz = -29.0; gz <= -22.6; gz += 1.2) {
           const hit = raycastSurfaceAt(this.world, gx, gz, true, excludeBody);
           const absH = hit.y - CABINET_FLOOR_Y;
-          const targetY = hit.y + 2.3;
           let clearEyes = 0;
-          for (const [ex, ey, ez] of viewerPoses) {
-            const dx = gx - ex;
-            const dy = targetY - ey;
-            const dz = gz - ez;
-            const dist = Math.hypot(dx, dy, dz);
-            const rHit = this.world.castRay(
-              new RAPIER.Ray(
-                { x: ex, y: ey, z: ez },
-                { x: dx / dist, y: dy / dist, z: dz / dist }
-              ),
-              dist - 1.2,
-              true,
-              undefined,
-              plushOnlyFilter,
-              undefined,
-              excludeBody
-            );
-            if (!rHit) clearEyes++;
+          for (const headOffsetY of [1.1, 1.85]) {
+            const targetY = hit.y + headOffsetY;
+            for (const [ex, ey, ez] of viewerPoses) {
+              const dx = gx - ex;
+              const dy = targetY - ey;
+              const dz = gz - ez;
+              const dist = Math.hypot(dx, dy, dz);
+              const rHit = this.world.castRay(
+                new RAPIER.Ray(
+                  { x: ex, y: ey, z: ez },
+                  { x: dx / dist, y: dy / dist, z: dz / dist }
+                ),
+                dist - 0.15,
+                true,
+                undefined,
+                plushOnlyFilter,
+                undefined,
+                excludeBody
+              );
+              if (!rHit) clearEyes++;
+            }
           }
-          const capPen = absH > 4.6 ? (absH - 4.6) * 4.5 : 0;
+          const capPen = absH > 6.2 ? (absH - 6.2) * 5.0 : 0;
           const sc =
-            clearEyes * 6.0 +
-            absH * 1.4 -
+            clearEyes * 12.0 +
+            absH * 2.2 -
             capPen +
             Math.sin(seedIdx * 3.1 + gx) * 0.15;
           if (sc > bestScore) {
@@ -528,18 +647,29 @@ export class ClawPhysicsWorld {
       return { x: bestX, z: bestZ };
     }
 
-    // Dynamic valley scan avoiding chute guard margin, front-right ball, and Snorlax/Gengar tops
     const xs = [-10.5, -6.8, -3.0, 0.8, 4.6, 8.4, 10.6];
     const zs = [-34.0, -29.2, -24.2, -19.2, -14.2, -9.2, -4.4];
     let bestX = 2.0;
     let bestZ = -18.0;
     let bestScore = Infinity;
 
+    const mewRecForValley = this.records.find((r) => r.speciesId === 'mew');
+    const mewPosForValley = mewRecForValley
+      ? mewRecForValley.body.worldCom()
+      : null;
+
     for (const gx of xs) {
       for (const gz of zs) {
-        if (isInsideChuteOpeningXZ(gx, gz, 3.8)) continue;
+        if (isInsideChuteOpeningXZ(gx, gz, 4.2)) continue;
         if (gx > 9.0 && gz > -5.5) continue;
-        const hit = raycastSurfaceAt(this.world, gx, gz, true);
+        // Avoid dropping relocated non-Mew plushies directly on top of Mew
+        if (
+          mewPosForValley &&
+          Math.hypot(gx - mewPosForValley.x, gz - mewPosForValley.z) < 4.5
+        ) {
+          continue;
+        }
+        const hit = raycastSurfaceAt(this.world, gx, gz, true, excludeBody);
         const absH = hit.y - CABINET_FLOOR_Y;
         let heavyPen = 0;
         for (const rec of this.records) {
@@ -567,7 +697,6 @@ export class ClawPhysicsWorld {
     if (!this.pouringActive) return;
     this.pourElapsedSec += dt;
 
-    // Release scheduled plushies from cleanly below the overhead gantry & claw hub
     while (
       this.pourQueue.length > 0 &&
       this.pourQueue[0].releaseTimeSec <= this.pourElapsedSec
@@ -597,7 +726,6 @@ export class ClawPhysicsWorld {
         resolvedTarget.z,
         true
       );
-      // Keep top of every spawned plushie strictly <= +5.0cm (well below gantry rails at +9.4cm)
       const desiredBotY = Math.max(topHit.y + 1.8, -3.2);
       const maxAllowedOriginY = 5.0 - ext.maxY;
       const dropY = Math.min(maxAllowedOriginY, desiredBotY - ext.minY);
@@ -635,17 +763,40 @@ export class ClawPhysicsWorld {
       }
     }
 
-    // Safeguard at t=1.92s: trim any rare live-pour spire (> 6.8cm COM above floor) into
-    // a lower valley, then verify Mew is visibly perched on the rear-center crest!
+    // Safeguard at t=1.92s: trim any rare live-pour spire (> 10.2cm top above floor) or chute intrusion
+    // into a lower valley, then verify Mew is visibly perched on the rear-center crest
     if (!this.pourMewVerified && this.pourElapsedSec >= 1.92) {
       this.pourMewVerified = true;
 
       const tallSpires = this.records
         .filter((r) => r.speciesId !== 'mew')
-        .map((r) => ({ rec: r, h: r.body.worldCom().y - CABINET_FLOOR_Y }))
-        .filter((item) => item.h > 6.75)
-        .sort((a, b) => b.h - a.h)
-        .slice(0, 3);
+        .map((r) => {
+          const pos = r.body.translation();
+          const com = r.body.worldCom();
+          const q = r.body.rotation();
+          const ext = computeRotatedAabbExtents(r.speciesId, {
+            x: q.x,
+            y: q.y,
+            z: q.z,
+            w: q.w,
+          });
+          return {
+            rec: r,
+            topH: pos.y + ext.maxY - CABINET_FLOOR_Y,
+            h: com.y - CABINET_FLOOR_Y,
+            inChuteExcl: isInsideChuteOpeningXZ(
+              com.x,
+              com.z,
+              CHUTE_SPAWN_EXCLUSION_MARGIN + 0.35
+            ),
+          };
+        })
+        .filter((item) => item.inChuteExcl || item.topH > 10.2 || item.h > 6.4)
+        .sort(
+          (a, b) =>
+            Number(b.inChuteExcl) - Number(a.inChuteExcl) || b.topH - a.topH
+        )
+        .slice(0, 5);
       for (let i = 0; i < tallSpires.length; i++) {
         const rec = tallSpires[i].rec;
         const valley = this.pickLivePourValley(
@@ -663,7 +814,7 @@ export class ClawPhysicsWorld {
           true,
           rec.body
         );
-        const dropY = Math.min(4.6 - ext.maxY, topHit.y + 0.55 - ext.minY);
+        const dropY = Math.min(-0.6 - ext.maxY, topHit.y + 0.35 - ext.minY);
         rec.body.setTranslation(
           {
             x: Math.max(
@@ -687,6 +838,7 @@ export class ClawPhysicsWorld {
         rec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
         rec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
         rec.body.wakeUp();
+        this.world.propagateModifiedBodyPositionsToColliders();
       }
 
       const mewRec = this.records.find((r) => r.speciesId === 'mew');
@@ -700,7 +852,7 @@ export class ClawPhysicsWorld {
           !mewVis.found ||
           mewVis.posZ > -22.2 ||
           mewVis.unblockedRays < 6 ||
-          mewVis.occlusionRatio > 0.55
+          mewVis.occlusionRatio > 0.45
         ) {
           const spot = this.pickLivePourValley(
             this.currentSeed + 97,
@@ -708,7 +860,7 @@ export class ClawPhysicsWorld {
             mewRec.body
           );
           const upright = new THREE.Quaternion().setFromEuler(
-            new THREE.Euler(0.45, 0.0, 0.0, 'YXZ')
+            new THREE.Euler(-0.32, 0.0, 0.0, 'YXZ')
           );
           const qObj = {
             x: upright.x,
@@ -724,7 +876,7 @@ export class ClawPhysicsWorld {
             true,
             mewRec.body
           );
-          const dropY = Math.min(4.8 - ext.maxY, topHit.y + 0.55 - ext.minY);
+          const dropY = Math.min(-0.1 - ext.maxY, topHit.y + 0.25 - ext.minY);
           mewRec.body.setTranslation(
             {
               x: spot.x - (ext.minX + ext.maxX) * 0.5,
@@ -736,12 +888,14 @@ export class ClawPhysicsWorld {
           mewRec.body.setRotation(qObj, true);
           mewRec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
           mewRec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          mewRec.body.setLinearDamping(4.2);
+          mewRec.body.setAngularDamping(9.5);
           mewRec.body.wakeUp();
+          this.world.propagateModifiedBodyPositionsToColliders();
         }
       }
     }
 
-    // Gentle damping assist at t=2.05s so live pour converges cleanly BEFORE spawn chimney lifts
     if (!this.pourDampBoostApplied && this.pourElapsedSec >= 2.05) {
       this.pourDampBoostApplied = true;
       for (const rec of this.records) {
@@ -750,13 +904,152 @@ export class ClawPhysicsWorld {
       }
     }
 
-    // Keep chute spawn chimney active until cascade has settled (t >= 2.55s) so zero plushies slump onto rail!
+    // Second pass at t=2.36s after damping settles the mound: trim any residual spire > 10.7 cm
+    // and ensure Mew sits cleanly visible below the 11.4 cm height ceiling before spawn lid lifts
+    if (!this.pourMewSecondCheck && this.pourElapsedSec >= 2.36) {
+      this.pourMewSecondCheck = true;
+      const residualSpires = this.records
+        .filter((r) => r.speciesId !== 'mew')
+        .map((r) => {
+          const pos = r.body.translation();
+          const com = r.body.worldCom();
+          const q = r.body.rotation();
+          const ext = computeRotatedAabbExtents(r.speciesId, {
+            x: q.x,
+            y: q.y,
+            z: q.z,
+            w: q.w,
+          });
+          return {
+            rec: r,
+            topH: pos.y + ext.maxY - CABINET_FLOOR_Y,
+            inChuteExcl: isInsideChuteOpeningXZ(
+              com.x,
+              com.z,
+              CHUTE_SPAWN_EXCLUSION_MARGIN + 0.25
+            ),
+          };
+        })
+        .filter((item) => item.inChuteExcl || item.topH > 10.7)
+        .sort(
+          (a, b) =>
+            Number(b.inChuteExcl) - Number(a.inChuteExcl) || b.topH - a.topH
+        )
+        .slice(0, 4);
+      for (let i = 0; i < residualSpires.length; i++) {
+        const rec = residualSpires[i].rec;
+        const valley = this.pickLivePourValley(
+          this.currentSeed + 419 + i * 29,
+          false,
+          rec.body
+        );
+        const q = rec.body.rotation();
+        const qObj = { x: q.x, y: q.y, z: q.z, w: q.w };
+        const ext = computeRotatedAabbExtents(rec.speciesId, qObj);
+        const topHit = raycastSurfaceAt(
+          this.world,
+          valley.x,
+          valley.z,
+          true,
+          rec.body
+        );
+        const dropY = Math.min(-0.6 - ext.maxY, topHit.y + 0.25 - ext.minY);
+        rec.body.setTranslation(
+          {
+            x: Math.max(
+              -CABINET_HALF_W + 0.4 - ext.minX,
+              Math.min(
+                CABINET_HALF_W - 0.4 - ext.maxX,
+                valley.x - (ext.minX + ext.maxX) * 0.5
+              )
+            ),
+            y: dropY,
+            z: Math.max(
+              -CABINET_DEPTH + 0.4 - ext.minZ,
+              Math.min(
+                CABINET_FRONT_GLASS_Z - 0.4 - ext.maxZ,
+                valley.z - (ext.minZ + ext.maxZ) * 0.5
+              )
+            ),
+          },
+          true
+        );
+        rec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        rec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        rec.body.wakeUp();
+        this.world.propagateModifiedBodyPositionsToColliders();
+      }
+
+      const mewRec = this.records.find((r) => r.speciesId === 'mew');
+      if (mewRec) {
+        const mewPos = mewRec.body.translation();
+        const mewQ = mewRec.body.rotation();
+        const mewExt = computeRotatedAabbExtents('mew', {
+          x: mewQ.x,
+          y: mewQ.y,
+          z: mewQ.z,
+          w: mewQ.w,
+        });
+        const mewTopH = mewPos.y + mewExt.maxY - CABINET_FLOOR_Y;
+        const mewVis = measureMewVisibility(
+          this.world,
+          this.records,
+          this.colliderToPlush
+        );
+        if (
+          !mewVis.found ||
+          mewVis.posZ > -22.2 ||
+          mewVis.unblockedRays < 6 ||
+          mewVis.occlusionRatio > 0.45 ||
+          mewTopH > 11.1
+        ) {
+          const spot = this.pickLivePourValley(
+            this.currentSeed + 313,
+            true,
+            mewRec.body
+          );
+          const upright = new THREE.Quaternion().setFromEuler(
+            new THREE.Euler(-0.32, 0.0, 0.0, 'YXZ')
+          );
+          const qObj = {
+            x: upright.x,
+            y: upright.y,
+            z: upright.z,
+            w: upright.w,
+          };
+          const ext = computeRotatedAabbExtents('mew', qObj);
+          const topHit = raycastSurfaceAt(
+            this.world,
+            spot.x,
+            spot.z,
+            true,
+            mewRec.body
+          );
+          const dropY = Math.min(-0.15 - ext.maxY, topHit.y + 0.25 - ext.minY);
+          mewRec.body.setTranslation(
+            {
+              x: spot.x - (ext.minX + ext.maxX) * 0.5,
+              y: dropY,
+              z: spot.z - (ext.minZ + ext.maxZ) * 0.5,
+            },
+            true
+          );
+          mewRec.body.setRotation(qObj, true);
+          mewRec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          mewRec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          mewRec.body.setLinearDamping(5.0);
+          mewRec.body.setAngularDamping(10.0);
+          mewRec.body.wakeUp();
+          this.world.propagateModifiedBodyPositionsToColliders();
+        }
+      }
+    }
+
     if (this.pourSpawnLid && this.pourElapsedSec >= 2.55) {
       this.cabinet.removeSpawnLid(this.pourSpawnLid);
       this.pourSpawnLid = null;
     }
 
-    // Smoothly return claw from chute park back toward center once cascade settles (t >= 2.25s)
     if (this.pourElapsedSec >= 2.25) {
       const alpha = Math.min(1, dt * 5.0);
       this.clawX += (0 - this.clawX) * alpha;
@@ -782,8 +1075,11 @@ export class ClawPhysicsWorld {
       }
       this.clawX = 0;
       this.clawZ = -18.0;
+      this.prevClawX = 0;
+      this.prevClawZ = -18.0;
       this.currentLayout = serializePileLayout(this.records, this.currentSeed);
       this.pouringActive = false;
+      this.clawRig.setPlushCollisionEnabled(true);
     }
   }
 
@@ -797,6 +1093,9 @@ export class ClawPhysicsWorld {
 
   public setGripPreset(preset: GripPresetId): void {
     this.gripPreset = preset;
+    if (this.ready && this.clawRig) {
+      this.clawRig.setTipFriction(GRIP_PRESETS[preset].tipFriction);
+    }
   }
 
   private setPhase(next: ClawPhase): void {
@@ -806,38 +1105,11 @@ export class ClawPhysicsWorld {
     this.callbacks.onPhaseChange?.(next, this.totalCaptureCount);
   }
 
-  private setUniformProngTarget(angle: number): void {
-    this.targetProngAngles[0] = angle;
-    this.targetProngAngles[1] = angle;
-    this.targetProngAngles[2] = angle;
-  }
-
-  private computePerProngTargets(
-    offsetX: number,
-    offsetZ: number,
-    bodyRadius: number,
-    minHugAngle: number
-  ): [number, number, number] {
-    const targets: [number, number, number] = [
-      minHugAngle,
-      minHugAngle,
-      minHugAngle,
-    ];
-    for (let i = 0; i < 3; i++) {
-      const az = PRONG_AZIMUTHS[i];
-      const ux = Math.cos(az);
-      const uz = -Math.sin(az);
-      const proj = offsetX * ux + offsetZ * uz;
-      const reqRadial = Math.max(0.8, proj + bodyRadius + 0.34);
-      const sinNeeded = (reqRadial - PRONG_HINGE_RADIUS) / PRONG_ARM_LEN;
-      const angle = Math.asin(Math.max(-0.22, Math.min(0.86, sinNeeded)));
-      targets[i] = Math.max(minHugAngle, Math.min(PRONG_OPEN_ANGLE, angle));
-    }
-    return targets;
-  }
-
   public moveGantry(inputX: number, inputZ: number, dtSec: number): void {
     if (this.phase !== 'IDLE') return;
+    if (Math.abs(inputX) > 1e-4 || Math.abs(inputZ) > 1e-4) {
+      this.gantryDrivenInIdle = true;
+    }
     const speed = 15.5;
     this.clawX = Math.max(
       this.bounds.minX,
@@ -851,23 +1123,44 @@ export class ClawPhysicsWorld {
 
   public setClawPosition(x: number, z: number): void {
     if (this.phase !== 'IDLE') return;
-    this.clawX = Math.max(this.bounds.minX, Math.min(this.bounds.maxX, x));
-    this.clawZ = Math.max(this.bounds.minZ, Math.min(this.bounds.maxZ, z));
+    const nx = Math.max(this.bounds.minX, Math.min(this.bounds.maxX, x));
+    const nz = Math.max(this.bounds.minZ, Math.min(this.bounds.maxZ, z));
+    const jump = Math.hypot(nx - this.clawX, nz - this.clawZ);
+    this.clawX = nx;
+    this.clawZ = nz;
+    // Prevent huge artificial kinematic teleport impulse if a test/AI jumps the claw instantaneously
+    if (jump > 0.25 && this.ready && this.clawRig) {
+      this.prevClawX = nx;
+      this.prevClawZ = nz;
+      this.prevGantryVx = 0;
+      this.prevGantryVz = 0;
+      this.swayX = 0;
+      this.swayZ = 0;
+      this.swayVelX = 0;
+      this.swayVelZ = 0;
+      const pose = this.computeHubWorldPose();
+      this.clawRig.resetPose(pose.pos, pose.quat, PRONG_IDLE_ANGLE);
+      this.world.propagateModifiedBodyPositionsToColliders();
+    }
   }
 
   /**
-   * Probes the center and all 3 prong-azimuth perimeter rays under (x, z) so the
-   * transitional Phase 1 claw drop stops cleanly on the top plushie surface without
-   * slicing any prong into adjacent plushies (spec P1-B05 <= 0.3 cm error).
+   * Probes center + 3 prong azimuth rays under (x, z) for HUD reticle / telemetry.
    */
   private queryClawFootprintSurfaceY(x: number, z: number): number {
     let highestY = raycastSurfaceAt(this.world, x, z, true).y;
     for (const az of PRONG_AZIMUTHS) {
       const cx = Math.cos(az);
-      const cz = Math.sin(az);
+      const cz = -Math.sin(az);
       for (const r of [1.45, 2.55]) {
-        const px = Math.max(-CABINET_HALF_W + 0.35, Math.min(CABINET_HALF_W - 0.35, x + cx * r));
-        const pz = Math.max(-CABINET_DEPTH + 0.35, Math.min(CABINET_FRONT_GLASS_Z - 0.35, z + cz * r));
+        const px = Math.max(
+          -CABINET_HALF_W + 0.35,
+          Math.min(CABINET_HALF_W - 0.35, x + cx * r)
+        );
+        const pz = Math.max(
+          -CABINET_DEPTH + 0.35,
+          Math.min(CABINET_FRONT_GLASS_Z - 0.35, z + cz * r)
+        );
         const h = raycastSurfaceAt(this.world, px, pz, true);
         if (h.y > highestY) highestY = h.y;
       }
@@ -876,59 +1169,69 @@ export class ClawPhysicsWorld {
   }
 
   /**
-   * Phase 1 transitional drop: raycasts the full 3-prong footprint over the live physical plush pile
-   * so all 3 prong tips stop cleanly at the top contact surface with <= 0.3 cm error (zero clipping).
+   * Initiates a fully physical drop: opens prongs via revolute motors, lowers hub with
+   * castShape pre-slowdown, and stops purely on real contact support force or floor safety margin.
    */
   public triggerDrop(): boolean {
     if (!this.ready || this.phase !== 'IDLE' || this.pouringActive) return false;
 
-    const footprintSurfaceY = this.queryClawFootprintSurfaceY(
-      this.clawX,
-      this.clawZ
-    );
-    const floorY = getFloorSurfaceY(this.clawZ);
-    const desiredTipY = Math.max(
-      floorY + SAFETY_FLOOR_MARGIN,
-      footprintSurfaceY + 0.04
-    );
-
-    const hubRestY = WINCH_ANCHOR_Y - HUB_REST_OFFSET;
-    const minHubY = desiredTipY + PRONG_MAX_REACH_BELOW_HUB;
-    const maxSafeDrop = Math.max(0.0, hubRestY - minHubY);
-
-    this.targetCableDrop = Math.max(0.0, Math.min(13.5, maxSafeDrop));
     this.dropAttemptCount++;
+    this.gantryDrivenInIdle = false;
     this.grabQuality = 'none';
     this.gripMargin = 0;
-    this.heldInstanceId = null;
-    this.slipHeightDropTrigger = null;
-    this.setUniformProngTarget(PRONG_OPEN_ANGLE);
+    this.heldInstanceIds = [];
+    this.primaryHeldInstanceId = null;
+    this.liftedTrackedIds.clear();
+    this.slipLostTimers.clear();
+    this.gripAssist.clearAll();
+    this.loweringSupportSteps = 0;
+    this.loweringFirstContactHubY = null;
+    this.loweringStopHubY = null;
+    this.grabStillSteps = 0;
+    this.topIdleSettleTimer = 0;
+    this.returnVx = 0;
+    this.returnVz = 0;
+    this.returnHoldTimer = 0;
+    this.motorTargetAngle = PRONG_OPEN_ANGLE;
+    this.motorHoldRatio = 0.85;
     this.setPhase('LOWERING');
     return true;
   }
 
   public resetAllPlushies(opts: { animatePour?: boolean; seed?: number } = {}): void {
     if (!this.ready) return;
-    this.heldInstanceId = null;
-    this.slipHeightDropTrigger = null;
+    this.gripAssist.clearAll();
+    this.heldInstanceIds = [];
+    this.primaryHeldInstanceId = null;
+    this.liftedTrackedIds.clear();
+    this.slipLostTimers.clear();
     this.grabQuality = 'none';
     this.gripMargin = 0;
+    this.activeAnchorCount = 0;
+    this.supportedLoadMass = 0;
     this.capturedSpeciesIds = [];
     this.totalCaptureCount = 0;
     this.lastCapturedId = null;
     this.lastCapturedInstanceId = null;
     this.lastCapturedNameCn = null;
     this.minFloorClearanceObservedCm = 99;
+    this.maxObservedProngPenetrationCm = 0;
     this.cableDrop = 0;
-    this.targetCableDrop = 0;
+    this.prevCableDropVel = 0;
     this.clawX = 0;
     this.clawZ = -18;
+    this.prevClawX = 0;
+    this.prevClawZ = -18;
+    this.prevGantryVx = 0;
+    this.prevGantryVz = 0;
     this.swayX = 0;
     this.swayZ = 0;
     this.swayVelX = 0;
     this.swayVelZ = 0;
-    this.prongAngles = [PRONG_IDLE_ANGLE, PRONG_IDLE_ANGLE, PRONG_IDLE_ANGLE];
-    this.setUniformProngTarget(PRONG_IDLE_ANGLE);
+    this.filteredReactionX = 0;
+    this.filteredReactionZ = 0;
+    this.motorTargetAngle = PRONG_IDLE_ANGLE;
+    this.motorHoldRatio = 0.7;
     this.setPhase('IDLE');
 
     const nextSeed = opts.seed ?? ((this.currentSeed + 104729) >>> 0);
@@ -949,22 +1252,62 @@ export class ClawPhysicsWorld {
   public applyLayout(layout: PileLayout): void {
     if (!this.ready) return;
     this.clearPourState();
-    this.heldInstanceId = null;
-    this.slipHeightDropTrigger = null;
+    this.gripAssist.clearAll();
+    this.heldInstanceIds = [];
+    this.primaryHeldInstanceId = null;
+    this.liftedTrackedIds.clear();
+    this.slipLostTimers.clear();
     this.grabQuality = 'none';
     this.gripMargin = 0;
+    this.activeAnchorCount = 0;
+    this.supportedLoadMass = 0;
     this.capturedSpeciesIds = [];
     this.totalCaptureCount = 0;
     this.lastCapturedId = null;
     this.lastCapturedInstanceId = null;
     this.lastCapturedNameCn = null;
     this.cableDrop = 0;
-    this.targetCableDrop = 0;
+    this.prevCableDropVel = 0;
     this.clawX = 0;
     this.clawZ = -18;
+    this.prevClawX = 0;
+    this.prevClawZ = -18;
+    this.prevGantryVx = 0;
+    this.prevGantryVz = 0;
+    this.gantryDrivenInIdle = false;
+    this.returnVx = 0;
+    this.returnVz = 0;
+    this.returnHoldTimer = 0;
+    this.swayX = 0;
+    this.swayZ = 0;
+    this.swayVelX = 0;
+    this.swayVelZ = 0;
+    this.filteredReactionX = 0;
+    this.filteredReactionZ = 0;
+    this.lastStepContacts = {
+      hubTouchingAny: false,
+      hubTouchingPlush: false,
+      upperNeckUpwardHit: false,
+      upwardSupportForce: 0,
+      upwardStaticForce: 0,
+      upwardPlushForce: 0,
+      prongsWithUpwardSupport: 0,
+      horizontalReactionX: 0,
+      horizontalReactionZ: 0,
+      maxProngPenetrationCm: 0,
+      prongPlushContacts: [],
+      contactingPlushIds: new Set<string>(),
+    };
+    this.motorTargetAngle = PRONG_IDLE_ANGLE;
+    this.motorHoldRatio = 0.7;
+    this.motorStiffness = 2200.0;
+    this.motorDamping = 200.0;
+    this.prongAngularVelocities = [0, 0, 0];
+    this.accumulator = 0;
+    this.loweringSupportSteps = 0;
+    this.grabStillSteps = 0;
     this.setPhase('IDLE');
 
-    // Ensure matching canonical bodies exist
     if (this.records.length !== layout.instances.length) {
       clearPlushBodiesFromWorld(this.world, this.records);
       this.records = [];
@@ -1000,6 +1343,12 @@ export class ClawPhysicsWorld {
     }
 
     applyPileLayoutToRecords(this.records, layout);
+    const pose = this.computeHubWorldPose();
+    this.clawRig.resetPose(pose.pos, pose.quat, PRONG_IDLE_ANGLE);
+    this.world.propagateModifiedBodyPositionsToColliders();
+    this.world.step(this.eventQueue);
+    this.drainContactEventsForAudio();
+    this.prongAngles = this.clawRig.readProngAngles();
     this.currentSeed = layout.seed;
     this.currentLayout = serializePileLayout(this.records, layout.seed);
   }
@@ -1027,6 +1376,45 @@ export class ClawPhysicsWorld {
     ).slice(0, limit);
   }
 
+  public getGrabTelemetry(): ClawGrabTelemetry {
+    return {
+      phase: this.phase,
+      gripPreset: this.gripPreset,
+      gripMargin: Number(this.gripMargin.toFixed(3)),
+      lastGrabQuality: this.grabQuality,
+      heldInstanceIds: [...this.heldInstanceIds],
+      activeAnchorCount: this.activeAnchorCount,
+      prongAngles: [
+        Number(this.prongAngles[0].toFixed(4)),
+        Number(this.prongAngles[1].toFixed(4)),
+        Number(this.prongAngles[2].toFixed(4)),
+      ],
+      prongAngularVelocities: [
+        Number(this.prongAngularVelocities[0].toFixed(3)),
+        Number(this.prongAngularVelocities[1].toFixed(3)),
+        Number(this.prongAngularVelocities[2].toFixed(3)),
+      ],
+      motorMaxTorque: Number(this.clawRig.getLastMotorMaxTorque().toFixed(1)),
+      upwardSupportForce: Number(
+        this.lastStepContacts.upwardSupportForce.toFixed(1)
+      ),
+      horizontalReactionX: Number(
+        this.lastStepContacts.horizontalReactionX.toFixed(1)
+      ),
+      horizontalReactionZ: Number(
+        this.lastStepContacts.horizontalReactionZ.toFixed(1)
+      ),
+      swayX: Number(this.swayX.toFixed(4)),
+      swayZ: Number(this.swayZ.toFixed(4)),
+      maxProngPenetrationCm: Number(
+        this.maxObservedProngPenetrationCm.toFixed(4)
+      ),
+      loweringFirstContactHubY: this.loweringFirstContactHubY,
+      loweringStopHubY: this.loweringStopHubY,
+      lastSubstepMs: Number(this.lastSubstepMs.toFixed(3)),
+    };
+  }
+
   public getDebugRenderBuffers(): {
     vertices: Float32Array;
     colors: Float32Array;
@@ -1044,6 +1432,10 @@ export class ClawPhysicsWorld {
     return count;
   }
 
+  public getRecordsReadonly(): readonly ManagedPlushRecord[] {
+    return this.records;
+  }
+
   /**
    * Re-drops captured plushies from high altitude into the pit (avoiding chute) for long play/race.
    */
@@ -1052,7 +1444,7 @@ export class ClawPhysicsWorld {
     const rng = createSeededRng(seed);
     let restocked = 0;
     for (const rec of this.records) {
-      if (!rec.captured || this.heldInstanceId === rec.instanceId) continue;
+      if (!rec.captured || this.heldInstanceIds.includes(rec.instanceId)) continue;
       let tx = (rng() - 0.5) * 20.0;
       let tz = -33.0 + rng() * 26.0;
       for (let t = 0; t < 8; t++) {
@@ -1080,6 +1472,14 @@ export class ClawPhysicsWorld {
     return restocked;
   }
 
+  /**
+   * Advances physics strictly by 1 fixed substep (exposed for deterministic headless benchmarks).
+   */
+  public stepSingleFixedSubstep(): void {
+    if (!this.ready) return;
+    this.stepFixed(FIXED_DT);
+  }
+
   public step(dtSec: number, _elapsedSec: number): void {
     if (!this.ready) return;
     const clampedDt = Math.min(Math.max(dtSec, 0), 0.05);
@@ -1094,6 +1494,7 @@ export class ClawPhysicsWorld {
   }
 
   private stepFixed(dt: number): void {
+    const t0 = performance.now();
     this.simTimeSec += dt;
     this.phaseTimer += dt;
 
@@ -1102,159 +1503,435 @@ export class ClawPhysicsWorld {
       this.stepLivePour(dt);
     }
 
-    // 2) Update state machine
+    // 2) Update physical state machine using contacts from previous substep
+    const prevCableDrop = this.cableDrop;
     this.updateStateMachine(dt);
+    const cableDropVel = (this.cableDrop - prevCableDrop) / dt;
+    const hubVerticalAccel = -(cableDropVel - this.prevCableDropVel) / dt;
+    this.prevCableDropVel = cableDropVel;
 
-    // 3) Gantry acceleration -> damped 2-axis pendulum sway
-    const vx = (this.clawX - this.prevClawX) / dt;
-    const vz = (this.clawZ - this.prevClawZ) / dt;
-    const ax = (vx - this.prevGantryVx) / dt;
-    const az = (vz - this.prevGantryVz) / dt;
+    // 3) Gantry acceleration + contact horizontal reaction + load inertia -> 2-axis pendulum sway
+    // In IDLE, low-pass filter finite-difference gantry velocity across 120Hz substeps so 60Hz render-frame
+    // moveGantry steps don't alias into canceling +a/-a spikes on alternating substeps.
+    const rawVx = (this.clawX - this.prevClawX) / dt;
+    const rawVz = (this.clawZ - this.prevClawZ) / dt;
+    let ax: number;
+    let az: number;
+    if (this.phase === 'IDLE') {
+      const smoothVx = this.prevGantryVx * 0.68 + rawVx * 0.32;
+      const smoothVz = this.prevGantryVz * 0.68 + rawVz * 0.32;
+      ax = Math.max(-420, Math.min(420, (smoothVx - this.prevGantryVx) / dt));
+      az = Math.max(-420, Math.min(420, (smoothVz - this.prevGantryVz) / dt));
+      this.prevGantryVx = smoothVx;
+      this.prevGantryVz = smoothVz;
+    } else {
+      ax = Math.max(-180, Math.min(180, (rawVx - this.prevGantryVx) / dt));
+      az = Math.max(-180, Math.min(180, (rawVz - this.prevGantryVz) / dt));
+      this.prevGantryVx = rawVx;
+      this.prevGantryVz = rawVz;
+    }
     this.prevClawX = this.clawX;
     this.prevClawZ = this.clawZ;
-    this.prevGantryVx = vx;
-    this.prevGantryVz = vz;
 
-    const kSpring = 26.0;
-    const cDamp = 4.6;
-    const swayAccelZ = -kSpring * this.swayZ - cDamp * this.swayVelZ - ax * 0.0085;
-    const swayAccelX = -kSpring * this.swayX - cDamp * this.swayVelX + az * 0.0085;
-    this.swayVelZ += swayAccelZ * dt;
-    this.swayVelX += swayAccelX * dt;
-    this.swayZ = Math.max(-0.22, Math.min(0.22, this.swayZ + this.swayVelZ * dt));
-    this.swayX = Math.max(-0.22, Math.min(0.22, this.swayX + this.swayVelX * dt));
+    const loadInertiaRatio = 1 + this.supportedLoadMass / 5.5;
+    const kSpring = 26.0 / loadInertiaRatio;
+    // Free-hanging steel cable under active gantry driving in IDLE oscillates naturally
+    // like a real arcade UFO catcher (zeta ~ 0.23, ~8-11 deg swing on abrupt stop);
+    // once descending/gripping/loaded, cable tension & pile contact restore calibrated damping.
+    const freeIdleSwing = this.phase === 'IDLE' && this.gantryDrivenInIdle;
+    const baseDamp = freeIdleSwing ? 2.35 : 5.6;
+    const cDamp = baseDamp / Math.sqrt(loadInertiaRatio);
+    // Gentle reaction during LOWERING (prevents lateral slam into neighbors),
+    // full Newtonian pendulum deflection during GRABBING / LIFTING / RETURNING.
+    const baseReaction = this.phase === 'LOWERING' ? 0.0006 : 0.0044;
+    const reactionScale = baseReaction / loadInertiaRatio;
+    const rxClamped = Math.max(
+      -1200,
+      Math.min(1200, this.lastStepContacts.horizontalReactionX)
+    );
+    const rzClamped = Math.max(
+      -1200,
+      Math.min(1200, this.lastStepContacts.horizontalReactionZ)
+    );
+    this.filteredReactionX = this.filteredReactionX * 0.72 + rxClamped * 0.28;
+    this.filteredReactionZ = this.filteredReactionZ * 0.72 + rzClamped * 0.28;
 
-    // 4) Smooth per-prong articulation
-    const prongLerp = 1 - Math.exp(-dt * 12.5);
-    for (let i = 0; i < 3; i++) {
-      this.prongAngles[i] +=
-        (this.targetProngAngles[i] - this.prongAngles[i]) * prongLerp;
-    }
+    const gantryAccelGain = freeIdleSwing
+      ? 0.095
+      : this.phase === 'IDLE'
+        ? 0.022
+        : 0.0085;
+    // +swayZ swings hub toward +X; +swayX swings hub toward -Z
+    const swayAccelZ =
+      -kSpring * this.swayZ -
+      cDamp * this.swayVelZ -
+      ax * gantryAccelGain +
+      this.filteredReactionX * reactionScale;
+    const swayAccelX =
+      -kSpring * this.swayX -
+      cDamp * this.swayVelX +
+      az * gantryAccelGain -
+      this.filteredReactionZ * reactionScale;
 
-    // 5) Phase 1 transitional hold spring (active only once LIFTING/RETURNING so GRABBING rests cleanly on pile)
-    if (
-      this.heldInstanceId &&
-      (this.phase === 'LIFTING' || this.phase === 'RETURNING')
-    ) {
-      const held = this.recordByInstanceId.get(this.heldInstanceId);
-      if (held && !held.captured) {
-        const hubPos = this.getHubWorldPosition();
-        const isUnstable = this.grabQuality === 'unstable';
-        if (isUnstable && this.phase === 'LIFTING') {
-          this.unstableLiftTime += dt;
+    const maxSwayVel = freeIdleSwing ? 2.6 : 1.6;
+    this.swayVelZ = Math.max(
+      -maxSwayVel,
+      Math.min(maxSwayVel, this.swayVelZ + swayAccelZ * dt)
+    );
+    this.swayVelX = Math.max(
+      -maxSwayVel,
+      Math.min(maxSwayVel, this.swayVelX + swayAccelX * dt)
+    );
+    this.swayZ = Math.max(-0.24, Math.min(0.24, this.swayZ + this.swayVelZ * dt));
+    this.swayX = Math.max(-0.24, Math.min(0.24, this.swayX + this.swayVelX * dt));
+
+    // 4) Drive kinematic hub & revolute prong motors
+    const hubPose = this.computeHubWorldPose();
+    this.clawRig.setNextHubPose(hubPose.pos, hubPose.quat);
+
+    const preset = GRIP_PRESETS[this.gripPreset];
+    const motorTorque =
+      BASE_CLAW_MOTOR_MAX_TORQUE *
+      preset.motorMaxForceScale *
+      this.motorHoldRatio;
+    this.clawRig.setMotorTargets(
+      [this.motorTargetAngle, this.motorTargetAngle, this.motorTargetAngle],
+      motorTorque,
+      this.motorStiffness,
+      this.motorDamping
+    );
+
+    // 5) Apply breakable tangential static-friction GripAssist (strictly bounded impulses!)
+    const assistEnabled =
+      this.phase === 'GRABBING' ||
+      this.phase === 'LIFTING' ||
+      this.phase === 'RETURNING';
+    const gripTelemetry: GripTelemetry = this.gripAssist.step(
+      this.clawRig,
+      this.lastStepContacts.prongPlushContacts,
+      preset,
+      assistEnabled,
+      hubVerticalAccel,
+      dt
+    );
+
+    this.heldInstanceIds = gripTelemetry.heldInstanceIds;
+    this.primaryHeldInstanceId = gripTelemetry.primaryHeldInstanceId;
+    this.activeAnchorCount = gripTelemetry.activeAnchorCount;
+    this.supportedLoadMass = gripTelemetry.supportedLoadMass;
+    if (assistEnabled) {
+      this.gripMargin = gripTelemetry.gripMargin;
+      if (this.phase === 'GRABBING') {
+        if (gripTelemetry.grabQuality !== 'none') {
+          if (
+            gripTelemetry.grabQuality === 'solid' ||
+            (gripTelemetry.grabQuality === 'unstable' &&
+              this.grabQuality !== 'solid') ||
+            this.grabQuality === 'none'
+          ) {
+            this.grabQuality = gripTelemetry.grabQuality;
+          }
         }
-        const slipSagY =
-          isUnstable && this.phase === 'LIFTING'
-            ? -Math.min(0.9, this.unstableLiftTime * 2.2)
-            : 0;
-        const targetX = hubPos.x + this.heldOffset.x;
-        const targetY = hubPos.y + this.heldOffset.y + slipSagY;
-        const targetZ = hubPos.z + this.heldOffset.z;
-
-        const cur = held.body.translation();
-        const vel = held.body.linvel();
-        const kp = 28.0;
-        const kd = 0.84;
-        const nvx = vel.x * kd + (targetX - cur.x) * kp * dt * 18;
-        const nvy = vel.y * kd + (targetY - cur.y) * kp * dt * 18;
-        const nvz = vel.z * kd + (targetZ - cur.z) * kp * dt * 18;
-
-        held.body.setLinvel(
-          {
-            x: Math.max(-45, Math.min(45, nvx)),
-            y: Math.max(-45, Math.min(45, nvy)),
-            z: Math.max(-45, Math.min(45, nvz)),
-          },
-          true
-        );
-
-        const angVel = held.body.angvel();
-        held.body.setAngvel(
-          {
-            x: angVel.x * 0.9,
-            y: angVel.y * 0.92,
-            z: angVel.z * 0.9,
-          },
-          true
-        );
+      } else {
+        // Keep grabQuality strictly consistent with live grip anchors & margin during LIFTING/RETURNING
+        if (this.heldInstanceIds.length === 0 && this.activeAnchorCount === 0) {
+          this.grabQuality = 'miss';
+        } else if (gripTelemetry.grabQuality !== 'none') {
+          this.grabQuality = gripTelemetry.grabQuality;
+        }
       }
+    } else if (this.phase === 'RELEASING' || this.phase === 'IDLE') {
+      this.gripMargin = 0;
     }
 
-    // 6) Step Rapier3D physics world at 120Hz
-    this.world.step();
+    // 6) Step Rapier3D physics world at 120Hz (pure physical resolution — ZERO velocity hacks!)
+    this.world.step(this.eventQueue);
+    this.drainContactEventsForAudio();
 
-    // 7) Check Prize Chute shaft sensor & disable bodies settled in shaft after 0.8s
+    // 7) Read actual physical prong angles, velocities & contact manifolds
+    this.prongAngles = this.clawRig.readProngAngles();
+    this.prongAngularVelocities = this.clawRig.readProngAngularVelocities();
+    this.lastStepContacts = this.clawRig.collectStepContacts(
+      this.colliderToPlush,
+      dt
+    );
+    if (
+      this.lastStepContacts.maxProngPenetrationCm >
+      this.maxObservedProngPenetrationCm
+    ) {
+      this.maxObservedProngPenetrationCm =
+        this.lastStepContacts.maxProngPenetrationCm;
+    }
+
+    // 8) Observational physical slip detection during LIFTING / RETURNING
+    if (this.phase === 'LIFTING' || this.phase === 'RETURNING') {
+      this.checkObservationalSlips(dt);
+    }
+
+    // 9) Check Prize Chute shaft sensor & disable bodies settled in shaft after 0.8s
     this.checkChuteCaptureSensor();
 
-    // 8) Track floor clearance invariant
-    const hubPos = this.getHubWorldPosition();
-    const lowestTipY = this.computeLowestProngTipY(hubPos.y);
+    // 10) Track floor clearance invariant from actual physical prong tips
+    const lowestTipY = this.clawRig.getLowestProngTipY();
     const floorY = getFloorSurfaceY(this.clawZ);
     const clearance = lowestTipY - floorY;
     if (clearance < this.minFloorClearanceObservedCm) {
       this.minFloorClearanceObservedCm = clearance;
     }
+
+    this.lastSubstepMs = performance.now() - t0;
+  }
+
+  private drainContactEventsForAudio(): void {
+    const cb = this.callbacks.onContactImpulse;
+    this.eventQueue.drainCollisionEvents(() => {
+      // Drained each step to keep Rapier event queue empty
+    });
+    this.eventQueue.drainContactForceEvents((ev) => {
+      if (!cb) return;
+      const h1 = ev.collider1();
+      const h2 = ev.collider2();
+      if (this.clawRig.isClawCollider(h1) || this.clawRig.isClawCollider(h2)) {
+        return;
+      }
+      const p1 = this.colliderToPlush.get(h1);
+      const p2 = this.colliderToPlush.get(h2);
+      if (!p1 && !p2) return;
+      const impulseMag = ev.totalForceMagnitude() * FIXED_DT;
+      if (impulseMag < 1.2) return;
+      if (p1 && p2) {
+        cb('plush-plush', impulseMag);
+      } else {
+        cb('plush-cabinet', impulseMag);
+      }
+    });
+  }
+
+  private checkObservationalSlips(dt: number): void {
+    for (const id of [...this.liftedTrackedIds]) {
+      const rec = this.recordByInstanceId.get(id);
+      if (!rec || rec.captured) {
+        this.liftedTrackedIds.delete(id);
+        this.slipLostTimers.delete(id);
+        continue;
+      }
+      const stillInContact =
+        this.lastStepContacts.contactingPlushIds.has(id) ||
+        this.heldInstanceIds.includes(id);
+      if (stillInContact) {
+        this.slipLostTimers.set(id, 0);
+      } else {
+        const lost = (this.slipLostTimers.get(id) ?? 0) + dt;
+        this.slipLostTimers.set(id, lost);
+        const vy = rec.body.linvel().y;
+        if (lost > 0.1 && vy < -5.0) {
+          this.liftedTrackedIds.delete(id);
+          this.slipLostTimers.delete(id);
+          this.callbacks.onSlip?.(rec.speciesId, rec.nameCn, rec.instanceId);
+        }
+      }
+    }
   }
 
   private updateStateMachine(dt: number): void {
+    const preset = GRIP_PRESETS[this.gripPreset];
+
     switch (this.phase) {
       case 'IDLE':
-        this.setUniformProngTarget(PRONG_IDLE_ANGLE);
+        this.clawRig.setOuterLimit(PRONG_MAX_LIMIT_ANGLE);
+        this.motorTargetAngle = PRONG_IDLE_ANGLE;
+        this.motorHoldRatio = 0.7;
+        this.motorStiffness = 2200.0;
+        this.motorDamping = 200.0;
         break;
 
       case 'LOWERING': {
-        const lowerSpeed = 12.6;
-        this.setUniformProngTarget(PRONG_OPEN_ANGLE);
-        if (this.phaseTimer < 0.2) break;
+        // Smooth chrome outer slide during descent + real arcade descent collar stop (0.48 rad):
+        // prongs glide softly inward into crevices around the target waist without ever over-splaying
+        // to 0.70 rad behind neighboring plushies.
+        this.clawRig.setTipFriction(0.08, true);
+        this.clawRig.setOuterLimit(0.55);
+        const opening = this.phaseTimer < 0.22;
+        this.motorTargetAngle = opening ? 0.42 : 0.4;
+        this.motorHoldRatio = opening ? 0.92 : 0.22;
+        this.motorStiffness = opening ? 3200.0 : 560.0;
+        this.motorDamping = opening ? 190.0 : 110.0;
+        if (opening) break;
 
-        this.cableDrop = Math.min(
-          this.targetCableDrop,
-          this.cableDrop + lowerSpeed * dt
-        );
+        const lowestTipY = this.clawRig.getLowestProngTipY();
+        const floorY = getFloorSurfaceY(this.clawZ);
+        const hubPos = this.clawRig.hubBody.translation();
+        // Protect full closed vertical reach so closing prongs near the floor NEVER penetrate the floor
+        const minSafeHubY =
+          floorY + SAFETY_FLOOR_MARGIN + PRONG_MAX_CLOSED_TIP_REACH;
 
-        if (this.cableDrop >= this.targetCableDrop - 0.02) {
-          this.cableDrop = this.targetCableDrop;
-          this.evaluateTransitionalGrab();
-          this.setPhase('GRABBING');
+        const hasHubContact =
+          this.lastStepContacts.hubTouchingAny ||
+          this.lastStepContacts.upperNeckUpwardHit;
+        const hasRigidStaticStop =
+          this.lastStepContacts.upwardStaticForce > CLAW_EQUIV_WEIGHT * 0.4;
+        const hasAllProngsBlocked =
+          this.lastStepContacts.prongsWithUpwardSupport >= 3 &&
+          this.lastStepContacts.upwardPlushForce > CLAW_EQUIV_WEIGHT * 1.15;
+        const hasOverloadCrushStop =
+          this.lastStepContacts.upwardPlushForce > CLAW_EQUIV_WEIGHT * 18.0;
+        const hasSupportContact =
+          hasRigidStaticStop || hasAllProngsBlocked || hasOverloadCrushStop;
+
+        if (hasSupportContact) {
+          if (this.loweringSupportSteps === 0) {
+            this.loweringFirstContactHubY = hubPos.y;
+          }
+          this.loweringSupportSteps++;
+        } else {
+          this.loweringSupportSteps = 0;
+          if (!hasHubContact) {
+            this.loweringFirstContactHubY = null;
+          }
         }
+        if (hasHubContact && this.loweringFirstContactHubY === null) {
+          this.loweringFirstContactHubY = hubPos.y;
+        }
+
+        const hitFloorMargin =
+          hubPos.y <= minSafeHubY + 0.04 ||
+          lowestTipY <= floorY + SAFETY_FLOOR_MARGIN + 0.03;
+        const hitSupportStop =
+          hasHubContact ||
+          hasRigidStaticStop ||
+          this.loweringSupportSteps >= 3 ||
+          hitFloorMargin;
+
+        if (hitSupportStop || this.cableDrop >= 14.2) {
+          this.loweringStopHubY = hubPos.y;
+          if (this.loweringFirstContactHubY === null) {
+            this.loweringFirstContactHubY = hubPos.y;
+          }
+          this.grabStartCableDrop = this.cableDrop;
+          this.grabStillSteps = 0;
+          this.clawRig.setTipFriction(preset.tipFriction);
+          this.motorTargetAngle = PRONG_CLOSE_TARGET_ANGLE;
+          this.motorHoldRatio = 1.0;
+          this.motorStiffness = CLAW_MOTOR_STIFFNESS;
+          this.motorDamping = CLAW_MOTOR_DAMPING;
+          this.setPhase('GRABBING');
+          break;
+        }
+
+        // castShape pre-slowdown within 1.5 cm of surface (12.2 -> 6.0 cm/s)
+        const distToSurface = this.clawRig.predictLoweringDistance(2.0);
+        const lowerSpeed = distToSurface <= 1.5 ? 6.0 : 12.2;
+        const maxAllowedStep = Math.max(
+          0,
+          Math.min(
+            hubPos.y - minSafeHubY,
+            lowestTipY - (floorY + SAFETY_FLOOR_MARGIN)
+          )
+        );
+        this.cableDrop = Math.min(
+          14.2,
+          this.cableDrop + Math.min(lowerSpeed * dt, maxAllowedStep)
+        );
         break;
       }
 
       case 'GRABBING': {
-        if (this.phaseTimer >= 0.48) {
+        this.clawRig.setOuterLimit(PRONG_MAX_LIMIT_ANGLE);
+        this.clawRig.setTipFriction(preset.tipFriction);
+        this.motorTargetAngle = PRONG_CLOSE_TARGET_ANGLE;
+        this.motorHoldRatio = 1.0;
+        this.motorStiffness = CLAW_MOTOR_STIFFNESS;
+        this.motorDamping = CLAW_MOTOR_DAMPING;
+
+        // Gentle optional settle (<= 0.3 cm) if claw isn't bottomed out on hub or floor
+        const hubPosNow = this.clawRig.hubBody.translation();
+        const floorY = getFloorSurfaceY(this.clawZ);
+        const minSafeHubY =
+          floorY + SAFETY_FLOOR_MARGIN + PRONG_MAX_CLOSED_TIP_REACH;
+        if (
+          !this.lastStepContacts.hubTouchingAny &&
+          this.lastStepContacts.upwardSupportForce < CLAW_EQUIV_WEIGHT * 0.2 &&
+          this.cableDrop - this.grabStartCableDrop < 0.28 &&
+          hubPosNow.y > minSafeHubY + 0.15
+        ) {
+          this.cableDrop = Math.min(
+            this.grabStartCableDrop + 0.28,
+            this.cableDrop + 1.8 * dt
+          );
+        }
+
+        const maxProngOmega = Math.max(
+          Math.abs(this.prongAngularVelocities[0]),
+          Math.abs(this.prongAngularVelocities[1]),
+          Math.abs(this.prongAngularVelocities[2])
+        );
+        if (this.phaseTimer >= 0.48 && maxProngOmega < 0.2) {
+          this.grabStillSteps++;
+        } else {
+          this.grabStillSteps = 0;
+        }
+
+        if (this.grabStillSteps >= 6 || this.phaseTimer >= 0.85) {
+          if (this.grabQuality === 'none') {
+            this.grabQuality =
+              this.gripMargin >= 1.25
+                ? 'solid'
+                : this.gripMargin >= 0.9
+                  ? 'unstable'
+                  : 'miss';
+          }
+          this.liftedTrackedIds.clear();
+          this.slipLostTimers.clear();
+          for (const id of this.heldInstanceIds) {
+            this.liftedTrackedIds.add(id);
+          }
+          for (const id of this.lastStepContacts.contactingPlushIds) {
+            this.liftedTrackedIds.add(id);
+          }
+          this.liftStartCableDrop = Math.max(0.5, this.cableDrop);
+          this.topIdleSettleTimer = 0;
           this.setPhase('LIFTING');
         }
         break;
       }
 
       case 'LIFTING': {
-        const liftSpeed = 11.4;
+        // 0.25 s smooth ramp to 11 cm/s (start & top-stop inertia induce genuine sway & test grip!)
+        const ramp = Math.min(1, this.phaseTimer / 0.25);
+        const liftSpeed = 11.0 * ramp;
         this.cableDrop = Math.max(0, this.cableDrop - liftSpeed * dt);
 
-        if (
-          this.heldInstanceId &&
-          this.slipHeightDropTrigger !== null &&
-          this.cableDrop <= this.slipHeightDropTrigger
-        ) {
-          const slipped = this.recordByInstanceId.get(this.heldInstanceId);
-          this.releaseHeldPlush(true);
-          this.setUniformProngTarget(PRONG_IDLE_ANGLE + 0.08);
-          if (slipped) {
-            this.callbacks.onSlip?.(
-              slipped.speciesId,
-              slipped.nameCn,
-              slipped.instanceId
-            );
-          }
-        }
+        // Real UFO catcher solenoid + return spring: as holdRatio eases from 1.0 -> liftHoldRatio,
+        // equilibrium angle shifts gently outward against the passive opening spring
+        const liftProgress = Math.max(
+          0,
+          Math.min(1, 1 - this.cableDrop / Math.max(0.5, this.liftStartCableDrop))
+        );
+        this.motorHoldRatio =
+          1.0 + (preset.liftHoldRatio - 1.0) * liftProgress;
+        // Keep target closed so small plushies (Mew, Pikachu) are never dropped through an open hole;
+        // grip release comes purely from torque-limited solenoid yielding under weight/eccentricity!
+        this.motorTargetAngle =
+          PRONG_CLOSE_TARGET_ANGLE + (1.0 - this.motorHoldRatio) * 0.05;
+        this.motorStiffness =
+          3200.0 * (0.45 + 0.55 * this.motorHoldRatio);
+        this.motorDamping = 440.0;
 
         if (this.cableDrop <= 0.02) {
           this.cableDrop = 0;
-          if (this.heldInstanceId) {
+          const carryingAnything =
+            this.heldInstanceIds.length > 0 ||
+            this.lastStepContacts.contactingPlushIds.size > 0;
+          if (carryingAnything) {
+            this.returnVx = 0;
+            this.returnVz = 0;
+            this.returnHoldTimer = 0;
             this.setPhase('RETURNING');
           } else {
-            this.setUniformProngTarget(PRONG_IDLE_ANGLE);
-            if (this.phaseTimer >= 0.22) {
+            this.motorTargetAngle = PRONG_IDLE_ANGLE;
+            this.motorHoldRatio = 0.7;
+            this.topIdleSettleTimer += dt;
+            if (this.topIdleSettleTimer >= 0.16) {
               this.setPhase('IDLE');
             }
           }
@@ -1263,155 +1940,86 @@ export class ClawPhysicsWorld {
       }
 
       case 'RETURNING': {
-        const returnSpeed = 15.2;
+        // Classic arcade "top-relax": solenoid drops from liftHoldRatio -> topHoldRatio
+        // allowing the passive return spring to ease grip equilibrium slightly outward
+        const topBlend = Math.min(1, this.phaseTimer / 0.1);
+        this.motorHoldRatio =
+          preset.liftHoldRatio +
+          (preset.topHoldRatio - preset.liftHoldRatio) * topBlend;
+        this.motorTargetAngle =
+          PRONG_CLOSE_TARGET_ANGLE + (1.0 - this.motorHoldRatio) * 0.05;
+        this.motorStiffness =
+          3000.0 * (0.38 + 0.62 * this.motorHoldRatio);
+        this.motorDamping = 420.0;
+
         const dx = CHUTE_DROP_X - this.clawX;
         const dz = CHUTE_CENTER_Z - this.clawZ;
         const dist = Math.hypot(dx, dz);
 
-        if (dist <= 0.12) {
+        const maxReturnSpeed = 14.8;
+        const maxReturnAccel = 34.0;
+        const speedNow = Math.hypot(this.returnVx, this.returnVz);
+
+        if (dist <= 0.14 && speedNow <= 1.2) {
           this.clawX = CHUTE_DROP_X;
           this.clawZ = CHUTE_CENTER_Z;
-          if (this.phaseTimer >= 0.2) {
-            this.setUniformProngTarget(PRONG_OPEN_ANGLE);
-            this.releaseHeldPlush(false);
+          this.returnVx = 0;
+          this.returnVz = 0;
+          this.returnHoldTimer += dt;
+          if (this.returnHoldTimer >= 0.22) {
+            this.gripAssist.clearAll();
+            this.motorTargetAngle = PRONG_OPEN_ANGLE;
+            this.motorHoldRatio = 1.1;
             this.scoringWaitTimer = 0;
             this.setPhase('RELEASING');
           }
         } else {
-          const step = Math.min(dist, returnSpeed * dt);
-          this.clawX += (dx / dist) * step;
-          this.clawZ += (dz / dist) * step;
-          this.phaseTimer = 0;
+          // Acceleration-limited arrival velocity profile
+          const stoppingSpeed = Math.sqrt(2 * maxReturnAccel * Math.max(0, dist));
+          const targetSpeed = Math.min(maxReturnSpeed, stoppingSpeed);
+          const dirX = dist > 1e-4 ? dx / dist : 0;
+          const dirZ = dist > 1e-4 ? dz / dist : 0;
+          const desVx = dirX * targetSpeed;
+          const desVz = dirZ * targetSpeed;
+          const dvx = desVx - this.returnVx;
+          const dvz = desVz - this.returnVz;
+          const dvMag = Math.hypot(dvx, dvz);
+          const maxDv = maxReturnAccel * dt;
+          if (dvMag > maxDv && dvMag > 1e-5) {
+            this.returnVx += (dvx / dvMag) * maxDv;
+            this.returnVz += (dvz / dvMag) * maxDv;
+          } else {
+            this.returnVx = desVx;
+            this.returnVz = desVz;
+          }
+          this.clawX += this.returnVx * dt;
+          this.clawZ += this.returnVz * dt;
+          this.returnHoldTimer = 0;
         }
         break;
       }
 
       case 'RELEASING': {
+        this.clawRig.setOuterLimit(PRONG_MAX_LIMIT_ANGLE);
+        this.motorTargetAngle = PRONG_OPEN_ANGLE;
+        this.motorHoldRatio = 1.1;
         this.scoringWaitTimer += dt;
-        if (this.scoringWaitTimer >= 1.5) {
-          this.setUniformProngTarget(PRONG_IDLE_ANGLE);
+        if (this.scoringWaitTimer >= 1.45) {
+          this.motorTargetAngle = PRONG_IDLE_ANGLE;
+          this.motorHoldRatio = 0.7;
           this.setPhase('IDLE');
         }
         break;
       }
 
       case 'SCORING': {
-        this.setUniformProngTarget(PRONG_IDLE_ANGLE);
+        this.motorTargetAngle = PRONG_IDLE_ANGLE;
+        this.motorHoldRatio = 0.7;
         if (this.phaseTimer >= 0.95) {
           this.setPhase('IDLE');
         }
         break;
       }
-    }
-  }
-
-  /**
-   * Phase 1 transitional grab targeting the highest/closest exposed plushie under the claw.
-   * Removed and replaced with pure physical ClawRig + GripAssist in Phase 2.
-   */
-  private evaluateTransitionalGrab(): void {
-    const hubPos = this.getHubWorldPosition();
-    const gripCenterY = hubPos.y - PRONG_MAX_REACH_BELOW_HUB - 0.6;
-
-    let bestRec: ManagedPlushRecord | null = null;
-    let bestScore = Infinity;
-    let bestRadial = Infinity;
-
-    for (const rec of this.records) {
-      if (rec.captured || rec.disabledInShaft) continue;
-      const com = rec.body.worldCom();
-      const spec = PLUSH_CATALOG[rec.speciesId];
-      const effScale = getEffectivePlushScale(rec.speciesId);
-      const effRadius = spec.bodyRadius * effScale;
-
-      const radialDist = Math.hypot(com.x - hubPos.x, com.z - hubPos.z);
-      const vertDist = Math.abs(com.y - gripCenterY);
-      if (radialDist < effRadius + 1.4 && vertDist < 5.2) {
-        // Favor higher/more-exposed plushies directly beneath the claw axis
-        const score = radialDist - com.y * 0.22;
-        if (score < bestScore) {
-          bestScore = score;
-          bestRadial = radialDist;
-          bestRec = rec;
-        }
-      }
-    }
-
-    if (!bestRec) {
-      this.heldInstanceId = null;
-      this.grabQuality = 'miss';
-      this.gripMargin = 0;
-      this.setUniformProngTarget(PRONG_CLOSE_TARGET_ANGLE);
-      return;
-    }
-
-    const spec = PLUSH_CATALOG[bestRec.speciesId];
-    const effScale = getEffectivePlushScale(bestRec.speciesId);
-    const effRadius = spec.bodyRadius * effScale;
-    const massNorm = spec.mass / 2.4;
-    const solidRadius = Math.max(1.05, 1.65 - (massNorm - 1.0) * 0.28);
-    const unstableRadius = solidRadius + 1.15;
-
-    bestRec.body.wakeUp();
-    const t = bestRec.body.translation();
-    const com = bestRec.body.worldCom();
-
-    if (bestRadial <= solidRadius) {
-      this.heldInstanceId = bestRec.instanceId;
-      this.grabQuality = 'solid';
-      this.gripMargin = Math.max(0.35, 1 - bestRadial / solidRadius);
-      this.slipHeightDropTrigger = null;
-      const offX = (t.x - hubPos.x) * 0.28;
-      const offZ = (t.z - hubPos.z) * 0.28;
-      const comToOriginY = t.y - com.y;
-      this.heldOffset.set(
-        offX,
-        Math.min(-3.8, Math.max(-6.4, comToOriginY - 4.4)),
-        offZ
-      );
-      this.targetProngAngles = this.computePerProngTargets(
-        offX,
-        offZ,
-        effRadius * 0.85,
-        0.16
-      );
-    } else if (bestRadial <= unstableRadius) {
-      this.heldInstanceId = bestRec.instanceId;
-      this.grabQuality = 'unstable';
-      this.gripMargin = 0.2;
-      this.unstableLiftTime = 0;
-      this.slipHeightDropTrigger = Math.max(1.5, this.cableDrop - 4.8);
-      const offX = (t.x - hubPos.x) * 0.45;
-      const offZ = (t.z - hubPos.z) * 0.45;
-      this.heldOffset.set(offX, t.y - hubPos.y, offZ);
-      this.targetProngAngles = this.computePerProngTargets(
-        offX,
-        offZ,
-        effRadius * 0.95,
-        0.22
-      );
-    } else {
-      this.heldInstanceId = null;
-      this.grabQuality = 'miss';
-      this.gripMargin = 0;
-      this.setUniformProngTarget(PRONG_CLOSE_TARGET_ANGLE);
-      const nx = (com.x - hubPos.x) / Math.max(0.1, bestRadial);
-      const nz = (com.z - hubPos.z) / Math.max(0.1, bestRadial);
-      bestRec.body.applyImpulse({ x: nx * 18.0, y: 4.5, z: nz * 18.0 }, true);
-    }
-  }
-
-  private releaseHeldPlush(fromSlip: boolean): void {
-    if (!this.heldInstanceId) return;
-    const held = this.recordByInstanceId.get(this.heldInstanceId);
-    this.heldInstanceId = null;
-    this.slipHeightDropTrigger = null;
-    this.gripMargin = 0;
-    if (!held) return;
-
-    held.body.wakeUp();
-    if (fromSlip) {
-      held.body.applyImpulse({ x: 3.2, y: -2.0, z: 1.4 }, true);
     }
   }
 
@@ -1443,6 +2051,7 @@ export class ClawPhysicsWorld {
       if (inSensor) {
         rec.captured = true;
         rec.capturedAtSec = this.simTimeSec;
+        this.liftedTrackedIds.delete(rec.instanceId);
         this.totalCaptureCount++;
         if (!this.capturedSpeciesIds.includes(rec.speciesId)) {
           this.capturedSpeciesIds.push(rec.speciesId);
@@ -1463,28 +2072,36 @@ export class ClawPhysicsWorld {
     }
   }
 
-  private getHubWorldPosition(): { x: number; y: number; z: number } {
+  /**
+   * Computes exact world position & orientation of the Pokeball hub matching
+   * PokemonThemeCabinet.ts's pendulum transform hierarchy to sub-millimeter precision.
+   */
+  private computeHubWorldPose(): {
+    pos: { x: number; y: number; z: number };
+    quat: { x: number; y: number; z: number; w: number };
+  } {
     const armTotal = HUB_REST_OFFSET + this.cableDrop;
+    tmpHubEuler.set(this.swayX, 0, this.swayZ, 'XYZ');
+    tmpHubQuat.setFromEuler(tmpHubEuler);
+    tmpHubOffset.set(0, -armTotal, 0).applyQuaternion(tmpHubQuat);
     return {
-      x: this.clawX + Math.sin(this.swayZ) * armTotal * 0.65,
-      y: WINCH_ANCHOR_Y - HUB_REST_OFFSET - this.cableDrop,
-      z: this.clawZ - Math.sin(this.swayX) * armTotal * 0.65,
+      pos: {
+        x: this.clawX + tmpHubOffset.x,
+        y: WINCH_ANCHOR_Y + tmpHubOffset.y,
+        z: this.clawZ + tmpHubOffset.z,
+      },
+      quat: {
+        x: tmpHubQuat.x,
+        y: tmpHubQuat.y,
+        z: tmpHubQuat.z,
+        w: tmpHubQuat.w,
+      },
     };
   }
 
-  private computeLowestProngTipY(hubWorldY: number): number {
-    let lowest = Infinity;
-    for (let i = 0; i < 3; i++) {
-      const verticalArm = PRONG_ARM_LEN * Math.cos(this.prongAngles[i]);
-      const y = hubWorldY - PRONG_HINGE_DROP - verticalArm - PRONG_TIP_PAD;
-      if (y < lowest) lowest = y;
-    }
-    return lowest;
-  }
-
   public getSnapshot(): ClawSimulationSnapshot {
-    const hubPos = this.getHubWorldPosition();
-    const lowestTipY = this.computeLowestProngTipY(hubPos.y);
+    const hubPos = this.clawRig.hubBody.translation();
+    const lowestTipY = this.clawRig.getLowestProngTipY();
     const surfaceHit = raycastSurfaceAt(
       this.world,
       this.clawX,
@@ -1496,6 +2113,7 @@ export class ClawPhysicsWorld {
       this.clawZ
     );
 
+    const heldSet = new Set(this.heldInstanceIds);
     let escapedPlushCount = 0;
     let sleepingCount = 0;
     let activePlushCount = 0;
@@ -1533,16 +2151,20 @@ export class ClawPhysicsWorld {
         quat: { x: q.x, y: q.y, z: q.z, w: q.w },
         speed,
         captured: rec.captured,
-        held: this.heldInstanceId === rec.instanceId,
+        held: heldSet.has(rec.instanceId),
         sleeping,
         liftHeight,
         surfaceY: surfY,
       });
     }
 
-    const heldRec = this.heldInstanceId
-      ? this.recordByInstanceId.get(this.heldInstanceId) ?? null
+    const primaryHeldRec = this.primaryHeldInstanceId
+      ? this.recordByInstanceId.get(this.primaryHeldInstanceId) ?? null
       : null;
+    const heldSpecies = primaryHeldRec ? primaryHeldRec.speciesId : null;
+    const avgProng =
+      (this.prongAngles[0] + this.prongAngles[1] + this.prongAngles[2]) / 3;
+    const floorY = getFloorSurfaceY(this.clawZ);
 
     return {
       phase: this.phase,
@@ -1554,10 +2176,9 @@ export class ClawPhysicsWorld {
       surfaceYBelowClaw: surfaceHit.y,
       clawFootprintSurfaceY: footprintSurfaceY,
       surfaceNormalBelowClaw: surfaceHit.normal,
-      floorClearanceCm: lowestTipY - getFloorSurfaceY(this.clawZ),
+      floorClearanceCm: lowestTipY - floorY,
       minFloorClearanceObservedCm: this.minFloorClearanceObservedCm,
-      prongAngle:
-        (this.prongAngles[0] + this.prongAngles[1] + this.prongAngles[2]) / 3,
+      prongAngle: avgProng,
       prongAngles: [
         this.prongAngles[0],
         this.prongAngles[1],
@@ -1565,12 +2186,13 @@ export class ClawPhysicsWorld {
       ],
       swayX: this.swayX,
       swayZ: this.swayZ,
-      heldPlushId: heldRec ? heldRec.speciesId : null,
-      heldSpeciesId: heldRec ? heldRec.speciesId : null,
-      heldInstanceIds: heldRec ? [heldRec.instanceId] : [],
+      heldPlushId: heldSpecies,
+      heldSpeciesId: heldSpecies,
+      heldInstanceIds: [...this.heldInstanceIds],
       lastGrabQuality: this.grabQuality,
       gripMargin: this.gripMargin,
       gripPreset: this.gripPreset,
+      activeAnchorCount: this.activeAnchorCount,
       capturedIds: [...this.capturedSpeciesIds],
       capturedSpeciesIds: [...this.capturedSpeciesIds],
       totalCaptureCount: this.totalCaptureCount,
