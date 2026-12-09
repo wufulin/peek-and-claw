@@ -128,12 +128,16 @@ export function attachRaceRoomHub(httpServer) {
     });
   }
 
-  function startRoomMatch(room, customSeed) {
+  function startRoomMatch(room, customSeed, authorLayout = null) {
     if (!room.p1 || !room.p2) return;
     room.matchSeed =
       typeof customSeed === 'number'
         ? customSeed >>> 0
         : Math.floor(100000 + Math.random() * 899999);
+    room.currentLayout =
+      authorLayout && typeof authorLayout === 'object' ? authorLayout : null;
+    room.pendingRematchSeed = null;
+    room.pendingRematchLayout = null;
     room.phase = 'COUNTDOWN';
     room.countdownSec = COUNTDOWN_TOTAL_SEC;
     room.remainingSec = room.durationSec;
@@ -155,6 +159,8 @@ export function attachRaceRoomHub(httpServer) {
       durationSec: room.durationSec,
       laserGuide: room.laserGuide,
       countdownSec: COUNTDOWN_TOTAL_SEC,
+      catalogHash: room.catalogHash || null,
+      layout: room.currentLayout,
     });
   }
 
@@ -304,6 +310,13 @@ export function attachRaceRoomHub(httpServer) {
           phase: 'LOBBY',
           durationSec: sanitizeDuration(Number(msg.durationSec)),
           laserGuide: msg.laserGuide !== false,
+          catalogHash:
+            typeof msg.catalogHash === 'string' && msg.catalogHash.trim()
+              ? msg.catalogHash.trim()
+              : null,
+          currentLayout: null,
+          pendingRematchSeed: null,
+          pendingRematchLayout: null,
           matchSeed: Math.floor(100000 + Math.random() * 899999),
           countdownSec: 0,
           remainingSec: sanitizeDuration(Number(msg.durationSec)),
@@ -354,6 +367,20 @@ export function attachRaceRoomHub(httpServer) {
             type: 'ROOM_ERROR',
             code: 'NOT_FOUND',
             message: `未找到房间 ${code || ''}，请确认 4 位房间码是否正确`,
+          });
+          return;
+        }
+
+        // Strict physics catalog version check: reject mismatched clients before entering room
+        const peerCatalogHash =
+          typeof msg.catalogHash === 'string' && msg.catalogHash.trim()
+            ? msg.catalogHash.trim()
+            : null;
+        if (room.catalogHash && peerCatalogHash !== room.catalogHash) {
+          sendJson(ws, {
+            type: 'ROOM_ERROR',
+            code: 'CATALOG_MISMATCH',
+            message: `版本不一致（物理目录校验 ${peerCatalogHash || '缺失'} ≠ ${room.catalogHash}），请双方刷新至同一版本后重试`,
           });
           return;
         }
@@ -455,7 +482,19 @@ export function attachRaceRoomHub(httpServer) {
           });
           return;
         }
-        startRoomMatch(room, msg.seed);
+        if (
+          room.catalogHash &&
+          typeof msg.catalogHash === 'string' &&
+          msg.catalogHash !== room.catalogHash
+        ) {
+          sendJson(ws, {
+            type: 'ROOM_ERROR',
+            code: 'CATALOG_MISMATCH',
+            message: '房主目录校验异常，请刷新页面后重建房间',
+          });
+          return;
+        }
+        startRoomMatch(room, msg.seed, msg.layout || null);
         return;
       }
 
@@ -465,12 +504,17 @@ export function attachRaceRoomHub(httpServer) {
           me.score.attempts = msg.attempts;
         }
         if (rival?.ws) {
-          sendJson(rival.ws, {
+          const tickPayload = {
             type: 'RIVAL_STATE_TICK',
-            snap: msg.snap,
             statusLine: String(msg.statusLine || ''),
             attempts: me.score.attempts,
-          });
+          };
+          if (msg.qSnap) {
+            tickPayload.qSnap = msg.qSnap;
+          } else if (msg.snap) {
+            tickPayload.snap = msg.snap;
+          }
+          sendJson(rival.ws, tickPayload);
         }
         return;
       }
@@ -512,6 +556,14 @@ export function attachRaceRoomHub(httpServer) {
       if (msg.type === 'REQUEST_REMATCH') {
         if (room.phase !== 'FINISHED') return;
         me.rematchReady = true;
+        if (meta.slot === 'p1') {
+          if (typeof msg.seed === 'number') {
+            room.pendingRematchSeed = msg.seed >>> 0;
+          }
+          if (msg.layout && typeof msg.layout === 'object') {
+            room.pendingRematchLayout = msg.layout;
+          }
+        }
         const p1Ready = Boolean(room.p1?.rematchReady);
         const p2Ready = Boolean(room.p2?.rematchReady);
         broadcastToBoth(room, {
@@ -520,7 +572,11 @@ export function attachRaceRoomHub(httpServer) {
           p2Ready,
         });
         if (p1Ready && p2Ready) {
-          startRoomMatch(room);
+          startRoomMatch(
+            room,
+            room.pendingRematchSeed ?? undefined,
+            room.pendingRematchLayout || null
+          );
         }
         return;
       }

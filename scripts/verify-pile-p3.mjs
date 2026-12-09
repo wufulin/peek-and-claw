@@ -205,13 +205,20 @@ async function main() {
 
     // ==================== Scenario 1 (P3-B05): Slip Over Pile -> Authentic Mid-Air Slip & Scatter ====================
     const slipAttempts = [
-      { offsetX: 1.1, seed: 20261208 },
+      { offsetX: 0.92, seed: 20261208 },
+      { offsetX: 1.12, seed: 20261208 },
+      { offsetX: -0.98, seed: 20261208 },
       { offsetX: 1.32, seed: 20261208 },
-      { offsetX: -1.12, seed: 20261208 },
-      { offsetX: 1.48, seed: 20261208 },
-      { offsetX: 1.15, seed: 4242 },
       { offsetX: -1.18, seed: 4242 },
-      { offsetX: 1.28, seed: 790521 },
+      { offsetX: 0.95, seed: 4242 },
+      { offsetX: 1.15, seed: 4242 },
+      { offsetX: 0.96, seed: 11 },
+      { offsetX: -1.05, seed: 31337 },
+      { offsetX: 1.12, seed: 99991 },
+      { offsetX: -1.15, seed: 123457 },
+      { offsetX: 1.02, seed: 790521 },
+      { offsetX: -0.92, seed: 654321 },
+      { offsetX: 1.22, seed: 654321 },
     ];
     let slipObserved = false;
     let slipShotCaptured = false;
@@ -241,11 +248,10 @@ async function main() {
       }, attempt);
       await page.waitForTimeout(180);
       await page.evaluate(() => window.__PEEK_CLAW__.dropClaw());
-      await waitForPhase(page, 'LIFTING', 9000);
+      await waitForPhase(page, ['LIFTING', 'RETURNING', 'IDLE'], 9000);
 
       let trialSlipped = false;
-      for (let k = 0; k < 85; k++) {
-        await page.waitForTimeout(45);
+      for (let k = 0; k < 180; k++) {
         const st = await page.evaluate((beforeSlip) => {
           const snap = window.__PEEK_CLAW__.getClawSnapshot();
           return {
@@ -262,12 +268,13 @@ async function main() {
           break;
         }
         if (st.phase === 'IDLE') break;
+        await page.waitForTimeout(45);
       }
       await waitForPhase(page, 'IDLE', 15000);
       await page.waitForTimeout(450);
 
       const trialOutcome = await page.evaluate(
-        ({ targetId, capturesBefore, beforePos }) => {
+        ({ targetId, capturesBefore, slipCountBefore, beforePos }) => {
           const snap = window.__PEEK_CLAW__.getClawSnapshot();
           let maxNeighborDispCm = 0;
           for (const p of snap.plushStates) {
@@ -278,13 +285,18 @@ async function main() {
             if (d > maxNeighborDispCm) maxNeighborDispCm = d;
           }
           return {
+            slippedNow: window.__PEEK_CLAW__.getSlipEventCount() > slipCountBefore,
             capturedDelta: snap.totalCaptureCount - capturesBefore,
             maxNeighborDispCm: Number(maxNeighborDispCm.toFixed(3)),
           };
         },
         slipSetup
       );
-      slipOutcome = trialOutcome;
+      if (trialOutcome.slippedNow) trialSlipped = true;
+      slipOutcome = {
+        capturedDelta: trialOutcome.capturedDelta,
+        maxNeighborDispCm: trialOutcome.maxNeighborDispCm,
+      };
       if (trialSlipped && trialOutcome.capturedDelta === 0 && trialOutcome.maxNeighborDispCm >= 0.5) {
         slipObserved = true;
         break;

@@ -132,12 +132,15 @@ interface PeekClawDebugApi {
   setRaceRemainingSec: (sec: number) => void;
   getRaceSnapshot: () => RaceSnapshot;
   isRivalBayLive: () => boolean;
-  // Phase 5B Online 4-Char Room Code PvP hooks
+  // Phase 5B Online 4-Char Room Code PvP & Phase 4 Sync hooks
   setRacerName: (name: string) => void;
   createOnlineRoom: () => Promise<boolean>;
   joinOnlineRoom: (code: string) => Promise<boolean>;
   startOnlineMatch: (seed?: number) => void;
   requestRematch: () => void;
+  getNetSyncStats: () => ReturnType<RaceController['getNetSyncStats']>;
+  getRivalSnapshot: () => ClawSimulationSnapshot | null;
+  getRivalVisualProngAngles: () => [number, number, number];
 }
 
 declare global {
@@ -1017,6 +1020,9 @@ function bootstrap(): void {
     },
     startOnlineMatch: (seed?: number) => raceController.startOnlineMatch(seed),
     requestRematch: () => raceController.triggerRematch(),
+    getNetSyncStats: () => raceController.getNetSyncStats(),
+    getRivalSnapshot: () => raceController.getLastRivalSnapshot(),
+    getRivalVisualProngAngles: () => pokemonCabinet.getRivalVisualProngAngles(),
   };
 
   const startClockMs = performance.now();

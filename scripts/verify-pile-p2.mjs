@@ -152,8 +152,17 @@ async function main() {
       triedIds.push(target.instanceId);
 
       await driveGantryTo(page, target.com.x, target.com.z);
-      // Wait briefly like a real arcade player for the live steel-cable pendulum swing to calm over the target
-      await page.waitForTimeout(480);
+      // Wait like a real arcade player for the live steel-cable pendulum swing to calm (< 0.03 rad) before dropping
+      await page
+        .waitForFunction(
+          () => {
+            const s = window.__PEEK_CLAW__.getClawSnapshot();
+            return s && Math.hypot(s.swayX, s.swayZ) < 0.03;
+          },
+          null,
+          { timeout: 1400 }
+        )
+        .catch(() => {});
       await sampleVisualVsPhysics();
       await page.evaluate(() => window.__PEEK_CLAW__.dropClaw());
 

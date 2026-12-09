@@ -1,6 +1,9 @@
 import type { ClawSimulationSnapshot } from '../physics/ClawPhysicsWorld';
+import type { PileLayout } from '../physics/plush/PileGenerator';
+import { CATALOG_HASH } from '../physics/plush/PlushCatalog';
 import type { CaughtRaceItem, RaceDurationSec, WinReason } from '../race/RaceController';
 import type { PlushRarity } from '../scene/PokemonPlushies';
+import type { QuantizedRivalSnapshot } from './SnapshotCodec';
 
 export interface RoomPeerInfo {
   nickname: string;
@@ -37,6 +40,8 @@ export type ServerRoomMessage =
       durationSec: RaceDurationSec;
       laserGuide: boolean;
       countdownSec: number;
+      catalogHash?: string | null;
+      layout?: PileLayout | null;
     }
   | {
       type: 'CLOCK_TICK';
@@ -47,7 +52,8 @@ export type ServerRoomMessage =
     }
   | {
       type: 'RIVAL_STATE_TICK';
-      snap: ClawSimulationSnapshot;
+      qSnap?: QuantizedRivalSnapshot;
+      snap?: ClawSimulationSnapshot;
       statusLine: string;
       attempts: number;
     }
@@ -205,16 +211,20 @@ export class RoomTransport {
     }
   }
 
-  private sendRaw(payload: Record<string, unknown>): void {
+  private sendRaw(payload: Record<string, unknown>): number {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(payload));
+      const encoded = JSON.stringify(payload);
+      this.ws.send(encoded);
+      return encoded.length;
     }
+    return 0;
   }
 
   public async createRoom(
     nickname: string,
     durationSec: RaceDurationSec,
-    laserGuide: boolean
+    laserGuide: boolean,
+    catalogHash: string = CATALOG_HASH
   ): Promise<boolean> {
     const ok = await this.ensureConnected();
     if (!ok) return false;
@@ -224,6 +234,7 @@ export class RoomTransport {
       nickname,
       durationSec,
       laserGuide,
+      catalogHash,
     });
     return true;
   }
@@ -232,7 +243,11 @@ export class RoomTransport {
     this.sendRaw({ type: 'REGENERATE_CODE' });
   }
 
-  public async joinRoom(roomCode: string, nickname: string): Promise<boolean> {
+  public async joinRoom(
+    roomCode: string,
+    nickname: string,
+    catalogHash: string = CATALOG_HASH
+  ): Promise<boolean> {
     const ok = await this.ensureConnected();
     if (!ok) return false;
     this.sendRaw({
@@ -240,6 +255,7 @@ export class RoomTransport {
       clientId: this.clientId,
       roomCode: roomCode.trim().toUpperCase(),
       nickname,
+      catalogHash,
     });
     return true;
   }
@@ -259,19 +275,23 @@ export class RoomTransport {
     this.sendRaw({ type: 'UPDATE_RULES', ...opts });
   }
 
-  public startMatch(seed?: number): void {
-    this.sendRaw({ type: 'START_MATCH', seed });
+  public startMatch(
+    seed?: number,
+    layout?: PileLayout | null,
+    catalogHash: string = CATALOG_HASH
+  ): void {
+    this.sendRaw({ type: 'START_MATCH', seed, layout: layout ?? null, catalogHash });
   }
 
   public sendStateTick(
-    snap: ClawSimulationSnapshot,
+    qSnap: QuantizedRivalSnapshot,
     statusLine: string,
     clawBusy: boolean,
     attempts: number
-  ): void {
-    this.sendRaw({
+  ): number {
+    return this.sendRaw({
       type: 'STATE_TICK',
-      snap,
+      qSnap,
       statusLine,
       clawBusy,
       attempts,
@@ -295,8 +315,12 @@ export class RoomTransport {
     });
   }
 
-  public requestRematch(): void {
-    this.sendRaw({ type: 'REQUEST_REMATCH' });
+  public requestRematch(seed?: number, layout?: PileLayout | null): void {
+    this.sendRaw({
+      type: 'REQUEST_REMATCH',
+      seed,
+      layout: layout ?? null,
+    });
   }
 
   public debugSetRemainingSec(sec: number): void {

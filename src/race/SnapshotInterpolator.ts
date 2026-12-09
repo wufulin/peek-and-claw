@@ -81,21 +81,30 @@ export class SnapshotInterpolator {
       return c;
     }
 
-    const targetMap = new Map(t.plushStates.map((p) => [p.instanceId, p]));
-    for (const cp of c.plushStates) {
-      const tp = targetMap.get(cp.instanceId);
-      if (!tp) continue;
-      // Snap immediately on restock teleport (> 8 cm jump while unheld)
+    // O(1) integer-index interpolation (zero Map allocation per frame) with 8.0 cm airdrop teleport snap
+    const len = c.plushStates.length;
+    for (let i = 0; i < len; i++) {
+      const cp = c.plushStates[i];
+      let tp = t.plushStates[i];
+      if (!tp || tp.index !== cp.index) {
+        tp = t.plushStates[cp.index];
+        if (!tp || tp.index !== cp.index) continue;
+      }
+
       const jump = Math.hypot(
         tp.pos.x - cp.pos.x,
         tp.pos.y - cp.pos.y,
         tp.pos.z - cp.pos.z
       );
-      if (jump > 8.0 && !tp.held) {
+      const visibilityFlip = cp.visible !== tp.visible || cp.captured !== tp.captured;
+      if ((jump > 8.0 && !tp.held) || (visibilityFlip && jump > 3.0)) {
         cp.pos.x = tp.pos.x;
         cp.pos.y = tp.pos.y;
         cp.pos.z = tp.pos.z;
-        cp.quat = { ...tp.quat };
+        cp.quat.x = tp.quat.x;
+        cp.quat.y = tp.quat.y;
+        cp.quat.z = tp.quat.z;
+        cp.quat.w = tp.quat.w;
       } else {
         cp.pos.x += (tp.pos.x - cp.pos.x) * alpha;
         cp.pos.y += (tp.pos.y - cp.pos.y) * alpha;
@@ -110,9 +119,12 @@ export class SnapshotInterpolator {
       }
       cp.speed = tp.speed;
       cp.captured = tp.captured;
+      cp.disabledInShaft = tp.disabledInShaft;
+      cp.visible = tp.visible;
       cp.held = tp.held;
       cp.sleeping = tp.sleeping;
       cp.liftHeight += (tp.liftHeight - cp.liftHeight) * alpha;
+      cp.lowestHeightAboveFloorCm = tp.lowestHeightAboveFloorCm;
       cp.surfaceY = tp.surfaceY;
     }
 
