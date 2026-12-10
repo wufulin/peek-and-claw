@@ -57,7 +57,7 @@ async function main() {
     );
 
     await page.evaluate(() => {
-      window.__PEEK_CLAW__.setTheme('pokemon');
+      window.__PEEK_CLAW__.setTheme('fluffyland');
       window.__PEEK_CLAW__.setPipVisible(false);
       window.__PEEK_CLAW__.setManualHeadPose(0, 4.5, 56);
       window.__PEEK_CLAW__.setGripPreset('arcade');
@@ -143,7 +143,7 @@ async function main() {
             c.com.x <= 8.0 &&
             c.com.z >= -29.5 &&
             c.com.z <= -7.0 &&
-            c.speciesId !== 'snorlax'
+            c.speciesId !== 'caramel_capybara'
         );
         const fresh = reachable.filter((c) => !triedSet.has(c.instanceId));
         return fresh[0] ?? reachable[0] ?? exposed[0];
@@ -227,8 +227,8 @@ async function main() {
         .filter(
           (c) =>
             c.exposure >= 0.8 &&
-            c.speciesId !== 'snorlax' &&
-            c.speciesId !== 'gengar' &&
+            c.speciesId !== 'caramel_capybara' &&
+            c.speciesId !== 'blueberry_redpanda' &&
             !(c.com.x < -2.6 && c.com.z > -11.2) &&
             c.com.x >= -6.5 &&
             c.com.x <= 6.5 &&
@@ -271,28 +271,26 @@ async function main() {
       await page.evaluate(() => window.__PEEK_CLAW__.setManualHeadPose(0, 5.0, 56));
     }
 
-    // ==================== Scenario: Snorlax heavy grab / slip ====================
-    // Official test seed 31337 places a huge unobstructed Snorlax right at the front-center (2.8, -4.3),
-    // cleanly within claw prong reach from maxZ = -4.75 with zero foreground occlusion!
+    // ==================== Scenario: Caramel Capybara heavy grab / slip ====================
     await page.evaluate(() => {
       window.__PEEK_CLAW__.resetPlushies({ animatePour: false, seed: 31337 });
       window.__PEEK_CLAW__.setManualHeadPose(2.5, 9.0, 44);
     });
     await page.waitForTimeout(260);
-    const snorlaxTarget = await page.evaluate(() => {
-      const exposed = window.__PEEK_CLAW__.getExposedPlushies(60);
-      const frontSnorlax = exposed
-        .filter((c) => c.speciesId === 'snorlax' && c.com.z >= -9.0)
+    const capybaraTarget = await page.evaluate(() => {
+      const exposed = window.__PEEK_CLAW__.getExposedPlushies(96);
+      const frontCapy = exposed
+        .filter((c) => c.speciesId === 'caramel_capybara' && c.com.z >= -18.0)
         .sort((a, b) => b.com.z - a.com.z);
       return (
-        frontSnorlax[0] ??
-        exposed.find((c) => c.speciesId === 'snorlax') ??
+        frontCapy[0] ??
+        exposed.find((c) => c.speciesId === 'caramel_capybara') ??
         null
       );
     });
-    if (snorlaxTarget) {
-      const aimX = Math.max(-9.2, Math.min(9.2, snorlaxTarget.com.x));
-      const aimZ = Math.max(-31.0, Math.min(-4.75, snorlaxTarget.com.z));
+    if (capybaraTarget) {
+      const aimX = Math.max(-9.2, Math.min(9.2, capybaraTarget.com.x));
+      const aimZ = Math.max(-31.0, Math.min(-4.75, capybaraTarget.com.z));
       await driveGantryTo(page, aimX, aimZ);
       await page.waitForTimeout(480);
       await page.evaluate(() => window.__PEEK_CLAW__.dropClaw());
@@ -300,7 +298,7 @@ async function main() {
       await page.waitForTimeout(450);
       await waitForPhase(page, ['LIFTING', 'IDLE'], 9000);
       await page.waitForTimeout(140);
-      await page.screenshot({ path: path.join(OUT_DIR, 'p2-snorlax-slip.png') });
+      await page.screenshot({ path: path.join(OUT_DIR, 'p2-capybara-slip.png') });
       await waitForPhase(page, 'IDLE', 15000);
     }
     await page.evaluate(() => {
@@ -318,7 +316,7 @@ async function main() {
         .filter(
           (c) =>
             c.exposure >= 0.8 &&
-            c.speciesId !== 'snorlax' &&
+            c.speciesId !== 'caramel_capybara' &&
             c.com.x >= 0.5 &&
             c.com.x <= 6.8 &&
             c.com.z >= -16.5 &&
@@ -387,10 +385,10 @@ async function main() {
       return (
         exposed.find(
           (c) =>
-            c.speciesId === 'mew' ||
+            c.speciesId === 'nebula_unicorn' ||
             (c.exposure >= 1.0 &&
-              c.speciesId !== 'snorlax' &&
-              c.speciesId !== 'gengar' &&
+              c.speciesId !== 'caramel_capybara' &&
+              c.speciesId !== 'blueberry_redpanda' &&
               !(c.com.x < -2.6 && c.com.z > -11.2) &&
               c.com.x >= -7.0 &&
               c.com.x <= 7.0 &&

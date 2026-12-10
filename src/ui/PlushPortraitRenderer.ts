@@ -1,8 +1,11 @@
 import * as THREE from 'three';
-import { POKEMON_CAST, createPokemonPlushie } from '../scene/PokemonPlushies';
+import {
+  FLUFFYLAND_CAST,
+  createFluffylandPlushie,
+} from '../scene/FluffylandPlushies';
 
 // Precomputed LUT converting 8-bit linear WebGLRenderTarget bytes -> natural sRGB bytes
-// Balanced exposure (0.94) preserves warm tan/cream contrast on Rowlet & Oshawott without washout!
+// Balanced exposure (0.94) preserves warm velboa/sherpa fabric contrast without washout!
 const LINEAR_TO_SRGB_LUT = new Uint8Array(256);
 for (let i = 0; i < 256; i++) {
   const lin = (i / 255) * 0.94;
@@ -16,12 +19,10 @@ for (let i = 0; i < 256; i++) {
 }
 
 /**
- * Renders crisp studio-lit 3D portrait PNG data URLs for all 9 sculpted Pokémon plushies
+ * Renders crisp studio-lit 3D portrait PNG data URLs for all 9 original Fluffyland plushies
  * using a single offscreen WebGLRenderTarget on the existing renderer (zero extra WebGL contexts!).
- * Uses 2x SSAA (384x384 -> 192x192) with samples: 0 to avoid WebGL2 MSAA readback quirks
- * and applies ACES Filmic + linear-to-sRGB encoding so portraits match the main cabinet vibrancy.
  */
-export function renderPokemonPortraits(
+export function renderFluffylandPortraits(
   renderer: THREE.WebGLRenderer,
   environment: THREE.Texture | null
 ): Map<string, string> {
@@ -71,17 +72,17 @@ export function renderPokemonPortraits(
   const prevClearColor = new THREE.Color();
   renderer.getClearColor(prevClearColor);
 
-  for (const meta of POKEMON_CAST) {
-    const plush = createPokemonPlushie(meta.id);
+  for (const meta of FLUFFYLAND_CAST) {
+    const plush = createFluffylandPlushie(meta.id);
     // Remove ground contact shadow disc from portrait cutout
     const shadow = plush.getObjectByName('contact-shadow');
     if (shadow) plush.remove(shadow);
 
     // Flattering subtle 3/4 portrait pose per character
-    if (meta.id === 'cyndaquil') {
-      plush.rotation.y = 0.52;
-    } else if (meta.id === 'mew') {
-      plush.rotation.y = -0.24;
+    if (meta.id === 'caramel_capybara') {
+      plush.rotation.y = 0.42;
+    } else if (meta.id === 'blueberry_redpanda' || meta.id === 'nebula_unicorn') {
+      plush.rotation.y = -0.28;
     } else {
       plush.rotation.y = -0.18;
     }

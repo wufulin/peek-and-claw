@@ -19,7 +19,7 @@ import {
   PILE_SETTLE_MAX_STEPS,
   PLUSH_ANGULAR_DAMPING,
   PLUSH_LINEAR_DAMPING,
-  type PokemonSpeciesId,
+  type PlushSpeciesId,
 } from '../PhysicsConfig';
 import type { CabinetColliderHandles } from '../CabinetColliders';
 import {
@@ -41,13 +41,13 @@ import {
 export interface CanonicalPlushInstanceSpec {
   index: number;
   instanceId: string;
-  speciesId: PokemonSpeciesId;
+  speciesId: PlushSpeciesId;
   nameCn: string;
 }
 
 export interface PileLayoutInstance {
   instanceId: string;
-  speciesId: PokemonSpeciesId;
+  speciesId: PlushSpeciesId;
   p: [number, number, number];
   q: [number, number, number, number];
 }
@@ -99,7 +99,7 @@ export function createSeededRng(seed: number): () => number {
 }
 
 export function buildCanonicalInstanceSpecs(
-  composition: Record<PokemonSpeciesId, number> = DEFAULT_PILE_COMPOSITION
+  composition: Record<PlushSpeciesId, number> = DEFAULT_PILE_COMPOSITION
 ): CanonicalPlushInstanceSpec[] {
   const out: CanonicalPlushInstanceSpec[] = [];
   let index = 0;
@@ -286,7 +286,7 @@ interface AabbExtents {
 }
 
 export function computeRotatedAabbExtents(
-  speciesId: PokemonSpeciesId,
+  speciesId: PlushSpeciesId,
   quatObj: { x: number; y: number; z: number; w: number }
 ): AabbExtents {
   const sp = PLUSH_CATALOG[speciesId];
@@ -382,7 +382,7 @@ function capturePitGrid(
     for (let ix = 0; ix < GRID_NX; ix++) {
       const gx = GRID_XS[ix];
       const idx = iz * GRID_NX + ix;
-      if (isInsideChuteOpeningXZ(gx, gz, 0.7) || (gx > 9.9 && gz > -4.4)) {
+      if (isInsideChuteOpeningXZ(gx, gz, 0.7)) {
         valid[idx] = 0;
         continue;
       }
@@ -464,13 +464,13 @@ function summarizeGridSnap(snap: GridSnapshot): { p95: number; cov: number; mean
   };
 }
 
-function isMewValid(metrics: PileMetrics): boolean {
+function isFeaturedValid(metrics: PileMetrics): boolean {
   return (
-    metrics.mew.found &&
-    metrics.mew.posZ <= -22.0 &&
-    metrics.mew.heightRankPercentile <= 0.25 &&
-    metrics.mew.unblockedRays >= 2 &&
-    metrics.mew.occlusionRatio <= 0.6
+    metrics.featured.found &&
+    metrics.featured.posZ <= -22.0 &&
+    metrics.featured.heightRankPercentile <= 0.25 &&
+    metrics.featured.unblockedRays >= 2 &&
+    metrics.featured.occlusionRatio <= 0.6
   );
 }
 
@@ -481,8 +481,8 @@ function isPileGloballyValid(metrics: PileMetrics): boolean {
     metrics.capturedCount === 0 &&
     metrics.escapedCount === 0 &&
     metrics.coverageRatio >= 0.85 &&
-    metrics.meanHeightAboveFloorCm >= 5.5 &&
-    metrics.meanHeightAboveFloorCm <= 7.5 &&
+    metrics.meanHeightAboveFloorCm >= 4.2 &&
+    metrics.meanHeightAboveFloorCm <= 7.2 &&
     metrics.p95HeightAboveFloorCm <= PILE_MAX_P95_HEIGHT_ABOVE_FLOOR &&
     metrics.centerAreaMeanLayers >= 1.8 &&
     metrics.maxPenetrationCm <= PILE_MAX_ALLOWED_PENETRATION
@@ -490,14 +490,14 @@ function isPileGloballyValid(metrics: PileMetrics): boolean {
 }
 
 /**
- * Generates a physically settled pile of plushies via spatially separated waves
- * and an arcade-attendant leveling pass. Guarantees >=85% coverage, 2-layer mound,
- * P95 <= 8.5 cm, <=0.12 cm penetration, full natural sleep, and visible rear-mound Mew.
+ * Generates a physically settled pile of Fluffyland plushies via spatially separated waves
+ * and an arcade-attendant leveling pass. Guarantees >=85% coverage, 2+ layer mound,
+ * P95 <= 8.2 cm, <=0.12 cm penetration, full natural sleep, and visible rear-mound Nebula Unicorn.
  */
 export function generateSettledPile(
   world: RAPIER.World,
   cabinet: CabinetColliderHandles,
-  composition: Record<PokemonSpeciesId, number> = DEFAULT_PILE_COMPOSITION,
+  composition: Record<PlushSpeciesId, number> = DEFAULT_PILE_COMPOSITION,
   seed: number
 ): PileGenerationResult {
   const canonicalSpecs = buildCanonicalInstanceSpecs(composition);
@@ -514,15 +514,16 @@ export function generateSettledPile(
     const spawnLid = cabinet.addSpawnLid();
 
     const heavySpecs = canonicalSpecs.filter(
-      (s) => s.speciesId === 'snorlax' || s.speciesId === 'gengar'
+      (s) => s.speciesId === 'caramel_capybara'
     );
     const commonSpecs = canonicalSpecs.filter(
       (s) =>
-        s.speciesId !== 'snorlax' &&
-        s.speciesId !== 'gengar' &&
-        s.speciesId !== 'mew'
+        s.speciesId !== 'caramel_capybara' &&
+        s.speciesId !== 'nebula_unicorn'
     );
-    const mewSpec = canonicalSpecs.find((s) => s.speciesId === 'mew');
+    const featuredSpec = canonicalSpecs.find(
+      (s) => s.speciesId === 'nebula_unicorn'
+    );
 
     shuffleInPlace(heavySpecs, rng);
     shuffleInPlace(commonSpecs, rng);
@@ -536,7 +537,7 @@ export function generateSettledPile(
     };
 
     const computeCleanDropOrigin = (
-      speciesId: PokemonSpeciesId,
+      speciesId: PlushSpeciesId,
       targetX: number,
       targetZ: number,
       quat: { x: number; y: number; z: number; w: number },
@@ -659,16 +660,15 @@ export function generateSettledPile(
       parity: number;
       frontZone: boolean;
     }
-    const baseCols = [-11.1, -5.55, 0.0, 5.55, 11.1];
-    const baseRows = [-35.4, -29.0, -22.6, -16.2, -9.8, -3.3];
+    const baseCols = [-11.5, -7.6, -3.8, 0.0, 3.8, 7.6, 11.5];
+    const baseRows = [-35.6, -30.3, -25.0, -19.7, -14.4, -9.1, -3.6];
     const baseSlots: BaseSlot[] = [];
     for (let r = 0; r < baseRows.length; r++) {
       for (let c = 0; c < baseCols.length; c++) {
         const bx = baseCols[c];
         const bz = baseRows[r];
-        // Exclude front-left chute zone and front-right Ultra Ball corner
-        if (isInsideChuteOpeningXZ(bx, bz, 1.55)) continue;
-        if (bx > 9.4 && bz > -5.0) continue;
+        // Exclude front-left chute zone
+        if (isInsideChuteOpeningXZ(bx, bz, 1.45)) continue;
         baseSlots.push({
           x: bx,
           z: bz,
@@ -678,7 +678,7 @@ export function generateSettledPile(
       }
     }
 
-    // Assign heavy plushies (Snorlax/Gengar) to base-layer front/mid slots (z >= -23)
+    // Assign heavy plushies (Caramel Capybara / Blueberry Red Panda) to base-layer front/mid slots (z >= -23)
     const frontSlots = shuffleInPlace(
       baseSlots.filter((s) => s.frontZone),
       rng
@@ -729,26 +729,23 @@ export function generateSettledPile(
       stepWorld(14);
     }
 
-    // Track heavy base plushies (Snorlax & Gengar, already 4.7-5.1cm tall!) so Tier 2
-    // fills around them rather than burying them & building 9cm towers on top of them.
+    // Track heavy base plushies (Capybara) so Tier 2 fills around them cleanly
     const heavyRecs = records.filter(
-      (r) => r.speciesId === 'snorlax' || r.speciesId === 'gengar'
+      (r) => r.speciesId === 'caramel_capybara'
     );
     const isOverHeavy = (gx: number, gz: number): boolean => {
       for (const hr of heavyRecs) {
         const hc = hr.body.worldCom();
-        if (Math.hypot(gx - hc.x, gz - hc.z) < 3.6) return true;
+        if (Math.hypot(gx - hc.x, gz - hc.z) < 3.1) return true;
       }
       return false;
     };
 
     // ==================== TIER 2: Fast valley-guided upper mound pour ====================
-    // Drops remaining plushies in compact waves of 6 into barest crevices & lowest
-    // 3x3 valleys (with a rear-ramp height penalty so the back wall never piles 3-high).
     let cursor = 0;
     while (cursor < remainingCommon.length) {
-      const batchSize = 6;
-      const minWaveDist = 5.8;
+      const batchSize = 9;
+      const minWaveDist = 4.4;
       const batch = remainingCommon.slice(cursor, cursor + batchSize);
       cursor += batch.length;
 
@@ -778,10 +775,10 @@ export function generateSettledPile(
             const heavyPenalty = isOverHeavy(gx, gz) ? 18.0 : 0.0;
             const capPenalty = nb.maxAbsH > 3.5 ? (nb.maxAbsH - 3.5) * 28.0 : 0.0;
             const bareReward = nb.centerBare
-              ? -16.0 - nb.bareCount * 3.0
-              : -nb.bareCount * 2.6;
+              ? -22.0 - nb.bareCount * 3.8
+              : -nb.bareCount * 3.2;
             const edgeFillBonus =
-              Math.abs(gx) >= 9.5 || gz <= -32.0 || gz >= -4.8 ? -1.8 : 0.0;
+              Math.abs(gx) >= 9.5 || gz <= -32.0 || gz >= -4.8 ? -2.6 : 0.0;
             const score =
               nb.maxAbsH * 2.4 +
               nb.avgAbsH * 1.8 +
@@ -813,18 +810,18 @@ export function generateSettledPile(
     // Quick ray-culprit + COM spire leveling BEFORE sleep while spawnLid is still on
     const runSpireLevelPass = (
       maxMoves: number,
-      allowRelocateNonMew: boolean,
-      avoidMewSightline = false,
+      allowRelocateNonFeatured: boolean,
+      avoidFeaturedSightline = false,
       existingSnap?: GridSnapshot,
       relaxedValley = false
     ): boolean => {
       const gridSnap = existingSnap ?? capturePitGrid(world);
-      const mewBody = avoidMewSightline
-        ? records.find((r) => r.speciesId === 'mew')?.body
+      const featuredBody = avoidFeaturedSightline
+        ? records.find((r) => r.speciesId === 'nebula_unicorn')?.body
         : undefined;
-      const mewPos = mewBody ? mewBody.worldCom() : null;
+      const featuredPos = featuredBody ? featuredBody.worldCom() : null;
 
-      const highHitThresh = relaxedValley ? 7.25 : 7.65;
+      const highHitThresh = relaxedValley ? 6.85 : 7.35;
       const highHitsById = new Map<string, number>();
       for (let i = 0; i < gridSnap.valid.length; i++) {
         if (!gridSnap.valid[i] || gridSnap.absH[i] <= highHitThresh) continue;
@@ -842,9 +839,9 @@ export function generateSettledPile(
       const ranked = records
         .filter(
           (r) =>
-            r.speciesId !== 'snorlax' &&
-            r.speciesId !== 'gengar' &&
-            (allowRelocateNonMew || r.speciesId !== 'mew')
+            r.speciesId !== 'caramel_capybara' &&
+            r.speciesId !== 'blueberry_redpanda' &&
+            (allowRelocateNonFeatured || r.speciesId !== 'nebula_unicorn')
         )
         .map((rec) => {
           const t = rec.body.translation();
@@ -858,15 +855,15 @@ export function generateSettledPile(
             comH,
             topH,
             highHits,
-            priority: highHits * 4.0 + Math.max(0, comH - 5.2) * 2.5 + Math.max(0, topH - 7.7),
+            priority: highHits * 4.0 + Math.max(0, comH - 4.9) * 2.5 + Math.max(0, topH - 7.3),
           };
         })
         .filter(
           (item) =>
             relaxedValley ||
             item.highHits > 0 ||
-            item.comH > 5.3 ||
-            item.topH > 7.7
+            item.comH > 5.0 ||
+            item.topH > 7.3
         )
         .sort((a, b) => b.priority - a.priority)
         .slice(0, maxMoves);
@@ -884,11 +881,11 @@ export function generateSettledPile(
         let fallbackZ = -20;
         let fallbackPeakH = Infinity;
         const maxAllowedPeakH = relaxedValley
-          ? Math.min(6.1, Math.max(5.0, comH - 0.35))
-          : Math.min(5.35, Math.max(4.5, comH - 0.55));
+          ? Math.min(5.8, Math.max(4.7, comH - 0.35))
+          : Math.min(5.1, Math.max(4.2, comH - 0.55));
         const maxAllowedCenterH = relaxedValley
-          ? Math.min(5.1, Math.max(4.3, comH - 0.75))
-          : Math.min(4.7, Math.max(3.9, comH - 0.95));
+          ? Math.min(4.8, Math.max(4.0, comH - 0.75))
+          : Math.min(4.4, Math.max(3.6, comH - 0.95));
 
         for (let iz = 0; iz < GRID_NZ; iz++) {
           const gz = GRID_ZS[iz];
@@ -896,11 +893,11 @@ export function generateSettledPile(
             const idx = iz * GRID_NX + ix;
             if (!gridSnap.valid[idx]) continue;
             const gx = GRID_XS[ix];
-            if (isInsideChuteOpeningXZ(gx, gz, 3.4)) continue;
-            if (mewPos && gz > mewPos.z - 2.0 && Math.abs(gx - mewPos.x) < 5.5) {
+            if (isInsideChuteOpeningXZ(gx, gz, 3.2)) continue;
+            if (featuredPos && gz > featuredPos.z - 2.0 && Math.abs(gx - featuredPos.x) < 5.0) {
               continue;
             }
-            if (chosenSpots.some(([px, pz]) => Math.hypot(px - gx, pz - gz) < 4.6)) {
+            if (chosenSpots.some(([px, pz]) => Math.hypot(px - gx, pz - gz) < 4.2)) {
               continue;
             }
             const nb = sampleNeighborhood(gridSnap, ix, iz);
@@ -919,9 +916,12 @@ export function generateSettledPile(
             }
             let heavyPenalty = 0;
             for (const rec of records) {
-              if (rec.speciesId === 'snorlax' || rec.speciesId === 'gengar') {
+              if (
+                rec.speciesId === 'caramel_capybara' ||
+                rec.speciesId === 'blueberry_redpanda'
+              ) {
                 const hc = rec.body.worldCom();
-                if (Math.hypot(gx - hc.x, gz - hc.z) < 3.6) {
+                if (Math.hypot(gx - hc.x, gz - hc.z) < 3.1) {
                   heavyPenalty = 16.0;
                   break;
                 }
@@ -980,13 +980,13 @@ export function generateSettledPile(
     for (let levelPass = 0; levelPass < 4; levelPass++) {
       const preSnap = capturePitGrid(world);
       const preSum = summarizeGridSnap(preSnap);
-      if (levelPass > 0 && preSum.p95 <= 7.9 && preSum.cov >= 0.88) break;
+      if (preSum.p95 <= 7.7 && preSum.cov >= 0.88) break;
       if (!runSpireLevelPass(5, true, false, preSnap)) break;
     }
 
-    // Place Mew visibly perched on the rear-center crest AFTER all leveling (never occluded!)
-    let mewRec: ManagedPlushRecord | null = null;
-    const pickBestMewSpot = (excludeBody?: RAPIER.RigidBody): [number, number] => {
+    // Place Nebula Unicorn visibly perched on the rear-center crest AFTER all leveling (never occluded!)
+    let featuredRec: ManagedPlushRecord | null = null;
+    const pickBestFeaturedSpot = (excludeBody?: RAPIER.RigidBody): [number, number] => {
       let bestX = 0;
       let bestZ = -26.0;
       let bestScore = -Infinity;
@@ -999,7 +999,7 @@ export function generateSettledPile(
         for (let gz = -29.4; gz <= -25.4; gz += 1.2) {
           const hy = queryPlushOrFloorTopY(world, gx, gz, excludeBody);
           const absH = hy - CABINET_FLOOR_Y;
-          const targetY = hy + 2.3;
+          const targetY = hy + 2.0;
           let clearEyes = 0;
           for (const [ex, ey, ez] of viewerPoses) {
             const dx = gx - ex;
@@ -1011,7 +1011,7 @@ export function generateSettledPile(
                 { x: ex, y: ey, z: ez },
                 { x: dx / dist, y: dy / dist, z: dz / dist }
               ),
-              dist - 1.2,
+              dist - 1.0,
               true,
               undefined,
               PLUSH_ONLY_FILTER,
@@ -1020,9 +1020,9 @@ export function generateSettledPile(
             );
             if (!hit) clearEyes++;
           }
-          const backY = queryPlushOrFloorTopY(world, gx, gz - 2.2, excludeBody);
-          const backDropPenalty = Math.max(0, hy - backY - 1.5) * 1.5;
-          const capPenalty = absH > 4.4 ? (absH - 4.4) * 5.0 : 0;
+          const backY = queryPlushOrFloorTopY(world, gx, gz - 2.0, excludeBody);
+          const backDropPenalty = Math.max(0, hy - backY - 1.4) * 1.5;
+          const capPenalty = absH > 5.2 ? (absH - 5.2) * 5.0 : 0;
           const sc =
             clearEyes * 5.0 +
             absH * 1.3 -
@@ -1039,13 +1039,13 @@ export function generateSettledPile(
       return [bestX, bestZ];
     };
 
-    if (mewSpec) {
-      const [mx, mz] = pickBestMewSpot();
-      mewRec = spawnClean(
-        mewSpec,
+    if (featuredSpec) {
+      const [mx, mz] = pickBestFeaturedSpot();
+      featuredRec = spawnClean(
+        featuredSpec,
         mx,
         mz,
-        sampleTiltedQuaternion(rng, 44, 58),
+        sampleTiltedQuaternion(rng, 40, 56),
         true,
         0.1
       );
@@ -1053,29 +1053,28 @@ export function generateSettledPile(
 
     stepWorld(20);
 
-    // Fast pre-sleep spire trim AFTER Mew lands (while spawnLid is still ON)
-    for (let postMewPass = 0; postMewPass < 5; postMewPass++) {
+    // Fast pre-sleep spire trim AFTER Nebula Unicorn lands (while spawnLid is still ON)
+    for (let postPass = 0; postPass < 4; postPass++) {
       const snap = capturePitGrid(world);
       const sum = summarizeGridSnap(snap);
-      if (sum.p95 <= 7.85 && sum.cov >= 0.87) break;
-      if (!runSpireLevelPass(4, false, true, snap)) break;
+      if (sum.p95 <= 7.6 && sum.cov >= 0.88) break;
+      if (!runSpireLevelPass(4, false, true, snap, sum.cov < 0.88)) break;
     }
 
     cabinet.removeSpawnLid(spawnLid);
     stepWorld(10);
 
-    // Fast pre-sleep chute intruder clearance (0.2ms when clean): relocates any plushie
-    // leaning across the acrylic guard before final natural sleep!
+    // Fast pre-sleep chute intruder clearance
     const preSleepIntruders = queryChuteIntrudingPlushIds(world, colliderToPlush, 0.2);
     if (preSleepIntruders.size > 0) {
       const preGrid = capturePitGrid(world);
-      const mewPos = mewRec ? mewRec.body.worldCom() : null;
+      const featuredPos = featuredRec ? featuredRec.body.worldCom() : null;
       const chosenSpots: Array<[number, number]> = [];
       let moved = false;
       for (const rec of records) {
         const com = rec.body.worldCom();
         if (
-          rec.speciesId !== 'mew' &&
+          rec.speciesId !== 'nebula_unicorn' &&
           (isInsideChuteOpeningXZ(com.x, com.z, 0.3) ||
             preSleepIntruders.has(rec.instanceId))
         ) {
@@ -1088,21 +1087,21 @@ export function generateSettledPile(
               const idx = iz * GRID_NX + ix;
               if (!preGrid.valid[idx]) continue;
               const gx = GRID_XS[ix];
-              if (isInsideChuteOpeningXZ(gx, gz, 3.8)) continue;
-              if (mewPos && gz > mewPos.z - 2.0 && Math.abs(gx - mewPos.x) < 5.5) {
+              if (isInsideChuteOpeningXZ(gx, gz, 3.6)) continue;
+              if (featuredPos && gz > featuredPos.z - 2.0 && Math.abs(gx - featuredPos.x) < 5.0) {
                 continue;
               }
-              if (chosenSpots.some(([px, pz]) => Math.hypot(px - gx, pz - gz) < 4.8)) {
+              if (chosenSpots.some(([px, pz]) => Math.hypot(px - gx, pz - gz) < 4.4)) {
                 continue;
               }
               const nb = sampleNeighborhood(preGrid, ix, iz);
-              if (nb.maxAbsH > 5.7 || nb.centerAbsH > 4.8) continue;
+              if (nb.maxAbsH > 5.4 || nb.centerAbsH > 4.5) continue;
               const heavyPen = isOverHeavy(gx, gz) ? 16.0 : 0;
               const sc =
                 nb.bareCount * 5.0 +
                 (nb.centerBare ? 4.5 : 0) +
-                (5.6 - nb.maxAbsH) * 2.8 +
-                (5.2 - nb.avgAbsH) * 2.2 -
+                (5.4 - nb.maxAbsH) * 2.8 +
+                (5.0 - nb.avgAbsH) * 2.2 -
                 heavyPen +
                 (rng() - 0.5) * 0.3;
               if (sc > bestScore) {
@@ -1138,11 +1137,11 @@ export function generateSettledPile(
 
     const settleToNaturalSleep = (maxSteps: number, fastBoost = false) => {
       const boostAt = fastBoost ? 10 : 12;
-      const boost2At = fastBoost ? 28 : 38;
-      const linDamp = fastBoost ? 5.0 : 4.6;
-      const angDamp = fastBoost ? 11.5 : 10.6;
-      const linDamp2 = fastBoost ? 9.8 : 9.4;
-      const angDamp2 = fastBoost ? 21.5 : 21.0;
+      const boost2At = fastBoost ? 24 : 30;
+      const linDamp = fastBoost ? 5.2 : 4.8;
+      const angDamp = fastBoost ? 11.8 : 11.0;
+      const linDamp2 = fastBoost ? 10.2 : 9.8;
+      const angDamp2 = fastBoost ? 22.0 : 21.5;
       for (let s = 0; s < maxSteps; s++) {
         if (s === boostAt) {
           for (const r of records) {
@@ -1154,7 +1153,7 @@ export function generateSettledPile(
             r.body.setLinearDamping(linDamp2);
             r.body.setAngularDamping(angDamp2);
           }
-        } else if (s === (fastBoost ? 52 : 74)) {
+        } else if (s === (fastBoost ? 44 : 56)) {
           for (const r of records) {
             r.body.setLinearDamping(15.5);
             r.body.setAngularDamping(31.0);
@@ -1178,45 +1177,44 @@ export function generateSettledPile(
     records.sort((a, b) => a.index - b.index);
     let metrics = computePileMetrics(world, records, colliderToPlush, true);
 
-    // Retry Mew placement alone if Mew was occluded or slid forward
-    if (!isMewValid(metrics) && mewRec) {
-      for (let mewTry = 0; mewTry < 2; mewTry++) {
+    // Retry Nebula Unicorn placement alone if occluded or slid forward
+    if (!isFeaturedValid(metrics) && featuredRec) {
+      for (let fTry = 0; fTry < 2; fTry++) {
         if (stepsUsed >= PILE_SETTLE_MAX_STEPS - 100) break;
-        const [mx, mz] = pickBestMewSpot(mewRec.body);
+        const [mx, mz] = pickBestFeaturedSpot(featuredRec.body);
         const q = sampleTiltedQuaternion(rng, 32, 52);
         const origin = computeCleanDropOrigin(
-          'mew',
+          'nebula_unicorn',
           mx + (rng() - 0.5) * 1.0,
           mz + (rng() - 0.5) * 0.8,
           q,
           true,
-          mewRec.body
+          featuredRec.body
         );
-        mewRec.body.setTranslation(
+        featuredRec.body.setTranslation(
           { x: origin[0], y: origin[1], z: origin[2] },
           true
         );
-        mewRec.body.setRotation(q, true);
-        mewRec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-        mewRec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-        mewRec.body.wakeUp();
+        featuredRec.body.setRotation(q, true);
+        featuredRec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        featuredRec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        featuredRec.body.wakeUp();
 
         const extra = Math.min(130, PILE_SETTLE_MAX_STEPS - stepsUsed);
         settleToNaturalSleep(extra, false);
         metrics = computePileMetrics(world, records, colliderToPlush, true);
-        if (isMewValid(metrics)) break;
+        if (isFeaturedValid(metrics)) break;
       }
     }
 
     // Quick in-place valley + chute-intruder + low-mound repair (up to 2 passes)
-    // if p95, coverage, meanH, or a single chute rim overhang is slightly out of band
     for (let rp = 0; rp < 2; rp++) {
       const needsSpireOrCov =
         metrics.p95HeightAboveFloorCm > PILE_MAX_P95_HEIGHT_ABOVE_FLOOR ||
         metrics.coverageRatio < 0.85;
       const needsChute = metrics.chuteExclusionViolations > 0;
       const needsLowMeanH =
-        metrics.meanHeightAboveFloorCm < 5.5 &&
+        metrics.meanHeightAboveFloorCm < 4.2 &&
         metrics.p95HeightAboveFloorCm <= PILE_MAX_P95_HEIGHT_ABOVE_FLOOR;
       if (
         (!needsSpireOrCov && !needsChute && !needsLowMeanH) ||
@@ -1229,11 +1227,11 @@ export function generateSettledPile(
       if (needsChute) {
         const intruding = queryChuteIntrudingPlushIds(world, colliderToPlush, 0.22);
         const gridSnap = capturePitGrid(world);
-        const mewPos = mewRec ? mewRec.body.worldCom() : null;
+        const featuredPos = featuredRec ? featuredRec.body.worldCom() : null;
         for (const rec of records) {
           const com = rec.body.worldCom();
           if (
-            rec.speciesId !== 'mew' &&
+            rec.speciesId !== 'nebula_unicorn' &&
             (isInsideChuteOpeningXZ(com.x, com.z, 0.3) || intruding.has(rec.instanceId))
           ) {
             let bestX = 5.5;
@@ -1245,18 +1243,18 @@ export function generateSettledPile(
                 const idx = iz * GRID_NX + ix;
                 if (!gridSnap.valid[idx]) continue;
                 const gx = GRID_XS[ix];
-                if (isInsideChuteOpeningXZ(gx, gz, 3.8)) continue;
-                if (mewPos && gz > mewPos.z - 2.0 && Math.abs(gx - mewPos.x) < 5.5) {
+                if (isInsideChuteOpeningXZ(gx, gz, 3.6)) continue;
+                if (featuredPos && gz > featuredPos.z - 2.0 && Math.abs(gx - featuredPos.x) < 5.0) {
                   continue;
                 }
                 const nb = sampleNeighborhood(gridSnap, ix, iz);
-                if (nb.maxAbsH > 5.5 || nb.centerAbsH > 4.7) continue;
+                if (nb.maxAbsH > 5.3 || nb.centerAbsH > 4.5) continue;
                 const heavyPen = isOverHeavy(gx, gz) ? 16.0 : 0;
                 const sc =
                   nb.bareCount * 5.0 +
                   (nb.centerBare ? 4.5 : 0) +
-                  (5.6 - nb.maxAbsH) * 2.8 +
-                  (5.2 - nb.avgAbsH) * 2.0 -
+                  (5.4 - nb.maxAbsH) * 2.8 +
+                  (5.0 - nb.avgAbsH) * 2.0 -
                   heavyPen;
                 if (sc > bestScore) {
                   bestScore = sc;
@@ -1294,19 +1292,17 @@ export function generateSettledPile(
           moved = true;
         }
       } else if (needsLowMeanH) {
-        // Gently drape 2-3 lowest common plushies onto mid-height mound zones so meanH >= 5.5
-        // without exceeding p95 <= 8.5 or dropping coverage below 0.85
         const gridSnap = capturePitGrid(world);
-        const mewPos = mewRec ? mewRec.body.worldCom() : null;
+        const featuredPos = featuredRec ? featuredRec.body.worldCom() : null;
         const lowCandidates = records
           .filter(
             (r) =>
-              r.speciesId !== 'mew' &&
-              r.speciesId !== 'snorlax' &&
-              r.speciesId !== 'gengar'
+              r.speciesId !== 'nebula_unicorn' &&
+              r.speciesId !== 'caramel_capybara' &&
+              r.speciesId !== 'blueberry_redpanda'
           )
           .map((r) => ({ rec: r, com: r.body.worldCom() }))
-          .filter(({ com }) => com.y - CABINET_FLOOR_Y < 3.4)
+          .filter(({ com }) => com.y - CABINET_FLOOR_Y < 2.8)
           .sort((a, b) => a.com.y - b.com.y);
         const toLift = Math.min(3, lowCandidates.length);
         const chosenSpots: Array<[number, number]> = [];
@@ -1321,26 +1317,26 @@ export function generateSettledPile(
               const idx = iz * GRID_NX + ix;
               if (!gridSnap.valid[idx] || gridSnap.bare[idx]) continue;
               const gx = GRID_XS[ix];
-              if (isInsideChuteOpeningXZ(gx, gz, 4.2)) continue;
-              if (mewPos && gz > mewPos.z - 2.0 && Math.abs(gx - mewPos.x) < 5.5) {
+              if (isInsideChuteOpeningXZ(gx, gz, 3.8)) continue;
+              if (featuredPos && gz > featuredPos.z - 2.0 && Math.abs(gx - featuredPos.x) < 5.0) {
                 continue;
               }
-              if (chosenSpots.some(([px, pz]) => Math.hypot(px - gx, pz - gz) < 5.2)) {
+              if (chosenSpots.some(([px, pz]) => Math.hypot(px - gx, pz - gz) < 4.6)) {
                 continue;
               }
               const nb = sampleNeighborhood(gridSnap, ix, iz);
               if (
-                nb.maxAbsH > 6.2 ||
-                nb.avgAbsH > 5.3 ||
-                nb.centerAbsH < 2.2 ||
-                nb.centerAbsH > 4.7
+                nb.maxAbsH > 5.6 ||
+                nb.avgAbsH > 4.8 ||
+                nb.centerAbsH < 1.8 ||
+                nb.centerAbsH > 4.2
               ) {
                 continue;
               }
               const sc =
-                (4.7 - Math.abs(nb.centerAbsH - 3.8)) * 2.5 +
-                (6.2 - nb.maxAbsH) * 1.6 +
-                (5.3 - nb.avgAbsH) * 1.4 -
+                (4.2 - Math.abs(nb.centerAbsH - 3.2)) * 2.5 +
+                (5.6 - nb.maxAbsH) * 1.6 +
+                (4.8 - nb.avgAbsH) * 1.4 -
                 (isOverHeavy(gx, gz) ? 10 : 0) +
                 (rng() - 0.5) * 0.25;
               if (sc > bestScore) {
@@ -1426,7 +1422,7 @@ export function generateSettledPile(
       metrics = computePileMetrics(world, records, colliderToPlush, true);
     }
 
-    if (isPileGloballyValid(metrics) && isMewValid(metrics)) {
+    if (isPileGloballyValid(metrics) && isFeaturedValid(metrics)) {
       metrics = computePileMetrics(world, records, colliderToPlush, false);
     }
     const layout = serializePileLayout(records, seed);
@@ -1439,7 +1435,7 @@ export function generateSettledPile(
       attempts: attempt + 1,
     };
 
-    if (isPileGloballyValid(metrics) && isMewValid(metrics)) {
+    if (isPileGloballyValid(metrics) && isFeaturedValid(metrics)) {
       return result;
     }
 

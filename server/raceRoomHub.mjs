@@ -325,7 +325,7 @@ export function attachRaceRoomHub(httpServer) {
           lastTickAtMs: Date.now(),
           p1: {
             clientId,
-            nickname: sanitizeName(msg.nickname, '真新镇小智'),
+            nickname: sanitizeName(msg.nickname, '绒绒玩家'),
             ws,
             disconnectedAt: 0,
             clawBusy: false,
@@ -427,7 +427,7 @@ export function attachRaceRoomHub(httpServer) {
         detachSocketFromCurrentRoom(ws);
         room.p2 = {
           clientId,
-          nickname: sanitizeName(msg.nickname, '洗翠小茂'),
+          nickname: sanitizeName(msg.nickname, '糖霜选手'),
           ws,
           disconnectedAt: 0,
           clawBusy: false,
@@ -528,8 +528,8 @@ export function attachRaceRoomHub(httpServer) {
           me.score.attempts = msg.attempts;
         }
         const item = {
-          id: String(msg.plushId || 'pikachu'),
-          nameCn: String(msg.nameCn || '宝可梦'),
+          id: String(msg.plushId || 'honey_bear'),
+          nameCn: String(msg.nameCn || '毛绒玩偶'),
           rarity:
             msg.rarity === 'legendary' || msg.rarity === 'rare'
               ? msg.rarity

@@ -279,7 +279,14 @@ async function testLoweringStopAccuracy(world: ClawPhysicsWorld) {
 async function testSingleProngNudge() {
   await RAPIER.init();
   const rng = createSeededRng(20260205);
-  const speciesPool = ['pikachu', 'eevee', 'rowlet', 'oshawott', 'piplup', 'cyndaquil'] as const;
+  const speciesPool = [
+    'honey_bear',
+    'cream_bunny',
+    'peach_shiba',
+    'berry_cat',
+    'seasalt_penguin',
+    'yuzu_duck',
+  ] as const;
   let nudgedCount = 0;
   const trials = 20;
 
@@ -300,16 +307,15 @@ async function testSingleProngNudge() {
     const startCom = { ...body.worldCom() };
     const startQ = { ...body.rotation() };
 
-    // Position claw offset opposite Prong 0's azimuth (-30 deg) by ~2.55 cm so ONLY Prong 0
-    // reaches across the plushie's flank while Prongs 1 & 2 close into open air!
+    // Position claw offset opposite Prong 0's azimuth (-30 deg) scaled for CLAW_SCALE=0.94
     const az0 = PRONG_AZIMUTHS[0];
     const ux = Math.cos(az0);
     const uz = -Math.sin(az0);
-    const offset = 2.25 + rng() * 0.55;
+    const offset = 1.75 + rng() * 0.45;
     const clawX = startCom.x - ux * offset;
     const clawZ = startCom.z - uz * offset;
 
-    let hubY = CABINET_FLOOR_Y + 7.2;
+    let hubY = CABINET_FLOOR_Y + 5.8;
     const rig = new ClawRig(
       world,
       { x: clawX, y: hubY, z: clawZ },
@@ -409,12 +415,12 @@ async function main() {
       g.commonMidOffset.liftRate <= 0.55 &&
       g.commonFarOffset.liftRate <= 0.15 &&
       g.commonFarOffset.pushed1CmRate >= 0.5 &&
-      g.gengarCentered.liftRate >= 0.4 &&
-      g.gengarCentered.liftRate <= 0.6 &&
-      g.snorlaxCentered.liftRate >= 0.25 &&
-      g.snorlaxCentered.liftRate <= 0.45 &&
-      g.mewCentered.liftRate >= 0.45 &&
-      g.mewCentered.liftRate <= 0.7 &&
+      g.redpandaCentered.liftRate >= 0.4 &&
+      g.redpandaCentered.liftRate <= 0.6 &&
+      g.capybaraCentered.liftRate >= 0.25 &&
+      g.capybaraCentered.liftRate <= 0.45 &&
+      g.unicornCentered.liftRate >= 0.45 &&
+      g.unicornCentered.liftRate <= 0.7 &&
       g.buried.liftRate <= 0.1 &&
       g.buried.disturbedPileRate >= 0.7,
     rates: {
@@ -422,9 +428,9 @@ async function main() {
       commonMidOffset: g.commonMidOffset.liftRate,
       commonFarOffsetLift: g.commonFarOffset.liftRate,
       commonFarOffsetPushed1Cm: g.commonFarOffset.pushed1CmRate,
-      gengarCentered: g.gengarCentered.liftRate,
-      snorlaxCentered: g.snorlaxCentered.liftRate,
-      mewCentered: g.mewCentered.liftRate,
+      redpandaCentered: g.redpandaCentered.liftRate,
+      capybaraCentered: g.capybaraCentered.liftRate,
+      unicornCentered: g.unicornCentered.liftRate,
       buriedLift: g.buried.liftRate,
       buriedDisturbed: g.buried.disturbedPileRate,
     },
@@ -441,18 +447,18 @@ async function main() {
     g.commonCentered.maxNonFreefallSpeed,
     g.commonMidOffset.maxNonFreefallSpeed,
     g.commonFarOffset.maxNonFreefallSpeed,
-    g.gengarCentered.maxNonFreefallSpeed,
-    g.snorlaxCentered.maxNonFreefallSpeed,
-    g.mewCentered.maxNonFreefallSpeed,
+    g.redpandaCentered.maxNonFreefallSpeed,
+    g.capybaraCentered.maxNonFreefallSpeed,
+    g.unicornCentered.maxNonFreefallSpeed,
     g.buried.maxNonFreefallSpeed
   );
   const totalCeilingBreaches =
     g.commonCentered.ceilingBreaches +
     g.commonMidOffset.ceilingBreaches +
     g.commonFarOffset.ceilingBreaches +
-    g.gengarCentered.ceilingBreaches +
-    g.snorlaxCentered.ceilingBreaches +
-    g.mewCentered.ceilingBreaches +
+    g.redpandaCentered.ceilingBreaches +
+    g.capybaraCentered.ceilingBreaches +
+    g.unicornCentered.ceilingBreaches +
     g.buried.ceilingBreaches;
 
   const h06 = {

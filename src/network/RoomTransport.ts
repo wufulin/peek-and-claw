@@ -2,7 +2,7 @@ import type { ClawSimulationSnapshot } from '../physics/ClawPhysicsWorld';
 import type { PileLayout } from '../physics/plush/PileGenerator';
 import { CATALOG_HASH } from '../physics/plush/PlushCatalog';
 import type { CaughtRaceItem, RaceDurationSec, WinReason } from '../race/RaceController';
-import type { PlushRarity } from '../scene/PokemonPlushies';
+import type { PlushRarity } from '../scene/FluffylandPlushies';
 import type { QuantizedRivalSnapshot } from './SnapshotCodec';
 
 export interface RoomPeerInfo {

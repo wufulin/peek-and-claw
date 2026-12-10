@@ -1,6 +1,6 @@
-import type { PlushRarity } from '../scene/PokemonPlushies';
+import type { PlushRarity } from '../scene/FluffylandPlushies';
 
-export type BgmTrackId = 'retro-8bit' | 'hisui-toybox' | 'ufo-kawaii';
+export type BgmTrackId = 'retro-8bit' | 'sunny-toybox' | 'ufo-kawaii';
 
 export interface BgmTrackMeta {
   id: BgmTrackId;
@@ -17,28 +17,28 @@ export const BGM_TRACKS: BgmTrackMeta[] = [
     id: 'retro-8bit',
     blindCode: 'A',
     blindTitle: '候选黑胶 A',
-    revealedTitle: 'Retro Pallet 8-bit',
-    revealedSubtitle: '复古掌机 8-bit 像素芯片风',
+    revealedTitle: 'Warm Plush 8-bit',
+    revealedSubtitle: '复古掌机 8-bit 暖绒像素风',
     bpm: 126,
-    vinylAccent: '#4fa3ff',
+    vinylAccent: '#e69464',
   },
   {
-    id: 'hisui-toybox',
+    id: 'sunny-toybox',
     blindCode: 'B',
     blindTitle: '候选黑胶 B',
-    revealedTitle: 'Hisui Toybox',
-    revealedSubtitle: '轻快洗翠木琴玩具盒风',
+    revealedTitle: 'Sunny Toybox',
+    revealedSubtitle: '轻快晴空木琴八音盒风',
     bpm: 106,
-    vinylAccent: '#ff7fb0',
+    vinylAccent: '#eb8ca4',
   },
   {
     id: 'ufo-kawaii',
     blindCode: 'C',
     blindTitle: '候选黑胶 C',
-    revealedTitle: 'UFO Kawaii Arcade',
-    revealedSubtitle: '日系电玩城抓娃娃轻快电子风',
+    revealedTitle: 'Fluffyland Arcade',
+    revealedSubtitle: '日系绒绒屋电玩城轻快电子风',
     bpm: 132,
-    vinylAccent: '#ffca3a',
+    vinylAccent: '#f0c259',
   },
 ];
 
@@ -80,9 +80,9 @@ interface TrackPattern {
   sparkleBell?: boolean;
 }
 
-// Three distinct, joyful, loop-seamless 32-step (4-bar) Nintendo-inspired arrangements
+// Three distinct, joyful, loop-seamless 32-step (4-bar) boutique arcade arrangements
 const TRACK_PATTERNS: Record<BgmTrackId, TrackPattern> = {
-  // Track A: Retro Pallet 8-bit (C Major joyful GameBoy adventure)
+  // Track A: Warm Plush 8-bit (C Major joyful retro chip adventure)
   'retro-8bit': {
     bpm: 126,
     leadWave: 'square',
@@ -108,8 +108,8 @@ const TRACK_PATTERNS: Record<BgmTrackId, TrackPattern> = {
     ],
   },
 
-  // Track B: Hisui Toybox (F Major cozy wooden marimba & glockenspiel waltz-feel)
-  'hisui-toybox': {
+  // Track B: Sunny Toybox (F Major cozy wooden marimba & glockenspiel waltz-feel)
+  'sunny-toybox': {
     bpm: 106,
     leadWave: 'sine',
     bassWave: 'sine',
@@ -135,7 +135,7 @@ const TRACK_PATTERNS: Record<BgmTrackId, TrackPattern> = {
     ],
   },
 
-  // Track C: UFO Kawaii Arcade (G Major bouncy Japanese Pokémon Center synth-pop!)
+  // Track C: UFO Kawaii Arcade (G Major bouncy Japanese claw arcade synth-pop!)
   'ufo-kawaii': {
     bpm: 132,
     leadWave: 'triangle',
@@ -167,7 +167,7 @@ const TRACK_PATTERNS: Record<BgmTrackId, TrackPattern> = {
  * Pure Web Audio API synthesis engine providing:
  * - 3 distinct selectable BGM tracks (with blind vinyl tasting support)
  * - Tactile mechanical & physical arcade SFX (motor hum, winch drop/lift, prong click, slip, fanfare)
- * - Optional Chinese TTS voice celebration on Pokémon captures
+ * - Optional Chinese TTS voice celebration on plushie captures
  */
 export class ArcadeAudioEngine {
   private ctx: AudioContext | null = null;
@@ -471,7 +471,7 @@ export class ArcadeAudioEngine {
     }
 
     // 4) Crisp light percussion groove
-    if (this.settings.trackId !== 'hisui-toybox') {
+    if (this.settings.trackId !== 'sunny-toybox') {
       if (step % 4 === 0) {
         this.playSoftKick(time, this.bgmGain);
       } else if (step % 2 === 1) {
@@ -652,7 +652,7 @@ export class ArcadeAudioEngine {
     if (!this.ctx || !this.sfxGain || this.settings.muted) return;
     const now = this.ctx.currentTime;
 
-    // Iconic joyful Pokémon-inspired celebratory arpeggio fanfare!
+    // Joyful arcade celebratory arpeggio fanfare!
     const fanfare =
       rarity === 'legendary'
         ? [72, 76, 79, 84, 88, 91, 96]

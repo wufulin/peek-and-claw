@@ -1,24 +1,27 @@
 import type { ArcadeAudioEngine } from '../audio/ArcadeAudioEngine';
 import {
-  POKEMON_CAST,
+  FLUFFYLAND_CAST,
+  type FluffylandPlushMeta,
   type PlushRarity,
-  type PokemonPlushMeta,
-} from '../scene/PokemonPlushies';
-import type { CaptureRecordResult, PokedexStore } from '../storage/PokedexStore';
+} from '../scene/FluffylandPlushies';
+import type {
+  CaptureRecordResult,
+  CollectionStore,
+} from '../storage/CollectionStore';
 
 const RARITY_LABELS: Record<PlushRarity, string> = {
-  common: 'COMMON · 普通款',
+  common: 'COMMON · 常驻毛绒款',
   rare: 'RARE · 稀有款 ✨',
-  legendary: 'LEGENDARY · 传说隐藏款 🌟',
+  legendary: 'LEGENDARY · 隐藏星云款 🌟',
 };
 
 /**
  * Manages:
  * 1) Celebratory Capture Showcase Card (pops up on scoring with 3D portrait & rarity halo)
- * 2) Persistent 9-slot Pokémon Legends Pokédex Collection Drawer
+ * 2) Persistent 9-slot Fluffyland Plushie Collection Drawer
  */
-export class PokedexUI {
-  private readonly store: PokedexStore;
+export class CollectionUI {
+  private readonly store: CollectionStore;
   private readonly audio: ArcadeAudioEngine;
   private readonly portraits: Map<string, string>;
 
@@ -31,7 +34,7 @@ export class PokedexUI {
   constructor(
     cardEl: HTMLElement,
     modalEl: HTMLElement,
-    store: PokedexStore,
+    store: CollectionStore,
     audio: ArcadeAudioEngine,
     portraits: Map<string, string>
   ) {
@@ -41,21 +44,19 @@ export class PokedexUI {
     this.audio = audio;
     this.portraits = portraits;
 
-    this.gridEl = modalEl.querySelector('#pokedex-grid') as HTMLElement;
-    this.summaryEl = modalEl.querySelector('#pokedex-summary') as HTMLElement;
+    this.gridEl = modalEl.querySelector('#collection-grid') as HTMLElement;
+    this.summaryEl = modalEl.querySelector('#collection-summary') as HTMLElement;
 
-    // Close card on click
     this.cardEl.addEventListener('click', () => this.hideCaptureCard());
 
-    // Close modal on backdrop click or close button
     modalEl.addEventListener('click', (e) => {
-      if (e.target === modalEl) this.closePokedex();
+      if (e.target === modalEl) this.closeCollection();
     });
     modalEl
-      .querySelector('#btn-close-pokedex')
-      ?.addEventListener('click', () => this.closePokedex());
+      .querySelector('#btn-close-collection')
+      ?.addEventListener('click', () => this.closeCollection());
     modalEl
-      .querySelector('#btn-clear-pokedex')
+      .querySelector('#btn-clear-collection')
       ?.addEventListener('click', () => {
         this.audio.playUiClick();
         this.store.clearAll();
@@ -65,11 +66,8 @@ export class PokedexUI {
     this.renderGrid();
   }
 
-  public showCaptureCard(
-    id: string,
-    result: CaptureRecordResult
-  ): void {
-    const meta = POKEMON_CAST.find((m) => m.id === id);
+  public showCaptureCard(id: string, result: CaptureRecordResult): void {
+    const meta = FLUFFYLAND_CAST.find((m) => m.id === id);
     if (!meta) return;
 
     const portrait = this.portraits.get(id) ?? '';
@@ -82,7 +80,7 @@ export class PokedexUI {
           <span class="rarity-pill ${meta.rarity}">${rarityLabel}</span>
           ${
             result.isNew
-              ? '<span class="new-badge">NEW! 新登录图鉴</span>'
+              ? '<span class="new-badge">NEW! 新收录收藏册</span>'
               : `<span class="count-badge">已捕获 ×${result.count}</span>`
           }
         </div>
@@ -92,19 +90,19 @@ export class PokedexUI {
         </div>
         <div class="capture-card-info">
           <div class="capture-name-row">
-            <span class="dex-no">${meta.dexNo}</span>
+            <span class="dex-no">${meta.collectionNo}</span>
             <h2>${meta.nameCn}</h2>
             <span class="name-en">${meta.nameEn}</span>
           </div>
           <p class="plush-subtitle">${meta.plushTitle}</p>
           <div class="capture-meta-tags">
-            <span>${meta.typeLabel}</span>
+            <span>${meta.fabricLabel}</span>
             <span>${meta.weightLabel}</span>
           </div>
           <p class="capture-voice-quote">“${meta.voiceLine}”</p>
         </div>
         <div class="capture-progress-row">
-          <span>图鉴收集进度</span>
+          <span>收藏册收集进度</span>
           <strong>${result.uniqueCount} / ${result.totalCast}</strong>
         </div>
         <div class="capture-progress-bar">
@@ -131,28 +129,28 @@ export class PokedexUI {
     }
   }
 
-  public isPokedexOpen(): boolean {
+  public isCollectionOpen(): boolean {
     return !this.modalEl.hidden;
   }
 
-  public openPokedex(): void {
+  public openCollection(): void {
     this.hideCaptureCard();
     this.renderGrid();
     this.modalEl.hidden = false;
     this.audio.playUiClick();
   }
 
-  public closePokedex(): void {
+  public closeCollection(): void {
     if (this.modalEl.hidden) return;
     this.modalEl.hidden = true;
     this.audio.playUiClick();
   }
 
-  public togglePokedex(): void {
-    if (this.isPokedexOpen()) {
-      this.closePokedex();
+  public toggleCollection(): void {
+    if (this.isCollectionOpen()) {
+      this.closeCollection();
     } else {
-      this.openPokedex();
+      this.openCollection();
     }
   }
 
@@ -165,7 +163,7 @@ export class PokedexUI {
     `;
 
     this.gridEl.innerHTML = '';
-    for (const meta of POKEMON_CAST) {
+    for (const meta of FLUFFYLAND_CAST) {
       const entry = snap.entries[meta.id];
       const unlocked = Boolean(entry);
       const portrait = this.portraits.get(meta.id) ?? '';
@@ -173,12 +171,12 @@ export class PokedexUI {
       const tile = document.createElement('button');
       tile.type = 'button';
       tile.className = `dex-tile ${unlocked ? `unlocked rarity-${meta.rarity}` : 'locked'}`;
-      tile.dataset.pokemonId = meta.id;
+      tile.dataset.plushId = meta.id;
       tile.style.setProperty('--plush-accent', meta.accentHex);
 
       tile.innerHTML = `
         <div class="dex-tile-top">
-          <span class="dex-tile-no">${meta.dexNo}</span>
+          <span class="dex-tile-no">${meta.collectionNo}</span>
           ${
             unlocked
               ? `<span class="dex-tile-count">×${entry.count}</span>`
@@ -188,12 +186,12 @@ export class PokedexUI {
         <div class="dex-tile-img-wrap">
           ${
             portrait
-              ? `<img src="${portrait}" alt="${unlocked ? meta.nameCn : '未知宝可梦'}" class="dex-tile-img ${unlocked ? '' : 'silhouette'}" />`
+              ? `<img src="${portrait}" alt="${unlocked ? meta.nameCn : '未知玩偶'}" class="dex-tile-img ${unlocked ? '' : 'silhouette'}" />`
               : ''
           }
         </div>
         <div class="dex-tile-name">${unlocked ? meta.nameCn : '???'}</div>
-        <div class="dex-tile-sub">${unlocked ? meta.typeLabel : '橱窗中捕获即可解锁'}</div>
+        <div class="dex-tile-sub">${unlocked ? meta.fabricLabel : '橱窗中捕获即可解锁'}</div>
       `;
 
       if (unlocked) {
@@ -209,7 +207,7 @@ export class PokedexUI {
     }
   }
 
-  public getMetaById(id: string): PokemonPlushMeta | undefined {
-    return POKEMON_CAST.find((m) => m.id === id);
+  public getMetaById(id: string): FluffylandPlushMeta | undefined {
+    return FLUFFYLAND_CAST.find((m) => m.id === id);
   }
 }

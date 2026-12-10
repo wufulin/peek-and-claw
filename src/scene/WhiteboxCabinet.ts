@@ -14,8 +14,8 @@ export interface WhiteboxCabinetDimensions {
  * - Front glass bezel strictly aligned to z = 0 (anchor plane)
  * - Main interior spans z in [-38, 0] cm with architectural depth grids
  * - Adjacent left & right bays extend to ±72 cm so extreme head leans never clip to void
- * - Movable Pokéball-themed whitebox gantry & 3-prong claw (WASD / Arrows preview)
- * - 7 layered Pokémon Legends placeholder plushies across front/mid/back Z rows
+ * - Movable brushed-metal whitebox gantry & 3-prong claw (WASD / Arrows preview)
+ * - 7 layered Fluffyland geometric placeholder plushies across front/mid/back Z rows
  */
 export class WhiteboxCabinet {
   public readonly root = new THREE.Group();
@@ -31,7 +31,6 @@ export class WhiteboxCabinet {
   private readonly gridGroup = new THREE.Group();
   private readonly gantryCarriage = new THREE.Group();
   private readonly xBridge = new THREE.Group();
-  private readonly laserDot: THREE.Mesh;
   private readonly plushies: THREE.Group[] = [];
 
   private clawPos = { x: 0, z: -18 };
@@ -42,8 +41,8 @@ export class WhiteboxCabinet {
     this.buildMainCabinet();
     this.buildAdjacentCabinets();
     this.buildDepthGrids();
-    this.laserDot = this.buildGantryAndClaw();
-    this.buildPlaceholderPokemonPlushies();
+    this.buildGantryAndClaw();
+    this.buildPlaceholderPlushies();
   }
 
   private buildLighting(): void {
@@ -100,9 +99,9 @@ export class WhiteboxCabinet {
       metalness: 0.05,
     });
     const frameMat = new THREE.MeshStandardMaterial({
-      color: 0x3b6cb7, // Pokémon Legends crisp cobalt blue accent frame
+      color: 0xd96e68, // Fluffyland warm coral accent frame
       roughness: 0.35,
-      metalness: 0.25,
+      metalness: 0.2,
     });
     const trimWhiteMat = new THREE.MeshStandardMaterial({
       color: 0xfafcff,
@@ -201,25 +200,21 @@ export class WhiteboxCabinet {
     bottomBar.position.set(0, -halfH - 0.15, -0.35);
     this.root.add(bottomBar);
 
-    // Subtle Pokéball emblem medallion on the back wall (whitebox geometric silhouette)
+    // Subtle original Fluffyland star medallion on the back wall (whitebox geometric silhouette)
     const emblemGroup = new THREE.Group();
     const outerRing = new THREE.Mesh(
-      new THREE.RingGeometry(4.2, 5.2, 40),
+      new THREE.RingGeometry(4.0, 4.9, 40),
       new THREE.MeshBasicMaterial({
         color: 0xc2daf5,
         side: THREE.DoubleSide,
       })
     );
-    const midBar = new THREE.Mesh(
-      new THREE.PlaneGeometry(10.2, 0.9),
-      new THREE.MeshBasicMaterial({ color: 0xc2daf5 })
-    );
     const centerDot = new THREE.Mesh(
-      new THREE.CircleGeometry(1.5, 28),
+      new THREE.CircleGeometry(1.4, 28),
       new THREE.MeshBasicMaterial({ color: 0xf4f9ff })
     );
     centerDot.position.z = 0.05;
-    emblemGroup.add(outerRing, midBar, centerDot);
+    emblemGroup.add(outerRing, centerDot);
     emblemGroup.position.set(0, 1.5, -d + 0.08);
     this.root.add(emblemGroup);
 
@@ -422,7 +417,7 @@ export class WhiteboxCabinet {
     this.root.add(this.gridGroup);
   }
 
-  private buildGantryAndClaw(): THREE.Mesh {
+  private buildGantryAndClaw(): void {
     const { mainWidth: w, height: h, depth: d } = this.dims;
     const railY = h * 0.5 - 1.15;
 
@@ -432,10 +427,9 @@ export class WhiteboxCabinet {
       metalness: 0.7,
     });
 
-    // Two fixed Z-rails along left & right ceiling
     for (const sign of [-1, 1]) {
       const zRail = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.24, 0.24, d - 2, 12),
+        new THREE.CylinderGeometry(0.22, 0.22, d - 2, 12),
         railMat
       );
       zRail.rotation.x = Math.PI * 0.5;
@@ -443,9 +437,8 @@ export class WhiteboxCabinet {
       this.root.add(zRail);
     }
 
-    // Moving X-bridge (slides along Z)
     const bridgeBar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.26, 0.26, w - 2.4, 12),
+      new THREE.CylinderGeometry(0.24, 0.24, w - 2.4, 12),
       railMat
     );
     bridgeBar.rotation.z = Math.PI * 0.5;
@@ -453,9 +446,8 @@ export class WhiteboxCabinet {
     this.xBridge.position.set(0, railY - 0.45, this.clawPos.z);
     this.root.add(this.xBridge);
 
-    // Moving carriage + Pokéball-themed whitebox claw head (slides along X inside bridge)
     const carriageBox = new THREE.Mesh(
-      new THREE.BoxGeometry(2.8, 1.1, 2.2),
+      new THREE.BoxGeometry(2.5, 0.95, 1.9),
       new THREE.MeshStandardMaterial({
         color: 0xf4f7fb,
         roughness: 0.35,
@@ -464,57 +456,39 @@ export class WhiteboxCabinet {
     );
     this.gantryCarriage.add(carriageBox);
 
-    // Short suspension cord
     const cord = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.08, 2.5, 8),
+      new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8),
       new THREE.MeshStandardMaterial({ color: 0x4b5b70, roughness: 0.4 })
     );
-    cord.position.y = -1.75;
+    cord.position.y = -1.55;
     this.gantryCarriage.add(cord);
 
-    // Pokéball hub cap (top red, bottom white, dark band)
+    // Compact cylindrical mechanical hub
     const hubGroup = new THREE.Group();
-    hubGroup.position.y = -3.35;
+    hubGroup.position.y = -2.95;
 
-    const topDome = new THREE.Mesh(
-      new THREE.SphereGeometry(1.15, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.48),
+    const barrel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.75, 0.78, 1.05, 20),
       new THREE.MeshStandardMaterial({
-        color: 0xe64b4b,
-        roughness: 0.32,
-        metalness: 0.15,
-      })
-    );
-    const botDome = new THREE.Mesh(
-      new THREE.SphereGeometry(
-        1.15,
-        20,
-        12,
-        0,
-        Math.PI * 2,
-        Math.PI * 0.52,
-        Math.PI * 0.48
-      ),
-      new THREE.MeshStandardMaterial({
-        color: 0xfbfdff,
-        roughness: 0.35,
-        metalness: 0.1,
+        color: 0xf7f5f2,
+        roughness: 0.3,
+        metalness: 0.2,
       })
     );
     const band = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.17, 1.17, 0.22, 20),
-      new THREE.MeshStandardMaterial({ color: 0x263242, roughness: 0.5 })
+      new THREE.CylinderGeometry(0.8, 0.8, 0.22, 20),
+      new THREE.MeshStandardMaterial({ color: 0x5c728f, roughness: 0.4, metalness: 0.4 })
     );
-    hubGroup.add(topDome, botDome, band);
+    hubGroup.add(barrel, band);
 
-    // 3 metallic curved prongs
     const prongMat = new THREE.MeshStandardMaterial({
       color: 0xdbe5f2,
       roughness: 0.25,
-      metalness: 0.75,
+      metalness: 0.8,
     });
     const tipMat = new THREE.MeshStandardMaterial({
-      color: 0x3b6cb7,
-      roughness: 0.5,
+      color: 0x455061,
+      roughness: 0.65,
     });
     for (let i = 0; i < 3; i++) {
       const angle = (i * Math.PI * 2) / 3 + Math.PI / 6;
@@ -522,23 +496,23 @@ export class WhiteboxCabinet {
       arm.rotation.y = angle;
 
       const upper = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14, 0.14, 2.0, 8),
+        new THREE.CylinderGeometry(0.11, 0.11, 1.75, 8),
         prongMat
       );
-      upper.position.set(1.0, -1.2, 0);
+      upper.position.set(0.85, -1.05, 0);
       upper.rotation.z = 0.52;
       upper.castShadow = true;
 
       const lower = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.12, 0.1, 2.1, 8),
+        new THREE.CylinderGeometry(0.095, 0.085, 1.85, 8),
         prongMat
       );
-      lower.position.set(1.15, -2.85, 0);
+      lower.position.set(0.98, -2.5, 0);
       lower.rotation.z = -0.35;
       lower.castShadow = true;
 
-      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), tipMat);
-      tip.position.set(0.75, -3.8, 0);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 10), tipMat);
+      tip.position.set(0.64, -3.3, 0);
 
       arm.add(upper, lower, tip);
       hubGroup.add(arm);
@@ -547,27 +521,12 @@ export class WhiteboxCabinet {
     this.gantryCarriage.add(hubGroup);
     this.gantryCarriage.position.set(this.clawPos.x, 0, 0);
     this.xBridge.add(this.gantryCarriage);
-
-    // Subtle vertical alignment shadow target on the floor directly beneath claw
-    const dotGeo = new THREE.RingGeometry(0.45, 0.9, 24);
-    const dotMat = new THREE.MeshBasicMaterial({
-      color: 0x3b6cb7,
-      transparent: true,
-      opacity: 0.45,
-      side: THREE.DoubleSide,
-    });
-    const dot = new THREE.Mesh(dotGeo, dotMat);
-    dot.rotation.x = -Math.PI * 0.5;
-    dot.position.set(this.clawPos.x, -h * 0.5 + 0.08, this.clawPos.z);
-    this.root.add(dot);
-    return dot;
   }
 
   /**
-   * 7 layered Pokémon Legends geometric whitebox plushies across 3 Z-depth rows.
-   * Deliberately overlaps foreground & background silhouettes so head peeking reveals hidden depth!
+   * 7 layered Fluffyland geometric whitebox plushies across 3 Z-depth rows.
    */
-  private buildPlaceholderPokemonPlushies(): void {
+  private buildPlaceholderPlushies(): void {
     const floorY = -this.dims.height * 0.5;
     const rearStepY = floorY + 1.8;
 
@@ -580,70 +539,67 @@ export class WhiteboxCabinet {
       ears: 'long' | 'round' | 'cat' | 'horn' | 'owl';
       rotY: number;
     }> = [
-      // Front row (z ≈ -9 ~ -12) — strong foreground parallax anchors
       {
-        name: 'Pikachu-WB',
-        color: 0xf7d64a,
-        accent: 0x2b2d34,
+        name: 'HoneyBear-WB',
+        color: 0xeec064,
+        accent: 0xc63f47,
         pos: [2.2, floorY, -9.8],
-        scale: 1.05,
-        ears: 'long',
+        scale: 0.88,
+        ears: 'round',
         rotY: -0.25,
       },
       {
-        name: 'Piplup-WB',
-        color: 0x62a8eb,
+        name: 'SeasaltPenguin-WB',
+        color: 0x7caac5,
         accent: 0xf5f9ff,
         pos: [8.4, floorY, -11.5],
-        scale: 0.96,
-        ears: 'round',
+        scale: 0.84,
+        ears: 'owl',
         rotY: -0.45,
       },
-      // Mid row (z ≈ -18 ~ -21) — partially occluded behind front row until you peek!
       {
-        name: 'Eevee-WB',
-        color: 0xc99664,
-        accent: 0xf5e8cf,
+        name: 'CreamBunny-WB',
+        color: 0xf7efe2,
+        accent: 0xe97e99,
         pos: [-1.8, floorY, -18.2],
-        scale: 1.02,
+        scale: 0.86,
         ears: 'long',
         rotY: 0.2,
       },
       {
-        name: 'Jigglypuff-WB',
-        color: 0xf5b3cb,
-        accent: 0x5ea8a2,
+        name: 'BerryCat-WB',
+        color: 0xfaf3e8,
+        accent: 0xdf8d56,
         pos: [5.4, floorY, -19.8],
-        scale: 0.95,
+        scale: 0.84,
         ears: 'cat',
         rotY: -0.15,
       },
       {
-        name: 'Rowlet-WB',
-        color: 0xdcc3a1,
-        accent: 0x5da96b,
+        name: 'YuzuDuck-WB',
+        color: 0xf7df7c,
+        accent: 0x64b396,
         pos: [-8.6, floorY, -19.5],
-        scale: 0.92,
+        scale: 0.82,
         ears: 'owl',
         rotY: 0.35,
       },
-      // Rear elevated step row (z ≈ -29 ~ -32) — deep parallax comparison
       {
-        name: 'Gengar-WB',
-        color: 0x7b63a8,
-        accent: 0xe35353,
+        name: 'RedPanda-WB',
+        color: 0xc6623a,
+        accent: 0x42619c,
         pos: [-4.5, rearStepY, -30.5],
-        scale: 1.1,
-        ears: 'horn',
+        scale: 0.92,
+        ears: 'cat',
         rotY: 0.15,
       },
       {
-        name: 'Snorlax-WB',
-        color: 0x457d8a,
-        accent: 0xf2e8d2,
+        name: 'Capybara-WB',
+        color: 0xa47452,
+        accent: 0xf0852a,
         pos: [5.2, rearStepY, -31.2],
-        scale: 1.32,
-        ears: 'cat',
+        scale: 1.05,
+        ears: 'round',
         rotY: -0.18,
       },
     ];
@@ -703,7 +659,7 @@ export class WhiteboxCabinet {
     belly.position.set(0, 1.45, 1.25);
     g.add(belly);
 
-    // Cute rosy cheeks for Pikachu silhouette
+    // Cute rosy cheeks for bunny silhouette
     if (ears === 'long' && accentHex === 0x2b2d34) {
       const cheekMat = new THREE.MeshStandardMaterial({
         color: 0xe8564a,
@@ -764,7 +720,7 @@ export class WhiteboxCabinet {
         g.add(ear);
       }
     } else if (ears === 'owl') {
-      // Bowtie leaf accent for Rowlet silhouette
+      // Bowtie accent for owl/duck silhouette
       const bow = new THREE.Mesh(
         new THREE.BoxGeometry(1.1, 0.42, 0.35),
         accentMat
@@ -772,7 +728,7 @@ export class WhiteboxCabinet {
       bow.position.set(0, 2.35, 1.55);
       g.add(bow);
     } else {
-      // Crest / beak for Piplup silhouette
+      // Beak accent for penguin silhouette
       const beak = new THREE.Mesh(
         new THREE.ConeGeometry(0.32, 0.6, 10),
         new THREE.MeshStandardMaterial({ color: 0xf4b942, roughness: 0.45 })
@@ -806,13 +762,5 @@ export class WhiteboxCabinet {
 
     this.xBridge.position.z = this.clawPos.z;
     this.gantryCarriage.position.x = this.clawPos.x;
-
-    // Keep alignment ring on floor or rear step depending on Z
-    const onRearStep = this.clawPos.z < -this.dims.depth + 12.2;
-    this.laserDot.position.set(
-      this.clawPos.x,
-      -this.dims.height * 0.5 + (onRearStep ? 1.88 : 0.08),
-      this.clawPos.z
-    );
   }
 }

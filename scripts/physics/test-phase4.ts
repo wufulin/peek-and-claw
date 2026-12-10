@@ -224,7 +224,7 @@ async function runP4H02() {
   const initialTotal = world.getRecordsReadonly().length;
   const targets = world
     .getRecordsReadonly()
-    .filter((r) => r.speciesId !== 'mew')
+    .filter((r) => r.speciesId !== 'nebula_unicorn')
     .slice(0, 10);
 
   // Drop 10 plushies cleanly (COM-centered) into the chute shaft so they are legitimately captured & disabled
@@ -318,7 +318,7 @@ async function runP4H03() {
   const wirePayload = JSON.stringify({
     type: 'RIVAL_STATE_TICK',
     qSnap,
-    statusLine: '抓起【皮卡丘】送往洞口！',
+    statusLine: '抓起【蜂蜜小熊】送往洞口！',
     attempts: 6,
   });
   const packetBytes = Buffer.byteLength(wirePayload, 'utf8');

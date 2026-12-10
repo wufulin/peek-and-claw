@@ -54,7 +54,7 @@ async function getExposedTarget(page, preferredSpecies = null) {
       const m = valid.find((c) => c.speciesId === species);
       if (m) return m;
     }
-    return valid.find((c) => c.speciesId !== 'snorlax') ?? valid[0] ?? exposed[0] ?? null;
+    return valid.find((c) => c.speciesId !== 'caramel_capybara') ?? valid[0] ?? exposed[0] ?? null;
   }, preferredSpecies);
 }
 
@@ -126,13 +126,13 @@ async function main() {
       { timeout: 15000 }
     );
     await aiPage.evaluate(() => {
-      window.__PEEK_CLAW__.setTheme('pokemon');
+      window.__PEEK_CLAW__.setTheme('fluffyland');
       window.__PEEK_CLAW__.setPipVisible(false);
       window.__PEEK_CLAW__.setHudCollapsed({ top: true, bottom: true });
       window.__PEEK_CLAW__.setManualHeadPose(10.0, 4.2, 52);
       window.__PEEK_CLAW__.startAiRace({
         durationSec: 30,
-        laserGuide: true,
+        laserGuide: false,
         difficulty: 'pro',
         seed: 20261208,
       });
@@ -140,6 +140,10 @@ async function main() {
 
     await waitForRaceStatus(aiPage, 'RACING', 8000);
     await aiPage.waitForTimeout(350);
+
+    const expectedPlushCount = await aiPage.evaluate(
+      () => window.__PEEK_CLAW__.getClawSnapshot().plushStates.length
+    );
 
     const aiRaceFpsSamples = [];
     let maxRivalProngAngleDiffRad = 0;
@@ -180,7 +184,7 @@ async function main() {
     const initialAiSample = await sampleAiTelemetry();
 
     // Player plays 3 aimed grabs against Pro AI across the real 30s sprint
-    const preferredOrder = ['pikachu', 'piplup', 'eevee', 'mew'];
+    const preferredOrder = ['honey_bear', 'seasalt_penguin', 'cream_bunny', 'nebula_unicorn'];
     for (let round = 0; round < preferredOrder.length; round++) {
       const rs = await aiPage.evaluate(() => window.__PEEK_CLAW__.getRaceSnapshot());
       if (rs.status !== 'RACING' || rs.remainingSec < 4.5) break;
@@ -246,11 +250,11 @@ async function main() {
 
     await Promise.all([
       pageP1.goto(
-        `${BASE_URL}/?source=dummy-static&name=${encodeURIComponent('房主小智')}`,
+        `${BASE_URL}/?source=dummy-static&name=${encodeURIComponent('房主绒绒')}`,
         { waitUntil: 'networkidle' }
       ),
       pageP2.goto(
-        `${BASE_URL}/?source=dummy-static&name=${encodeURIComponent('劲敌小茂')}`,
+        `${BASE_URL}/?source=dummy-static&name=${encodeURIComponent('奶油对手')}`,
         { waitUntil: 'networkidle' }
       ),
     ]);
@@ -268,13 +272,13 @@ async function main() {
     ]);
     await Promise.all([
       pageP1.evaluate(() => {
-        window.__PEEK_CLAW__.setTheme('pokemon');
+        window.__PEEK_CLAW__.setTheme('fluffyland');
         window.__PEEK_CLAW__.setPipVisible(false);
         window.__PEEK_CLAW__.setHudCollapsed({ top: true, bottom: true });
         window.__PEEK_CLAW__.setManualHeadPose(9.5, 4.2, 52);
       }),
       pageP2.evaluate(() => {
-        window.__PEEK_CLAW__.setTheme('pokemon');
+        window.__PEEK_CLAW__.setTheme('fluffyland');
         window.__PEEK_CLAW__.setPipVisible(false);
         window.__PEEK_CLAW__.setHudCollapsed({ top: true, bottom: true });
         window.__PEEK_CLAW__.setManualHeadPose(9.5, 4.2, 52);
@@ -295,7 +299,7 @@ async function main() {
     );
 
     await pageP2.goto(
-      `${BASE_URL}/?source=dummy-static&name=${encodeURIComponent('劲敌小茂')}&room=${roomCode}`,
+      `${BASE_URL}/?source=dummy-static&name=${encodeURIComponent('奶油对手')}&room=${roomCode}`,
       { waitUntil: 'networkidle' }
     );
     await pageP2.waitForFunction(
@@ -309,7 +313,7 @@ async function main() {
       { timeout: 15000 }
     );
     await pageP2.evaluate(() => {
-      window.__PEEK_CLAW__.setTheme('pokemon');
+      window.__PEEK_CLAW__.setTheme('fluffyland');
       window.__PEEK_CLAW__.setPipVisible(false);
       window.__PEEK_CLAW__.setHudCollapsed({ top: true, bottom: true });
       window.__PEEK_CLAW__.setManualHeadPose(9.5, 4.2, 52);
@@ -339,8 +343,8 @@ async function main() {
 
     // Round 1 simultaneous grabs across both browsers!
     const [t1, t2] = await Promise.all([
-      getExposedTarget(pageP1, 'pikachu'),
-      getExposedTarget(pageP2, 'eevee'),
+      getExposedTarget(pageP1, 'honey_bear'),
+      getExposedTarget(pageP2, 'cream_bunny'),
     ]);
     await Promise.all([
       driveGantryTo(pageP1, t1.com.x, t1.com.z),
@@ -384,8 +388,8 @@ async function main() {
 
     // Round 2 simultaneous grabs!
     const [t1b, t2b] = await Promise.all([
-      getExposedTarget(pageP1, 'piplup'),
-      getExposedTarget(pageP2, 'rowlet'),
+      getExposedTarget(pageP1, 'seasalt_penguin'),
+      getExposedTarget(pageP2, 'yuzu_duck'),
     ]);
     await Promise.all([
       driveGantryTo(pageP1, t1b.com.x, t1b.com.z),
@@ -402,9 +406,9 @@ async function main() {
     ]);
 
     // Fast-forward remaining clock to 1.5s & let P1 perform a buzzer-beater grab into OVERTIME -> FINISHED
-    const tMew = await getExposedTarget(pageP1, 'mew');
-    if (tMew) {
-      await driveGantryTo(pageP1, tMew.com.x, tMew.com.z);
+    const tFeatured = await getExposedTarget(pageP1, 'nebula_unicorn');
+    if (tFeatured) {
+      await driveGantryTo(pageP1, tFeatured.com.x, tFeatured.com.z);
     }
     await pageP1.evaluate(() => window.__PEEK_CLAW__.setRaceRemainingSec(1.2));
     await pageP1.waitForTimeout(200);
@@ -570,7 +574,7 @@ async function main() {
         passed:
           errors.length === 0 &&
           initialAiSample.rivalLive &&
-          rivalPlushCountObserved === 60 &&
+          rivalPlushCountObserved === expectedPlushCount &&
           maxRivalProngAngleDiffRad <= 0.03 &&
           aiRaceMeanFps >= 50 &&
           initialAiSample.calls <= 700 &&
@@ -581,6 +585,7 @@ async function main() {
         aiRaceDrawCalls: initialAiSample.calls,
         rivalLive: initialAiSample.rivalLive,
         rivalPlushCount: rivalPlushCountObserved,
+        expectedPlushCount,
         maxRivalProngAngleDiffRad: Number(maxRivalProngAngleDiffRad.toFixed(5)),
         me: {
           attempts: aiFin.me.attempts,
@@ -602,8 +607,8 @@ async function main() {
           p1InitialHash === p2InitialHash &&
           p1RivalLive &&
           p2RivalLive &&
-          p1RivalMirrorCount === 60 &&
-          p2RivalMirrorCount === 60 &&
+          p1RivalMirrorCount === expectedPlushCount &&
+          p2RivalMirrorCount === expectedPlushCount &&
           p1Net.maxStatePacketBytes > 0 &&
           p1Net.maxStatePacketBytes <= 6144 &&
           p2Net.maxStatePacketBytes > 0 &&
