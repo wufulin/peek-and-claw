@@ -1,0 +1,91 @@
+<div align="center">
+
+<img src="public/og-preview.png" alt="绒绒屋 Fluffyland — 裸眼 3D 真实物理抓娃娃机" width="840" />
+
+# 绒绒屋 Fluffyland（Peek & Claw 开源 Web 版）
+
+**基于 100% 本地前置摄像头头部追踪 + Robert Kooima 离轴投影 + 120Hz Rapier3D 真实刚体物理的浏览器端裸眼 3D 夹娃娃机。**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-4ce3a8.svg)](LICENSE)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6.svg)](https://www.typescriptlang.org/)
+[![Three.js](https://img.shields.io/badge/Three.js-0.174-000000.svg)](https://threejs.org/)
+[![Rapier3D](https://img.shields.io/badge/Rapier3D-WASM%20120Hz-ff7b54.svg)](https://rapier.rs/)
+
+[English](README.md) · **简体中文**
+
+</div>
+
+---
+
+## 核心特性
+
+- **真·裸眼 3D 玻璃橱窗（Off-Axis Projection）**：将屏幕锚定为虚拟娃娃机的前玻璃平面（`z = 0`），通过非对称透视视锥体实时响应玩家头部 X / Y / Z 位移——向左歪头绕开前景遮挡、向前凑近看纵深，无准星纯靠裸眼对齐前后爪位。
+- **100% 本地端侧视觉追踪（零隐私担忧）**：使用 MediaPipe `FaceLandmarker`（WASM + WebGL GPU）与本地内置模型（`public/mediapipe/`）在浏览器本地完成推理，**绝不上传任何摄像头画面**；单人/AI 模式零后端依赖，并支持鼠标/触控板拖拽丝滑降级。
+- **亚像素稳像与零抖动管线**：结合死区阈值（Deadzone）与 **One-Euro Filter（一欧元滤波）**，实现静止画面抖动 `< 1 px`、大幅歪头低延迟跟手，支持 `C` 键一键坐姿归零校准。
+- **120Hz Rapier3D 真实物理堆叠（零脚本假抓）**：92 只原创 **绒绒屋 Fluffyland** 毛绒玩偶堆叠成多层真实娃娃山，搭配三爪铰链物理爪、接触冲量握持辅助、起吊惯性晃动与真实镂空出货井道；由静态 AST 门禁（`pnpm lint:physics`）严格禁止游玩阶段脚本篡改刚体位置/速度。
+- **1v1 分柜限时竞速（AI 陪练 & 在线 4 位房间码联机）**：同随机种子公平开局、压哨出手保护、右侧 02 号副柜 60FPS 实况视窗（向右歪头即可偷看隔壁对手操作）、20Hz 量化 WebSocket 状态同步与四元数平滑插值。
+- **纯 Web Audio 程序化音频 & 隐名黑胶盲听选台**：3 套原创合成器配乐先盲听再揭晓曲风、基于碰撞冲量的毛绒/亚克力物理音效、全息捕获展示卡与 `localStorage` 本地 9 格原创收藏册。
+- **中英双语自动适配**：根据浏览器语言自动切换英文 / 简体中文，并支持右上角一键切换（或通过 `?lang=zh` / `?lang=en` 指定）。
+
+---
+
+## 快速启动
+
+```bash
+pnpm install
+pnpm dev
+```
+
+打开浏览器访问 `http://localhost:5173`，在首屏引导中点击「开启前置摄像头」或「鼠标 / 触控板体验」即可开玩。
+
+> 浏览器要求在 `localhost` 或 `https://` 环境下才允许调用摄像头；部署到 Vercel / Cloudflare Pages / GitHub Pages 可自动获得 HTTPS。
+
+---
+
+## 操控说明
+
+| 操作 | 功能 |
+| :--- | :--- |
+| **左右/上下/前后歪头** *(或鼠标拖拽 + 滚轮)* | 触发离轴投影，绕开前景玩偶观察 Z 轴深度 |
+| **`WASD` / 方向键** | 移动天车对准目标 |
+| **`Space`** | 下爪抓取 |
+| **`V`** | 打开 1v1 分柜限时竞速大厅（单人 vs AI / 创建或加入房间） |
+| **`P`** | 打开 9 款原创毛绒玩偶收藏册 |
+| **`B`** | 打开隐名黑胶盲听选台与音效设置 |
+| **`C`** | 以当前坐姿归零校准 |
+| **`R`** | 一键重新倾倒一池新玩偶 |
+| **`H`** | 展开/收起透视与物理遥测调参面板 |
+| **`U`** | 一键折叠/展开上下 HUD，呈现纯净玻璃橱窗视角 |
+| **`M`** | 一键静音 / 恢复 |
+
+---
+
+## 生产环境独立联机部署
+
+单人模式与 AI 竞速为纯静态前端；如需开启 4 位房间码双人在线联机（`/ws-room`）：
+
+```bash
+pnpm build
+pnpm start:online
+# 默认监听 http://0.0.0.0:4173（同端口静态托管 dist/ + /ws-room 双人联机服务）
+```
+
+---
+
+## 自动化验证套件
+
+```bash
+pnpm typecheck          # TypeScript 严格类型检查
+pnpm test:physics       # AST 禁脚本假抓检查 + Rapier3D 物理单元测试 (P1-P3)
+pnpm test:physics:p4    # 1v1 布局哈希一致性与量化同步测试
+pnpm bench:grab         # 多随机种子真实物理抓取基准测试
+pnpm build              # 生产构建（自动打包本地 MediaPipe WASM）
+```
+
+---
+
+## 隐私与致敬
+
+- **隐私说明**：所有摄像头画面仅在本地浏览器内存中实时推理，**不会保存、录制或向任何外部服务器传输**。
+- **致敬**：交互灵感源自独立工作室 Doui Lab 的 *Peek & Claw* 以及 Robert Kooima 离轴投影理论；本项目全部代码、物理引擎集成、音频与原创 **绒绒屋 Fluffyland** 玩偶均为开源 Web 独立实现。
+- **开源协议**：本项目基于 [MIT License](LICENSE) 开源；内置的 MediaPipe 模型与 Rapier3D 遵循各自的 Apache-2.0 协议。

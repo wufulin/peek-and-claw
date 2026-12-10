@@ -1,4 +1,5 @@
 import type { ArcadeAudioEngine } from '../audio/ArcadeAudioEngine';
+import { getLocale, subscribeLocale, t } from '../i18n';
 import type { AiDifficulty } from '../race/ArcadeAiRival';
 import {
   RaceController,
@@ -6,6 +7,13 @@ import {
   type RaceDurationSec,
   type RaceSnapshot,
 } from '../race/RaceController';
+import { FLUFFYLAND_CAST } from '../scene/FluffylandPlushies';
+
+function getItemDisplayName(item: CaughtRaceItem): string {
+  const meta = FLUFFYLAND_CAST.find((m) => m.id === item.id);
+  if (meta) return getLocale() === 'zh' ? meta.nameCn : meta.nameEn;
+  return item.nameCn;
+}
 
 export type LobbyTab = 'create' | 'join' | 'ai';
 
@@ -63,6 +71,13 @@ export class RaceModeUI {
 
     this.mountHudSkeleton();
     this.controller.subscribe((snap) => this.sync(snap));
+    subscribeLocale(() => {
+      this.hudMounted = false;
+      this.mountHudSkeleton();
+      this.lastLobbyStructKey = '';
+      this.lastResultKey = '';
+      this.sync(this.controller.getSnapshot());
+    });
     this.sync(this.controller.getSnapshot());
   }
 
@@ -96,6 +111,8 @@ export class RaceModeUI {
   private mountHudSkeleton(): void {
     if (this.hudMounted) return;
     this.hudMounted = true;
+    const unitPlush = t('raceHudUnitPlush');
+    const unitTag = unitPlush ? `<small>${unitPlush}</small>` : '';
     this.hudEl.innerHTML = `
       <div class="race-hud-top">
         <div class="score-wing me">
@@ -104,35 +121,35 @@ export class RaceModeUI {
             <div class="wing-minis" id="race-me-minis"></div>
           </div>
           <div class="wing-count">
-            <div class="count-num"><span id="race-me-count">0</span><small>只</small></div>
-            <div class="count-pts" id="race-me-pts">0 稀有分</div>
+            <div class="count-num"><span id="race-me-count">0</span>${unitTag}</div>
+            <div class="count-pts" id="race-me-pts">${t('raceHudPts', { pts: 0 })}</div>
           </div>
         </div>
 
         <div class="race-clock" id="race-clock-box">
-          <span class="clock-tag" id="race-clock-tag">分柜竞速</span>
+          <span class="clock-tag" id="race-clock-tag">${t('raceHudTagNormal')}</span>
           <span class="clock-digits" id="race-clock-digits">01:30</span>
-          <span class="clock-ping" id="race-clock-mode">同种子公平局</span>
+          <span class="clock-ping" id="race-clock-mode">${t('raceHudModeSeed')}</span>
         </div>
 
         <div class="score-wing rival">
           <div class="wing-info">
             <div class="wing-name">
               <span id="race-rival-name"></span>
-              <button type="button" class="race-quit-chip" id="btn-quit-race" title="退出本局返回单人模式">退出</button>
+              <button type="button" class="race-quit-chip" id="btn-quit-race" title="${t('raceHudQuitTitle')}">${t('raceHudQuitBtn')}</button>
             </div>
             <div class="wing-minis" id="race-rival-minis"></div>
           </div>
           <div class="wing-count">
-            <div class="count-num rival-num"><span id="race-rival-count">0</span><small>只</small></div>
-            <div class="count-pts" id="race-rival-pts">0 稀有分</div>
+            <div class="count-num rival-num"><span id="race-rival-count">0</span>${unitTag}</div>
+            <div class="count-pts" id="race-rival-pts">${t('raceHudPts', { pts: 0 })}</div>
           </div>
         </div>
       </div>
 
       <div class="race-countdown-center" id="race-countdown-box" hidden>
         <div class="countdown-num" id="race-countdown-num">3</div>
-        <div class="countdown-sub">同随机种子已就位 · 准备抢抓！</div>
+        <div class="countdown-sub">${t('raceHudCountdownSub')}</div>
       </div>
 
       <div class="fast-catch-pill" id="race-fast-catch-pill" hidden>
@@ -146,9 +163,9 @@ export class RaceModeUI {
       <div class="rival-bay-marker">
         <div class="rival-cam-card">
           <div class="rival-cam-header">
-            <span class="rival-cam-badge">LIVE 隔壁 02号柜</span>
+            <span class="rival-cam-badge">${t('raceHudRivalBadge')}</span>
             <span class="rival-cam-title-inline" id="rival-cam-title"></span>
-            <span class="rival-cam-score-chip" id="rival-cam-score-chip">0 只</span>
+            <span class="rival-cam-score-chip" id="rival-cam-score-chip">${t('raceHudRivalCount', { count: 0 })}</span>
           </div>
           <div class="rival-cam-viewport" id="rival-cam-viewport"></div>
           <div class="rival-cam-footer">
@@ -248,9 +265,9 @@ export class RaceModeUI {
       const pingStr =
         snap.online.pingMs > 0 ? ` · ${snap.online.pingMs}ms` : '';
       if (snap.online.p1Connected && snap.online.p2Connected) {
-        pingEl.textContent = `双人已配对${pingStr}`;
+        pingEl.textContent = t('racePairedStatus', { ping: pingStr });
       } else {
-        pingEl.textContent = `房间已就绪${pingStr}`;
+        pingEl.textContent = t('raceRoomReadyStatus', { ping: pingStr });
       }
     }
   }
@@ -283,9 +300,11 @@ export class RaceModeUI {
         <div class="room-code-card">
           <div class="room-code-left">
             <div class="room-code-label">
-              <span>本局 4 位房间码（好友输入号码或点开邀请链接秒进）</span>
+              <span>${t('raceHostCodeHint')}</span>
               <span class="status-pill-ok" id="lobby-ping-badge">${
-                bothPaired ? `双人已配对${pingSuffix}` : `房间已就绪${pingSuffix}`
+                bothPaired
+                  ? t('racePairedStatus', { ping: pingSuffix })
+                  : t('raceRoomReadyStatus', { ping: pingSuffix })
               }</span>
             </div>
             <div class="racer-name-row">
@@ -298,7 +317,7 @@ export class RaceModeUI {
                   .join('')}
               </div>
               <div class="nickname-inline-box">
-                <label for="input-racer-name">我的昵称</label>
+                <label for="input-racer-name">${t('raceMyNameLabel')}</label>
                 <input
                   type="text"
                   id="input-racer-name"
@@ -311,10 +330,10 @@ export class RaceModeUI {
           </div>
           <div class="room-code-actions">
             <button type="button" class="btn-copy-link" id="btn-copy-invite-link">
-              ${this.copySuccessToast ? '已复制对战链接！' : '复制对战邀请链接'}
+              ${this.copySuccessToast ? t('raceCopiedLink') : t('raceCopyLink')}
             </button>
             <button type="button" class="btn-sub-ghost" id="btn-regen-code" ${bothPaired ? 'disabled' : ''}>
-              重新生成号码
+              ${t('raceRegenCode')}
             </button>
           </div>
         </div>
@@ -327,9 +346,9 @@ export class RaceModeUI {
         <div class="room-code-card ${joinedAsGuest ? 'paired-border' : ''}">
           <div class="room-code-left">
             <div class="room-code-label">
-              <span>${joinedAsGuest ? '已成功连入好友房间 · 等待房主发车开赛' : '输入好友的 4 位房间码（支持粘贴或邀请链接直连）'}</span>
+              <span>${joinedAsGuest ? t('raceJoinPairedHint') : t('raceJoinInputHint')}</span>
               <span class="${joinedAsGuest ? 'status-pill-ok' : 'status-pill-warn'}" id="lobby-ping-badge">
-                ${joinedAsGuest ? `已配对成功${pingSuffix}` : '输入满 4 位自动入房'}
+                ${joinedAsGuest ? t('raceJoinPairedBadge', { ping: pingSuffix }) : t('raceJoinAutoBadge')}
               </span>
             </div>
             <div class="racer-name-row">
@@ -338,12 +357,12 @@ export class RaceModeUI {
                 id="input-join-code"
                 class="join-code-input ${joinedAsGuest ? 'locked' : ''}"
                 maxlength="4"
-                placeholder="PK79"
+                placeholder="FL79"
                 value="${this.escapeHtml(shownCode)}"
                 ${joinedAsGuest ? 'readonly' : ''}
               />
               <div class="nickname-inline-box">
-                <label for="input-racer-name">我的昵称</label>
+                <label for="input-racer-name">${t('raceMyNameLabel')}</label>
                 <input
                   type="text"
                   id="input-racer-name"
@@ -357,8 +376,8 @@ export class RaceModeUI {
           <div class="room-code-actions">
             ${
               joinedAsGuest
-                ? `<button type="button" class="btn-sub-ghost" id="btn-leave-room">退出当前房间</button>`
-                : `<button type="button" class="btn-copy-link" id="btn-submit-join">加入房间</button>`
+                ? `<button type="button" class="btn-sub-ghost" id="btn-leave-room">${t('raceLeaveRoom')}</button>`
+                : `<button type="button" class="btn-copy-link" id="btn-submit-join">${t('raceJoinBtn')}</button>`
             }
           </div>
         </div>
@@ -368,8 +387,8 @@ export class RaceModeUI {
         <div class="room-code-card">
           <div class="room-code-left">
             <div class="room-code-label">
-              <span>训练家昵称与 AI 难度（右侧副柜与实况窗同步真实物理）</span>
-              <span class="status-pill-ok">独立 Rapier3D 物理已就绪</span>
+              <span>${t('raceAiHeaderHint')}</span>
+              <span class="status-pill-ok">${t('raceAiReadyBadge')}</span>
             </div>
             <div class="racer-name-row">
               <input
@@ -378,14 +397,14 @@ export class RaceModeUI {
                 class="racer-name-input"
                 maxlength="12"
                 value="${this.escapeHtml(snap.me.name)}"
-                placeholder="输入你的昵称"
+                placeholder="${t('raceMyNamePlaceholder')}"
               />
               <div class="ai-diff-pills">
                 <button type="button" class="rule-pill ${snap.aiDifficulty === 'normal' ? 'on' : ''}" data-diff="normal">
-                  对手：奶油店长（标准）
+                  ${t('raceAiNormalPill')}
                 </button>
                 <button type="button" class="rule-pill ${snap.aiDifficulty === 'pro' ? 'on' : ''}" data-diff="pro">
-                  对手：绒偶大师（高手）
+                  ${t('raceAiProPill')}
                 </button>
               </div>
             </div>
@@ -395,39 +414,42 @@ export class RaceModeUI {
     }
 
     // Compute seat display for Left (P1) and Right (P2)
-    let leftBadge = 'P1 房主 · 我方';
-    let leftUnit = 'UNIT 01 居中操控';
+    let leftBadge = t('raceSeatP1Me');
+    let leftUnit = t('raceUnit01');
     let leftName = snap.me.name;
-    let leftMeta = '本机 0ms 物理 · 裸眼 3D 视窗就绪';
+    let leftMeta = t('raceSeatMeMeta');
 
     let rightReady = false;
-    let rightBadge = 'P2 挑战者';
-    let rightUnit = 'UNIT 02 右侧实况';
-    let rightName = '等待好友加入...';
-    let rightMeta = '发房间码或邀请链接给好友，点开秒进无需注册';
+    let rightBadge = t('raceSeatP2Guest');
+    let rightUnit = t('raceUnit02');
+    let rightName = t('raceSeatWaitingName');
+    let rightMeta = t('raceSeatWaitingMeta');
 
     if (isAi) {
       rightReady = true;
-      rightBadge = 'P2 街机 AI';
+      rightBadge = t('raceSeatP2Ai');
       rightName =
-        snap.aiDifficulty === 'pro' ? '绒偶大师 · AI' : '奶油店长 · AI';
-      rightMeta = '蜜桃合金天车已就绪 · 同随机种子公平开局';
+        snap.aiDifficulty === 'pro' ? t('raceAiPro') : t('raceAiNormal');
+      rightMeta = t('raceSeatAiMeta');
     } else if (snap.online.mySlot === 'p2') {
-      leftBadge = 'P1 房主 · 对手';
-      leftUnit = 'UNIT 02 右侧实况';
-      leftName = snap.online.p1Name ?? '房主';
-      leftMeta = `已就绪 · ${snap.durationSec}秒 · 裸眼 3D 真实对准`;
+      leftBadge = t('raceSeatP1Rival');
+      leftUnit = t('raceUnit02');
+      leftName = snap.online.p1Name ?? t('raceFallbackHost');
+      leftMeta = t('raceSeatHostReadyMeta', { sec: snap.durationSec });
 
       rightReady = true;
-      rightBadge = 'P2 挑战者 · 我方';
-      rightUnit = 'UNIT 01 居中操控';
+      rightBadge = t('raceSeatP2Me');
+      rightUnit = t('raceUnit01');
       rightName = snap.me.name;
-      rightMeta = `已连入房间 ${snap.online.roomCode ?? ''}${pingSuffix}`;
+      rightMeta = t('raceSeatGuestJoinedMeta', {
+        code: snap.online.roomCode ?? '',
+        ping: pingSuffix,
+      });
     } else if (bothPaired) {
       rightReady = true;
-      rightBadge = 'P2 挑战者 · 对手';
-      rightName = snap.online.p2Name ?? '挑战者';
-      rightMeta = `好友已连入就绪${pingSuffix} · 可立即发车！`;
+      rightBadge = t('raceSeatP2Rival');
+      rightName = snap.online.p2Name ?? t('raceFallbackP2');
+      rightMeta = t('raceSeatFriendJoinedMeta', { ping: pingSuffix });
     }
 
     // Footer CTA
@@ -435,63 +457,63 @@ export class RaceModeUI {
     if (isAi) {
       footerHtml = `
         <button type="button" class="btn-primary-go" id="btn-start-ai-race">
-          立即开启 ${snap.durationSec} 秒单人 vs AI 竞速对决！
+          ${t('raceCtaStartAi', { sec: snap.durationSec })}
         </button>
       `;
     } else if (snap.online.mySlot === 'p2' && snap.online.roomCode) {
       footerHtml = `
         <div class="btn-primary-wait ready-pulse">
-          双方已就绪 (2 / 2)！等待房主【${this.escapeHtml(snap.online.p1Name ?? 'P1')}】点击发车...
+          ${t('raceCtaGuestWait', { host: this.escapeHtml(snap.online.p1Name ?? 'P1') })}
         </div>
       `;
     } else if (bothPaired && snap.online.mySlot === 'p1') {
       footerHtml = `
         <button type="button" class="btn-primary-go" id="btn-start-online-race">
-          双方已就绪！立即开启 ${snap.durationSec} 秒双人联机竞速 (2 / 2)
+          ${t('raceCtaHostStart', { sec: snap.durationSec })}
         </button>
       `;
     } else if (isJoin) {
       footerHtml = `
         <div class="btn-primary-wait">
-          输入上方 4 位房间码连入好友房间后即可开赛
+          ${t('raceCtaJoinHint')}
         </div>
         <button type="button" class="btn-sub-ghost" id="btn-switch-to-ai" style="padding: 13px 16px;">
-          先和 AI 练手
+          ${t('raceCtaPracticeAi')}
         </button>
       `;
     } else {
       footerHtml = `
         <div class="btn-primary-wait">
-          等待好友加入房间后即可发车 (1 / 2)
+          ${t('raceCtaHostWait')}
         </div>
         <button type="button" class="btn-sub-ghost" id="btn-switch-to-ai" style="padding: 13px 16px;">
-          先和 AI 热身
+          ${t('raceCtaPracticeAi')}
         </button>
       `;
     }
 
     this.lobbyEl.innerHTML = `
-      <div class="pvp-modal" role="dialog" aria-label="双人分柜限时竞速大厅">
+      <div class="pvp-modal" role="dialog" aria-label="${t('raceLobbyAria')}">
         <div class="pvp-header">
           <div class="pvp-title-wrap">
             <div class="fluffy-dot"></div>
             <div class="pvp-title-text">
-              <h2>双人分柜限时竞速 · 对战大厅</h2>
-              <p>一人一柜 0 延迟独立抓取 · 规定时间内抓获毛绒玩偶多者获胜</p>
+              <h2>${t('raceLobbyTitle')}</h2>
+              <p>${t('raceLobbySub')}</p>
             </div>
           </div>
-          <button class="panel-close" id="btn-close-race-lobby" aria-label="关闭">✕</button>
+          <button class="panel-close" id="btn-close-race-lobby" aria-label="${t('raceCloseAria')}">✕</button>
         </div>
 
         <div class="pvp-tabs">
           <button type="button" class="pvp-tab ${isCreate ? 'active' : ''}" data-tab="create">
-            创建房间（我是房主）
+            ${t('raceTabCreate')}
           </button>
           <button type="button" class="pvp-tab ${isJoin ? 'active' : ''}" data-tab="join">
-            输入房间码加入
+            ${t('raceTabJoin')}
           </button>
           <button type="button" class="pvp-tab ${isAi ? 'active' : ''}" data-tab="ai">
-            单人 vs 街机 AI
+            ${t('raceTabAi')}
           </button>
         </div>
 
@@ -530,18 +552,18 @@ export class RaceModeUI {
 
         <div class="rules-grid ${!canEditRules ? 'readonly-rules' : ''}">
           <div class="rule-group">
-            <span class="rule-label">比赛限时（压哨下爪有效）${!canEditRules ? ' · 房主设定' : ''}</span>
+            <span class="rule-label">${t('raceRulesDuration')}${!canEditRules ? t('raceRulesHostOnly') : ''}</span>
             <div class="rule-pills">
-              <button type="button" class="rule-pill ${snap.durationSec === 30 ? 'on' : ''}" data-dur="30" ${!canEditRules ? 'disabled' : ''}>30秒 极速</button>
-              <button type="button" class="rule-pill ${snap.durationSec === 60 ? 'on' : ''}" data-dur="60" ${!canEditRules ? 'disabled' : ''}>60秒 闪电</button>
-              <button type="button" class="rule-pill ${snap.durationSec === 90 ? 'on' : ''}" data-dur="90" ${!canEditRules ? 'disabled' : ''}>90秒 标准</button>
-              <button type="button" class="rule-pill ${snap.durationSec === 120 ? 'on' : ''}" data-dur="120" ${!canEditRules ? 'disabled' : ''}>120秒 耐力</button>
+              <button type="button" class="rule-pill ${snap.durationSec === 30 ? 'on' : ''}" data-dur="30" ${!canEditRules ? 'disabled' : ''}>${t('raceDur30')}</button>
+              <button type="button" class="rule-pill ${snap.durationSec === 60 ? 'on' : ''}" data-dur="60" ${!canEditRules ? 'disabled' : ''}>${t('raceDur60')}</button>
+              <button type="button" class="rule-pill ${snap.durationSec === 90 ? 'on' : ''}" data-dur="90" ${!canEditRules ? 'disabled' : ''}>${t('raceDur90')}</button>
+              <button type="button" class="rule-pill ${snap.durationSec === 120 ? 'on' : ''}" data-dur="120" ${!canEditRules ? 'disabled' : ''}>${t('raceDur120')}</button>
             </div>
           </div>
           <div class="rule-group">
-            <span class="rule-label">对准模式</span>
+            <span class="rule-label">${t('raceRulesAimLabel')}</span>
             <div class="rule-pills">
-              <span class="rule-pill on">纯裸眼 3D 歪头对准 · 无准星</span>
+              <span class="rule-pill on">${t('raceRulesAimValue')}</span>
             </div>
           </div>
         </div>
@@ -730,10 +752,10 @@ export class RaceModeUI {
     const isUrgent = snap.status === 'RACING' && snap.remainingSec <= 15;
     const isOvertime = snap.status === 'OVERTIME';
     const clockTag = isOvertime
-      ? '压哨判定中'
+      ? t('raceHudTagOvertime')
       : isUrgent
-        ? '最后冲刺'
-        : '分柜竞速';
+        ? t('raceHudTagUrgent')
+        : t('raceHudTagNormal');
     const clockStr = isOvertime
       ? `${snap.overtimeRemainingSec.toFixed(1)}s`
       : formatClock(snap.remainingSec);
@@ -743,21 +765,24 @@ export class RaceModeUI {
       if (el && el.textContent !== text) el.textContent = text;
     };
 
-    setText('race-me-name', `${snap.me.name} (我)`);
+    setText('race-me-name', `${snap.me.name}${t('raceHudMeSuffix')}`);
     setText('race-me-count', String(snap.me.count));
-    setText('race-me-pts', `${snap.me.rarityScore} 稀有分`);
+    setText('race-me-pts', t('raceHudPts', { pts: snap.me.rarityScore }));
 
     setText('race-rival-name', snap.rival.name);
     setText('race-rival-count', String(snap.rival.count));
-    setText('race-rival-pts', `${snap.rival.rarityScore} 稀有分`);
+    setText('race-rival-pts', t('raceHudPts', { pts: snap.rival.rarityScore }));
 
     setText('race-clock-tag', clockTag);
     setText('race-clock-digits', clockStr);
 
     const modeBadge =
       snap.mode === 'online' && snap.online.roomCode
-        ? `房间 ${snap.online.roomCode}${snap.online.pingMs > 0 ? ` · ${snap.online.pingMs}ms` : ''}`
-        : '同种子裸眼公平局';
+        ? t('raceHudModeRoom', {
+            code: snap.online.roomCode,
+            ping: snap.online.pingMs > 0 ? ` · ${snap.online.pingMs}ms` : '',
+          })
+        : t('raceHudModeSeed');
     setText('race-clock-mode', modeBadge);
 
     const clockBox = this.hudEl.querySelector('#race-clock-box');
@@ -769,10 +794,10 @@ export class RaceModeUI {
         .map((item) => {
           const src = this.portraits.get(item.id) ?? '';
           return src
-            ? `<img class="mini-ava" src="${src}" alt="${item.nameCn}" />`
+            ? `<img class="mini-ava" src="${src}" alt="${getItemDisplayName(item)}" />`
             : '';
         })
-        .join('') || '<span class="wing-empty-hint">待首抓</span>';
+        .join('') || `<span class="wing-empty-hint">${t('raceHudEmptyCatch')}</span>`;
 
     const meMinisEl = this.hudEl.querySelector(
       '#race-me-minis'
@@ -827,7 +852,7 @@ export class RaceModeUI {
       pillEl.hidden = true;
     }
 
-    setText('rival-cam-score-chip', `${snap.rival.count} 只`);
+    setText('rival-cam-score-chip', t('raceHudRivalCount', { count: snap.rival.count }));
     setText('rival-cam-title', snap.rival.name);
     setText('rival-cam-status', snap.rival.statusLine);
   }
@@ -836,23 +861,34 @@ export class RaceModeUI {
     const isWin = snap.winner === 'me';
     const isLose = snap.winner === 'rival';
     const isDraw = snap.winner === 'draw';
-    const winnerSubject = isWin ? '你' : this.escapeHtml(snap.rival.name);
+    const winnerSubject = isWin
+      ? t('raceWinnerYou')
+      : this.escapeHtml(snap.rival.name);
 
     const headline = isWin
-      ? `竞速胜利！${snap.me.count} 比 ${snap.rival.count} 赢得对决`
+      ? t('raceHeadlineWin', { me: snap.me.count, rival: snap.rival.count })
       : isDraw
-        ? `势均力敌！${snap.me.count} 比 ${snap.rival.count} 战成平手`
-        : `惜败对手！${snap.me.count} 比 ${snap.rival.count} 差一点翻盘`;
+        ? t('raceHeadlineDraw', { me: snap.me.count, rival: snap.rival.count })
+        : t('raceHeadlineLose', { me: snap.me.count, rival: snap.rival.count });
 
     let reasonSub = isWin
-      ? '规定时间内你的抓获毛绒玩偶数量领先获胜！'
-      : `${this.escapeHtml(snap.rival.name)}在规定时间内抓获数量领先获胜，再来一局反超！`;
+      ? t('raceReasonWin')
+      : t('raceReasonLose', { rival: this.escapeHtml(snap.rival.name) });
     if (snap.winReason === 'rarity-tiebreak') {
-      reasonSub = `双方同抓 ${snap.me.count} 只，${winnerSubject}凭更高稀有度总分（${snap.me.rarityScore} vs ${snap.rival.rarityScore}）胜出！`;
+      reasonSub = t('raceReasonRarity', {
+        count: snap.me.count,
+        winner: winnerSubject,
+        mePts: snap.me.rarityScore,
+        rivalPts: snap.rival.rarityScore,
+      });
     } else if (snap.winReason === 'speed-tiebreak') {
-      reasonSub = `双方同抓 ${snap.me.count} 只（${snap.me.rarityScore} 分），${winnerSubject}凭更早达成时间绝杀胜出！`;
+      reasonSub = t('raceReasonSpeed', {
+        count: snap.me.count,
+        pts: snap.me.rarityScore,
+        winner: winnerSubject,
+      });
     } else if (snap.winReason === 'draw') {
-      reasonSub = '双方战绩难分高下，再来一局决出绒绒屋抓娃王！';
+      reasonSub = t('raceReasonDraw');
     }
 
     const bannerIconSvg = isWin
@@ -872,16 +908,22 @@ export class RaceModeUI {
 
     const isOnline = snap.mode === 'online' && Boolean(snap.online.roomCode);
     const roomBadge = isOnline
-      ? `${snap.durationSec}秒联机 · 房间 ${snap.online.roomCode}`
-      : `${snap.durationSec}秒竞速 · 种子 #${snap.matchSeed}`;
+      ? t('raceRoomBadgeOnline', {
+          sec: snap.durationSec,
+          code: snap.online.roomCode ?? '',
+        })
+      : t('raceRoomBadgeAi', {
+          sec: snap.durationSec,
+          seed: snap.matchSeed,
+        });
 
     const rivalRematchNote = isOnline
       ? snap.online.rivalRematchReady
-        ? `${this.escapeHtml(snap.rival.name)} 已发起再战邀请！（已准备 1 / 2）`
+        ? t('raceRematchRivalAsked', { rival: this.escapeHtml(snap.rival.name) })
         : snap.online.myRematchReady
-          ? `已发出再战邀请 · 等待 ${this.escapeHtml(snap.rival.name)} 确认...`
-          : '点击下方「再来一局」或按 Space 发起同房再战'
-      : `${this.escapeHtml(snap.rival.name)} 已准备就绪，随时可再战一局！`;
+          ? t('raceRematchWaiting', { rival: this.escapeHtml(snap.rival.name) })
+          : t('raceRematchIdleOnline')
+      : t('raceRematchIdleAi', { rival: this.escapeHtml(snap.rival.name) });
 
     const rivalRematchBubbleClass = isOnline
       ? snap.online.rivalRematchReady
@@ -891,14 +933,14 @@ export class RaceModeUI {
 
     const rematchBtnLabel = isOnline
       ? snap.online.myRematchReady
-        ? '已发出再战邀请 (1 / 2) · 等待对手...'
+        ? t('raceRematchBtnWaiting')
         : snap.online.rivalRematchReady
-          ? '接受挑战 · 立即再战 (Space)'
-          : '再来一局 (Space)'
-      : '再来一局 (Space)';
+          ? t('raceRematchBtnAccept')
+          : t('raceRematchBtnDefault')
+      : t('raceRematchBtnDefault');
 
     this.resultEl.innerHTML = `
-      <div class="pvp-modal result-modal" role="dialog" aria-label="竞速赛果结算">
+      <div class="pvp-modal result-modal" role="dialog" aria-label="${t('raceResultAria')}">
         <div class="victory-banner ${isWin ? 'win' : isDraw ? 'draw' : 'lose'}">
           <div class="victory-left">
             <div class="trophy-orb ${isWin ? 'win' : isDraw ? 'draw' : 'lose'}">
@@ -916,31 +958,31 @@ export class RaceModeUI {
           <div class="result-card ${isWin ? 'winner' : ''}">
             <div class="res-head">
               <div class="res-player">
-                <strong>${this.escapeHtml(snap.me.name)}（我） ${isWin ? '<span class="winner-crown-tag">胜方</span>' : ''}</strong>
-                <span>下爪 ${snap.me.attempts} 次抓中 ${snap.me.count} 只 · 命中率 ${meHitRate}%</span>
+                <strong>${this.escapeHtml(snap.me.name)}${t('raceCardYouTag')} ${isWin ? `<span class="winner-crown-tag">${t('raceWinnerTag')}</span>` : ''}</strong>
+                <span>${t('raceStatsLine', { attempts: snap.me.attempts, count: snap.me.count, rate: meHitRate })}</span>
               </div>
               <div class="res-big-score">
-                <strong class="${isWin ? 'winner-score-gold' : 'neutral-score-color'}">${snap.me.count} 只</strong>
-                <span>${snap.me.rarityScore} 稀有度分</span>
+                <strong class="${isWin ? 'winner-score-gold' : 'neutral-score-color'}">${t('raceScoreCount', { count: snap.me.count })}</strong>
+                <span>${t('raceScoreRarity', { pts: snap.me.rarityScore })}</span>
               </div>
             </div>
             <div class="caught-strip">
               ${this.renderCaughtStrip(snap.me.caughtItems)}
             </div>
             <div class="rematch-bubble gold">
-              本局抓获的 ${snap.me.count} 只原创毛绒玩偶已全部收录至本地收藏册
+              ${t('raceSavedCollection', { count: snap.me.count })}
             </div>
           </div>
 
           <div class="result-card ${isLose ? 'winner' : ''}">
             <div class="res-head">
               <div class="res-player">
-                <strong>${this.escapeHtml(snap.rival.name)}（隔壁副柜） ${isLose ? '<span class="winner-crown-tag">胜方</span>' : ''}</strong>
-                <span>下爪 ${snap.rival.attempts} 次抓中 ${snap.rival.count} 只 · 命中率 ${rivalHitRate}%</span>
+                <strong>${this.escapeHtml(snap.rival.name)}${t('raceCardRivalTag')} ${isLose ? `<span class="winner-crown-tag">${t('raceWinnerTag')}</span>` : ''}</strong>
+                <span>${t('raceStatsLine', { attempts: snap.rival.attempts, count: snap.rival.count, rate: rivalHitRate })}</span>
               </div>
               <div class="res-big-score">
-                <strong class="${isLose ? 'winner-score-gold' : 'rival-score-color'}">${snap.rival.count} 只</strong>
-                <span>${snap.rival.rarityScore} 稀有度分</span>
+                <strong class="${isLose ? 'winner-score-gold' : 'rival-score-color'}">${t('raceScoreCount', { count: snap.rival.count })}</strong>
+                <span>${t('raceScoreRarity', { pts: snap.rival.rarityScore })}</span>
               </div>
             </div>
             <div class="caught-strip">
@@ -957,10 +999,10 @@ export class RaceModeUI {
             ${rematchBtnLabel}
           </button>
           <button type="button" class="btn-sub-ghost" id="btn-race-back-lobby" style="padding: 13px 16px;">
-            返回大厅
+            ${t('raceBackLobbyBtn')}
           </button>
           <button type="button" class="btn-sub-ghost" id="btn-race-exit-single" style="padding: 13px 16px;">
-            退出至单人
+            ${t('raceExitSingleBtn')}
           </button>
         </div>
       </div>
@@ -995,24 +1037,25 @@ export class RaceModeUI {
     const shown = items.slice(0, 4);
     const cells: string[] = shown.map((item) => {
       const src = this.portraits.get(item.id) ?? '';
+      const displayName = getItemDisplayName(item);
       const tag = item.isBuzzerBeater
-        ? `+${item.points} 压哨`
+        ? t('raceTagBuzzer', { pts: item.points })
         : item.rarity === 'legendary'
-          ? `+${item.points} 传说`
+          ? t('raceTagLegendary', { pts: item.points })
           : item.rarity === 'rare'
-            ? `+${item.points} 稀有`
+            ? t('raceTagRare', { pts: item.points })
             : `+${item.points}`;
       return `
         <div class="caught-item ${item.rarity}">
-          ${src ? `<img src="${src}" alt="${item.nameCn}" />` : ''}
-          <b>${item.nameCn}</b>
+          ${src ? `<img src="${src}" alt="${displayName}" />` : ''}
+          <b>${displayName}</b>
           <em>${tag}</em>
         </div>
       `;
     });
 
     while (cells.length < 4) {
-      cells.push(`<div class="caught-item empty-slot">空槽位</div>`);
+      cells.push(`<div class="caught-item empty-slot">${t('raceEmptySlot')}</div>`);
     }
     return cells.join('');
   }

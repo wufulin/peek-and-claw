@@ -1,8 +1,10 @@
+import { getLocale, t } from '../i18n';
 import {
   ClawPhysicsWorld,
   type ClawPhase,
   type ClawSimulationSnapshot,
 } from '../physics/ClawPhysicsWorld';
+import { FLUFFYLAND_CAST } from '../scene/FluffylandPlushies';
 import {
   CABINET_FLOOR_Y,
   CHUTE_CENTER_X,
@@ -276,9 +278,15 @@ export class ArcadeAiRival {
     const radius = this.nextRand() * errMag;
 
     this.targetInstanceId = chosen.instanceId;
-    this.targetHintNameCn = pick.isLipNudge
-      ? `${chosen.nameCn}（拨边）`
+    const meta = FLUFFYLAND_CAST.find((m) => m.id === chosen.speciesId);
+    const localizedName = meta
+      ? getLocale() === 'zh'
+        ? meta.nameCn
+        : meta.nameEn
       : chosen.nameCn;
+    this.targetHintNameCn = pick.isLipNudge
+      ? t('raceAiNudgeSuffix', { name: localizedName })
+      : localizedName;
     this.callbacks.onTargetLocked?.(this.targetHintNameCn);
 
     const rawAimX = chosen.com.x + pick.nudgeOffsetX + Math.cos(angle) * radius;

@@ -1,3 +1,4 @@
+import { getLocale, subscribeLocale, t, type MessageKey } from '../i18n';
 import {
   DEFAULT_GRIP_PRESET,
   GRIP_PRESETS,
@@ -8,7 +9,7 @@ import { DEFAULT_TRACKING_CONFIG, type RuntimeMetrics, type TrackingConfig } fro
 
 interface SliderDef {
   key: keyof TrackingConfig;
-  label: string;
+  labelKey: MessageKey;
   min: number;
   max: number;
   step: number;
@@ -17,25 +18,25 @@ interface SliderDef {
 
 interface ToggleDef {
   key: keyof TrackingConfig;
-  label: string;
+  labelKey: MessageKey;
 }
 
 const SLIDERS: SliderDef[] = [
-  { key: 'parallaxGain', label: '视差增益 (Gain)', min: 0.4, max: 2.2, step: 0.05, unit: 'x' },
-  { key: 'depthGain', label: 'Z 轴纵深敏感度', min: 0, max: 1.5, step: 0.05, unit: 'x' },
-  { key: 'deadzoneCm', label: '死区防抖阈值', min: 0, max: 1.2, step: 0.05, unit: 'cm' },
-  { key: 'minCutoffHz', label: 'One-Euro 静止截止频率', min: 0.1, max: 3.0, step: 0.05, unit: 'Hz' },
-  { key: 'beta', label: 'One-Euro 快速跟手系数', min: 0.005, max: 0.2, step: 0.005 },
-  { key: 'cameraFovDeg', label: '摄像头水平视角 FOV', min: 45, max: 85, step: 1, unit: '°' },
-  { key: 'cameraOffsetYCm', label: '摄像头上边框偏移 Y', min: -5, max: 20, step: 0.5, unit: 'cm' },
+  { key: 'parallaxGain', labelKey: 'debugSliderParallax', min: 0.4, max: 2.2, step: 0.05, unit: 'x' },
+  { key: 'depthGain', labelKey: 'debugSliderDepth', min: 0, max: 1.5, step: 0.05, unit: 'x' },
+  { key: 'deadzoneCm', labelKey: 'debugSliderDeadzone', min: 0, max: 1.2, step: 0.05, unit: 'cm' },
+  { key: 'minCutoffHz', labelKey: 'debugSliderMinCutoff', min: 0.1, max: 3.0, step: 0.05, unit: 'Hz' },
+  { key: 'beta', labelKey: 'debugSliderBeta', min: 0.005, max: 0.2, step: 0.005 },
+  { key: 'cameraFovDeg', labelKey: 'debugSliderFov', min: 45, max: 85, step: 1, unit: '°' },
+  { key: 'cameraOffsetYCm', labelKey: 'debugSliderOffsetY', min: -5, max: 20, step: 0.5, unit: 'cm' },
 ];
 
 const TOGGLES: ToggleDef[] = [
-  { key: 'useFluffylandTheme', label: '绒绒屋精修物理橱窗（取消切回白模）' },
-  { key: 'stabilizationEnabled', label: '启用 Deadzone + One-Euro 稳像' },
-  { key: 'showGlassReflection', label: '显示前玻璃动态反光层' },
-  { key: 'showDepthGrid', label: '显示机台内部深度参照网格' },
-  { key: 'showPhysicsColliders', label: '显示 Rapier3D 物理碰撞体线框' },
+  { key: 'useFluffylandTheme', labelKey: 'debugToggleTheme' },
+  { key: 'stabilizationEnabled', labelKey: 'debugToggleStab' },
+  { key: 'showGlassReflection', labelKey: 'debugToggleGlass' },
+  { key: 'showDepthGrid', labelKey: 'debugToggleGrid' },
+  { key: 'showPhysicsColliders', labelKey: 'debugToggleColliders' },
 ];
 
 export class DebugPanel {
@@ -47,13 +48,15 @@ export class DebugPanel {
 
   private readonly sliderInputs = new Map<
     keyof TrackingConfig,
-    { input: HTMLInputElement; readout: HTMLElement }
+    { input: HTMLInputElement; readout: HTMLElement; labelEl: HTMLElement }
   >();
   private readonly toggleInputs = new Map<
     keyof TrackingConfig,
-    HTMLInputElement
+    { input: HTMLInputElement; labelEl: HTMLElement }
   >();
   private gripPresetSelect: HTMLSelectElement | null = null;
+  private gripPresetLabelEl: HTMLElement | null = null;
+  private resetBtnEl: HTMLButtonElement | null = null;
   private readonly telemetryEl: HTMLElement;
 
   constructor(
@@ -74,9 +77,35 @@ export class DebugPanel {
     this.container.appendChild(this.telemetryEl);
 
     this.buildControls();
+    subscribeLocale(() => this.refreshLocaleLabels());
+  }
+
+  private refreshLocaleLabels(): void {
+    const isZh = getLocale() === 'zh';
+    for (const def of TOGGLES) {
+      const entry = this.toggleInputs.get(def.key);
+      if (entry) entry.labelEl.textContent = t(def.labelKey);
+    }
+    for (const def of SLIDERS) {
+      const entry = this.sliderInputs.get(def.key);
+      if (entry) entry.labelEl.textContent = t(def.labelKey);
+    }
+    if (this.gripPresetLabelEl) {
+      this.gripPresetLabelEl.textContent = t('debugGripPresetLabel');
+    }
+    if (this.gripPresetSelect) {
+      for (const opt of Array.from(this.gripPresetSelect.options)) {
+        const preset = GRIP_PRESETS[opt.value as GripPresetId];
+        if (preset) opt.textContent = isZh ? preset.labelCn : preset.labelEn;
+      }
+    }
+    if (this.resetBtnEl) {
+      this.resetBtnEl.textContent = t('debugResetDefaults');
+    }
   }
 
   private buildControls(): void {
+    const isZh = getLocale() === 'zh';
     const toggleSection = document.createElement('div');
     toggleSection.className = 'panel-section';
     for (const def of TOGGLES) {
@@ -93,11 +122,11 @@ export class DebugPanel {
       });
 
       const span = document.createElement('span');
-      span.textContent = def.label;
+      span.textContent = t(def.labelKey);
 
       row.append(input, span);
       toggleSection.appendChild(row);
-      this.toggleInputs.set(def.key, input);
+      this.toggleInputs.set(def.key, { input, labelEl: span });
     }
     this.container.appendChild(toggleSection);
 
@@ -109,14 +138,17 @@ export class DebugPanel {
     const presetMeta = document.createElement('div');
     presetMeta.className = 'slider-meta';
     const presetLabel = document.createElement('span');
-    presetLabel.textContent = '抓力手感预设';
+    presetLabel.textContent = t('debugGripPresetLabel');
+    this.gripPresetLabelEl = presetLabel;
     const presetSelect = document.createElement('select');
     presetSelect.id = 'debug-grip-preset';
     presetSelect.className = 'panel-select';
     for (const key of ['casual', 'arcade', 'hardcore'] as GripPresetId[]) {
       const opt = document.createElement('option');
       opt.value = key;
-      opt.textContent = GRIP_PRESETS[key].labelCn;
+      opt.textContent = isZh
+        ? GRIP_PRESETS[key].labelCn
+        : GRIP_PRESETS[key].labelEn;
       if (key === DEFAULT_GRIP_PRESET) opt.selected = true;
       presetSelect.appendChild(opt);
     }
@@ -139,7 +171,7 @@ export class DebugPanel {
       top.className = 'slider-meta';
 
       const label = document.createElement('span');
-      label.textContent = def.label;
+      label.textContent = t(def.labelKey);
 
       const readout = document.createElement('strong');
       const val = Number(this.config[def.key]);
@@ -162,7 +194,7 @@ export class DebugPanel {
 
       wrap.append(top, input);
       sliderSection.appendChild(wrap);
-      this.sliderInputs.set(def.key, { input, readout });
+      this.sliderInputs.set(def.key, { input, readout, labelEl: label });
     }
     this.container.appendChild(sliderSection);
 
@@ -171,13 +203,14 @@ export class DebugPanel {
 
     const resetBtn = document.createElement('button');
     resetBtn.className = 'panel-btn';
-    resetBtn.textContent = '恢复默认参数';
+    resetBtn.textContent = t('debugResetDefaults');
     resetBtn.addEventListener('click', () => {
       Object.assign(this.config, DEFAULT_TRACKING_CONFIG);
       this.syncFromConfig();
       this.onResetCalibration();
       this.onChange();
     });
+    this.resetBtnEl = resetBtn;
 
     actions.appendChild(resetBtn);
     this.container.appendChild(actions);
@@ -197,8 +230,8 @@ export class DebugPanel {
       entry.readout.textContent = this.formatVal(val, def.step, def.unit);
     }
     for (const def of TOGGLES) {
-      const input = this.toggleInputs.get(def.key);
-      if (input) input.checked = Boolean(this.config[def.key]);
+      const entry = this.toggleInputs.get(def.key);
+      if (entry) entry.input.checked = Boolean(this.config[def.key]);
     }
   }
 
@@ -213,12 +246,12 @@ export class DebugPanel {
     const rp = m.rawPose;
     const grabQualityLabel =
       grab?.lastGrabQuality === 'solid'
-        ? '稳固 (solid)'
+        ? t('grabSolid')
         : grab?.lastGrabQuality === 'unstable'
-          ? '摇晃 (unstable)'
+          ? t('grabUnstable')
           : grab?.lastGrabQuality === 'miss'
-            ? '未抓牢 (miss)'
-            : '待机 (none)';
+            ? t('grabMiss')
+            : t('grabNone');
     const marginClass =
       (grab?.gripMargin ?? 0) >= 1.25
         ? 'ok'
@@ -229,14 +262,14 @@ export class DebugPanel {
       ? grab.prongAngles.map((a) => `${((a * 180) / Math.PI).toFixed(0)}°`).join('/')
       : '—';
     this.telemetryEl.innerHTML = `
-      <div class="tele-row"><span>渲染帧率</span><strong>${m.fps.toFixed(0)} FPS (${m.frameTimeMs.toFixed(1)} ms)</strong></div>
-      <div class="tele-row"><span>原始抖动 (未滤波)</span><strong>${m.rawJitterPx.toFixed(2)} px</strong></div>
-      <div class="tele-row"><span>稳像后抖动</span><strong class="${m.filteredJitterPx < 1.0 ? 'ok' : 'warn'}">${m.filteredJitterPx.toFixed(2)} px</strong></div>
-      <div class="tele-row"><span>抓取质量</span><strong id="tele-grab-quality" class="${marginClass}">${grabQualityLabel}</strong></div>
-      <div class="tele-row"><span>握持裕度 / 锚点</span><strong id="tele-grip-margin" class="${marginClass}">${(grab?.gripMargin ?? 0).toFixed(2)}× (${grab?.activeAnchorCount ?? 0})</strong></div>
-      <div class="tele-row"><span>爪臂物理角</span><strong id="tele-prong-angles">${anglesText}</strong></div>
-      <div class="tele-row"><span>人眼滤波坐标 (cm)</span><strong>${fp.x.toFixed(1)}, ${fp.y.toFixed(1)}, ${fp.z.toFixed(1)}</strong></div>
-      <div class="tele-row"><span>原始输入坐标 (cm)</span><strong>${rp.x.toFixed(1)}, ${rp.y.toFixed(1)}, ${rp.z.toFixed(1)}</strong></div>
+      <div class="tele-row"><span>${t('teleFps')}</span><strong>${m.fps.toFixed(0)} FPS (${m.frameTimeMs.toFixed(1)} ms)</strong></div>
+      <div class="tele-row"><span>${t('teleRawJitter')}</span><strong>${m.rawJitterPx.toFixed(2)} px</strong></div>
+      <div class="tele-row"><span>${t('teleFilteredJitter')}</span><strong class="${m.filteredJitterPx < 1.0 ? 'ok' : 'warn'}">${m.filteredJitterPx.toFixed(2)} px</strong></div>
+      <div class="tele-row"><span>${t('teleGrabQuality')}</span><strong id="tele-grab-quality" class="${marginClass}">${grabQualityLabel}</strong></div>
+      <div class="tele-row"><span>${t('teleGripMargin')}</span><strong id="tele-grip-margin" class="${marginClass}">${(grab?.gripMargin ?? 0).toFixed(2)}× (${grab?.activeAnchorCount ?? 0})</strong></div>
+      <div class="tele-row"><span>${t('teleProngAngles')}</span><strong id="tele-prong-angles">${anglesText}</strong></div>
+      <div class="tele-row"><span>${t('teleFilteredPose')}</span><strong>${fp.x.toFixed(1)}, ${fp.y.toFixed(1)}, ${fp.z.toFixed(1)}</strong></div>
+      <div class="tele-row"><span>${t('teleRawPose')}</span><strong>${rp.x.toFixed(1)}, ${rp.y.toFixed(1)}, ${rp.z.toFixed(1)}</strong></div>
     `;
   }
 }

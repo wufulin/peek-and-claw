@@ -1,4 +1,5 @@
 import type { ArcadeAudioEngine } from '../audio/ArcadeAudioEngine';
+import { getLocale, subscribeLocale, t } from '../i18n';
 import {
   RoomTransport,
   type RoomScorePayload,
@@ -113,6 +114,19 @@ export function getRarityPoints(rarity: PlushRarity): number {
  * - Phase 5A: Local Smart Rapier3D AI Rival
  * - Phase 5B: Live 4-Char Room Code WebSocket Online PvP
  */
+function localizedPlushName(id?: string | null, fallbackName?: string): string {
+  if (id) {
+    const meta = FLUFFYLAND_CAST.find((m) => m.id === id);
+    if (meta) return getLocale() === 'zh' ? meta.nameCn : meta.nameEn;
+  }
+  if (fallbackName) {
+    const byCn = FLUFFYLAND_CAST.find((m) => m.nameCn === fallbackName);
+    if (byCn) return getLocale() === 'zh' ? byCn.nameCn : byCn.nameEn;
+    return fallbackName;
+  }
+  return t('raceStatusPlushFallback');
+}
+
 export class RaceController {
   private readonly playerWorld: ClawPhysicsWorld;
   private readonly aiRival: ArcadeAiRival;
@@ -128,8 +142,9 @@ export class RaceController {
   private aiDifficulty: AiDifficulty = 'normal';
   private matchSeed = 790521;
 
-  private myName = '绒绒玩家';
-  private rivalName = '奶油店长 · AI';
+  private myName = t('raceDefaultPlayerName');
+  private rivalName = t('raceAiNormal');
+  private hasCustomName = false;
 
   private countdownSecLeft = 0;
   private onlineCountdownLabel = '3';
@@ -175,6 +190,7 @@ export class RaceController {
         const parsed = JSON.parse(saved) as { nickname?: string };
         if (parsed.nickname && parsed.nickname.trim()) {
           this.myName = parsed.nickname.trim().slice(0, 12);
+          this.hasCustomName = true;
         }
       }
     } catch {
@@ -183,9 +199,11 @@ export class RaceController {
 
     this.aiRival = new ArcadeAiRival({
       onCapture: (id, nameCn) => this.handleAiRivalCapture(id, nameCn),
-      onSlip: (_id, nameCn) => {
+      onSlip: (id, nameCn) => {
         if (this.mode !== 'ai') return;
-        this.rivalState.statusLine = `差一点！【${nameCn}】半空滑脱了`;
+        this.rivalState.statusLine = t('raceStatusRivalSlip', {
+          name: localizedPlushName(id, nameCn),
+        });
         this.emit();
       },
       onPhaseChange: (phase) => {
@@ -193,9 +211,11 @@ export class RaceController {
         this.rivalState.currentPhase = phase;
         this.updateAiRivalStatusLine(phase);
       },
-      onTargetLocked: (nameCn) => {
+      onTargetLocked: (targetName) => {
         if (this.mode === 'ai' && this.status === 'RACING') {
-          this.rivalState.statusLine = `蜜桃合金爪正在移动瞄准【${nameCn}】...`;
+          this.rivalState.statusLine = t('raceStatusAiAiming', {
+            name: targetName,
+          });
           this.emit();
         }
       },
@@ -214,6 +234,19 @@ export class RaceController {
     });
 
     this.resetScoreStates();
+
+    subscribeLocale(() => {
+      if (!this.hasCustomName) {
+        this.myName = t('raceDefaultPlayerName');
+        this.meState.name = this.myName;
+      }
+      if (this.mode === 'ai') {
+        this.rivalName =
+          this.aiDifficulty === 'pro' ? t('raceAiPro') : t('raceAiNormal');
+        this.rivalState.name = this.rivalName;
+      }
+      this.emit();
+    });
   }
 
   public async init(): Promise<void> {
@@ -241,7 +274,7 @@ export class RaceController {
       caughtItems: [],
       lastScoreElapsedMs: 0,
       currentPhase: 'IDLE',
-      statusLine: '待机对准中',
+      statusLine: t('raceStatusIdleAim'),
     };
     this.rivalState = {
       name: this.rivalName,
@@ -251,7 +284,7 @@ export class RaceController {
       caughtItems: [],
       lastScoreElapsedMs: 0,
       currentPhase: 'IDLE',
-      statusLine: '等待开赛...',
+      statusLine: t('raceStatusWaitingStart'),
     };
     this.winner = null;
     this.winReason = null;
@@ -259,7 +292,9 @@ export class RaceController {
   }
 
   public setMyName(name: string, persist = true): void {
-    const clean = name.trim().slice(0, 12) || '绒绒玩家';
+    const trimmed = name.trim().slice(0, 12);
+    const clean = trimmed || t('raceDefaultPlayerName');
+    this.hasCustomName = Boolean(trimmed);
     this.myName = clean;
     this.meState.name = clean;
     if (persist) {
@@ -300,7 +335,7 @@ export class RaceController {
   public setAiDifficulty(diff: AiDifficulty): void {
     this.aiDifficulty = diff;
     if (this.mode === 'ai') {
-      this.rivalName = diff === 'pro' ? '绒偶大师 · AI' : '奶油店长 · AI';
+      this.rivalName = diff === 'pro' ? t('raceAiPro') : t('raceAiNormal');
       if (this.status === 'IDLE' || this.status === 'LOBBY') {
         this.rivalState.name = this.rivalName;
       }
@@ -349,7 +384,7 @@ export class RaceController {
       this.laserGuide
     );
     if (!ok) {
-      this.onlineState.errorMessage = '连接房间服务器失败，请检查本地或网络服务';
+      this.onlineState.errorMessage = t('raceErrServerDown');
       this.emit();
     }
     return ok;
@@ -363,7 +398,7 @@ export class RaceController {
   public async joinOnlineRoom(roomCode: string): Promise<boolean> {
     const clean = roomCode.trim().toUpperCase();
     if (clean.length !== 4) {
-      this.onlineState.errorMessage = '请输入完整的 4 位房间码';
+      this.onlineState.errorMessage = t('raceErrBadCode');
       this.emit();
       return false;
     }
@@ -373,7 +408,7 @@ export class RaceController {
     this.emit();
     const ok = await this.transport.joinRoom(clean, this.myName);
     if (!ok) {
-      this.onlineState.errorMessage = '无法连接到联机房间服务';
+      this.onlineState.errorMessage = t('raceErrConnectJoin');
       this.emit();
     }
     return ok;
@@ -496,8 +531,8 @@ export class RaceController {
 
       const oppName =
         msg.mySlot === 'p1'
-          ? msg.p2?.nickname ?? '等待好友加入...'
-          : msg.p1?.nickname ?? '房主';
+          ? msg.p2?.nickname ?? t('raceSeatWaitingName')
+          : msg.p1?.nickname ?? t('raceFallbackHost');
       this.rivalName = oppName;
       this.rivalState.name = oppName;
       this.emit();
@@ -508,7 +543,9 @@ export class RaceController {
       this.interpolator.reset();
       this.onlineState.myRematchReady = false;
       this.onlineState.rivalRematchReady = false;
-      this.onlineState.errorMessage = `对手【${msg.nickname}】已离开房间`;
+      this.onlineState.errorMessage = t('raceErrRivalLeft', {
+        name: msg.nickname,
+      });
       this.status = 'LOBBY';
       this.playerWorld.resetAllPlushies();
       this.emit();
@@ -526,8 +563,8 @@ export class RaceController {
 
       const oppName =
         this.onlineState.mySlot === 'p1'
-          ? this.onlineState.p2Name ?? '挑战者 P2'
-          : this.onlineState.p1Name ?? '房主 P1';
+          ? this.onlineState.p2Name ?? t('raceFallbackP2')
+          : this.onlineState.p1Name ?? t('raceFallbackP1');
       this.rivalName = oppName;
       this.resetScoreStates();
 
@@ -535,8 +572,7 @@ export class RaceController {
       this.playerWorld.setAutoRestockEnabled(false);
       if (msg.layout && msg.layout.instances?.length > 0) {
         if (msg.layout.catalogHash && msg.layout.catalogHash !== CATALOG_HASH) {
-          this.onlineState.errorMessage =
-            '版本不一致（开局布局目录校验不匹配），请双方刷新页面后重试';
+          this.onlineState.errorMessage = t('raceErrCatalogMismatch');
           this.emit();
           return;
         }
@@ -561,7 +597,7 @@ export class RaceController {
       this.lastOnlineBeepCeil = 999;
       this.netTickAccSec = 0;
       this.status = 'COUNTDOWN';
-      this.rivalState.statusLine = '双方同种子已就位 · 准备发车！';
+      this.rivalState.statusLine = t('raceStatusReadyLaunch');
       this.audio.playCountdownTick(false);
       this.emit();
       return;
@@ -583,7 +619,7 @@ export class RaceController {
       } else if (msg.phase === 'RACING') {
         if (prevStatus === 'COUNTDOWN') {
           this.audio.playCountdownTick(true);
-          this.rivalState.statusLine = '隔壁对手正在操控天车寻找目标...';
+          this.rivalState.statusLine = t('raceStatusRivalSearching');
         }
         this.status = 'RACING';
         const secCeil = Math.ceil(msg.remainingSec);
@@ -598,7 +634,7 @@ export class RaceController {
       } else if (msg.phase === 'OVERTIME') {
         this.status = 'OVERTIME';
         if (this.rivalState.currentPhase === 'IDLE') {
-          this.rivalState.statusLine = '已收杆 · 等待压哨回合最终结算...';
+          this.rivalState.statusLine = t('raceStatusOvertimeWait');
         }
       }
       this.emit();
@@ -625,7 +661,7 @@ export class RaceController {
         this.status === 'OVERTIME' &&
         decoded.phase === 'IDLE'
       ) {
-        this.rivalState.statusLine = '已收杆 · 等待压哨回合最终结算...';
+        this.rivalState.statusLine = t('raceStatusOvertimeWait');
       } else if (msg.statusLine) {
         this.rivalState.statusLine = msg.statusLine;
       }
@@ -643,7 +679,10 @@ export class RaceController {
       if (msg.scorerSlot === this.onlineState.mySlot) {
         this.buildMyScoreBanner(msg.item);
       } else {
-        this.rivalState.statusLine = `刚抓获【${msg.item.nameCn}】(+${msg.item.points}分)！`;
+        this.rivalState.statusLine = t('raceStatusRivalCaught', {
+          name: localizedPlushName(msg.item.id, msg.item.nameCn),
+          pts: msg.item.points,
+        });
         this.audio.playRivalScoreAlert();
       }
       this.emit();
@@ -696,21 +735,42 @@ export class RaceController {
     const diff = this.meState.count - this.rivalState.count;
     let diffText: string;
     if (diff > 0) {
-      diffText = `当前 ${this.meState.count} vs ${this.rivalState.count} 领先 ${diff} 只！`;
+      diffText = t('raceBannerLead', {
+        me: this.meState.count,
+        rival: this.rivalState.count,
+        diff,
+      });
     } else if (diff < 0) {
-      diffText = `当前 ${this.meState.count} vs ${this.rivalState.count} 紧追对手！`;
+      diffText = t('raceBannerTrail', {
+        me: this.meState.count,
+        rival: this.rivalState.count,
+      });
     } else if (this.meState.rarityScore > this.rivalState.rarityScore) {
-      diffText = `同为 ${this.meState.count} 只，凭稀有分 (${this.meState.rarityScore} vs ${this.rivalState.rarityScore}) 反超领先！`;
+      diffText = t('raceBannerTieRarityLead', {
+        count: this.meState.count,
+        mePts: this.meState.rarityScore,
+        rivalPts: this.rivalState.rarityScore,
+      });
     } else if (this.meState.rarityScore < this.rivalState.rarityScore) {
-      diffText = `追至 ${this.meState.count} 只，稀有分 (${this.meState.rarityScore} vs ${this.rivalState.rarityScore}) 仍落后！`;
+      diffText = t('raceBannerTieRarityTrail', {
+        count: this.meState.count,
+        mePts: this.meState.rarityScore,
+        rivalPts: this.rivalState.rarityScore,
+      });
     } else {
-      diffText = `追至 ${this.meState.count} 只 ${this.meState.rarityScore} 分（对手更早达成，再抓 1 只反超）！`;
+      diffText = t('raceBannerTieSpeed', {
+        count: this.meState.count,
+        pts: this.meState.rarityScore,
+      });
     }
 
     this.latestEventBanner = {
       id: `${item.id}-${Date.now()}`,
-      title: `+1 抓获【${item.nameCn}】（+${item.points}分）· 已同步收录收藏册`,
-      subtitle: `${item.isBuzzerBeater ? '压哨命中 · ' : ''}${diffText}`,
+      title: t('raceBannerTitle', {
+        name: localizedPlushName(item.id, item.nameCn),
+        pts: item.points,
+      }),
+      subtitle: `${item.isBuzzerBeater ? t('raceBannerBuzzerPrefix') : ''}${diffText}`,
       plushId: item.id,
       timestampMs: performance.now(),
     };
@@ -726,7 +786,7 @@ export class RaceController {
     this.matchSeed =
       customSeed ?? Math.floor(100000 + Math.random() * 899999);
     this.rivalName =
-      this.aiDifficulty === 'pro' ? '绒偶大师 · AI' : '奶油店长 · AI';
+      this.aiDifficulty === 'pro' ? t('raceAiPro') : t('raceAiNormal');
     this.resetScoreStates();
 
     this.playerRestockWave = 1;
@@ -811,7 +871,10 @@ export class RaceController {
       elapsedMs: Math.round(this.matchElapsedMs),
       isBuzzerBeater: isBuzzer,
     });
-    this.rivalState.statusLine = `刚抓获【${nameCn}】(+${points}分)！`;
+    this.rivalState.statusLine = t('raceStatusRivalCaught', {
+      name: localizedPlushName(id, nameCn),
+      pts: points,
+    });
     this.audio.playRivalScoreAlert();
     this.emit();
   }
@@ -819,26 +882,29 @@ export class RaceController {
   private updateAiRivalStatusLine(phase: ClawPhase): void {
     const timeExpired = this.status === 'OVERTIME' || this.remainingSec <= 0;
     if (timeExpired && phase === 'IDLE') {
-      this.rivalState.statusLine = '已收杆 · 等待压哨回合最终结算...';
+      this.rivalState.statusLine = t('raceStatusOvertimeWait');
       this.emit();
       return;
     }
     const target = this.aiRival.getTargetHintNameCn();
     if (phase === 'IDLE') {
       this.rivalState.statusLine = target
-        ? `蜜桃合金爪正在瞄准【${target}】...`
-        : '天车复位就绪 · 正在物色下一只目标...';
+        ? t('raceStatusAiAiming', { name: target })
+        : t('raceStatusAiReset');
     } else if (phase === 'LOWERING' || phase === 'GRABBING') {
-      this.rivalState.statusLine = `正在下爪抓取【${target ?? '玩偶'}】！`;
+      this.rivalState.statusLine = t('raceStatusAiDropping', {
+        name: target ?? t('raceStatusPlushFallback'),
+      });
     } else if (phase === 'LIFTING' || phase === 'RETURNING') {
       const snap = this.aiRival.getSnapshot();
       if (snap?.heldPlushId) {
-        const meta = FLUFFYLAND_CAST.find((m) => m.id === snap.heldPlushId);
-        this.rivalState.statusLine = `抓起【${meta?.nameCn ?? target ?? '玩偶'}】送往洞口！`;
+        this.rivalState.statusLine = t('raceStatusAiCarrying', {
+          name: localizedPlushName(snap.heldPlushId, target ?? undefined),
+        });
       } else {
         this.rivalState.statusLine = timeExpired
-          ? '空爪回城 · 等待结算...'
-          : '空爪回城调整中...';
+          ? t('raceStatusAiEmptyEnd')
+          : t('raceStatusAiEmpty');
       }
     }
     this.emit();
@@ -846,25 +912,28 @@ export class RaceController {
 
   private describeMyLiveStatus(snap: ClawSimulationSnapshot): string {
     if (this.status === 'OVERTIME' && snap.phase === 'IDLE') {
-      return '已收杆 · 等待压哨回合最终结算...';
+      return t('raceStatusOvertimeWait');
     }
     if (snap.phase === 'IDLE') {
-      return '天车移动对准目标中...';
+      return t('raceStatusMeAiming');
     }
     if (snap.phase === 'LOWERING' || snap.phase === 'GRABBING') {
-      return '正在下爪抓取玩偶！';
+      return t('raceStatusMeDropping');
     }
     if (snap.phase === 'LIFTING' || snap.phase === 'RETURNING') {
       if (snap.heldPlushId) {
-        const meta = FLUFFYLAND_CAST.find((m) => m.id === snap.heldPlushId);
-        return `抓起【${meta?.nameCn ?? '玩偶'}】送往洞口！`;
+        return t('raceStatusAiCarrying', {
+          name: localizedPlushName(snap.heldPlushId),
+        });
       }
-      return '空爪回城调整中...';
+      return t('raceStatusAiEmpty');
     }
     if (snap.phase === 'SCORING') {
-      return `成功捕获【${snap.lastCapturedNameCn ?? '玩偶'}】！`;
+      return t('raceStatusMeScoring', {
+        name: localizedPlushName(null, snap.lastCapturedNameCn ?? undefined),
+      });
     }
-    return '正在释放玩偶...';
+    return t('raceStatusMeReleasing');
   }
 
   /**
@@ -957,7 +1026,7 @@ export class RaceController {
       if (this.countdownSecLeft <= 0) {
         this.status = 'RACING';
         this.aiRival.setActive(true);
-        this.rivalState.statusLine = '蜜桃合金爪正在寻找目标...';
+        this.rivalState.statusLine = t('raceStatusRivalSearching');
         this.audio.playCountdownTick(true);
         this.emit();
       }
@@ -991,7 +1060,7 @@ export class RaceController {
           this.overtimeRemainingSec = 7.5;
           this.aiRival.setActive(false);
           if (!rivalBusy) {
-            this.rivalState.statusLine = '已收杆 · 等待压哨回合最终结算...';
+            this.rivalState.statusLine = t('raceStatusOvertimeWait');
           }
           this.emit();
         } else {

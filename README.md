@@ -1,87 +1,134 @@
-# Peek & Claw: Pokémon Legends（宝可梦传说 · 裸眼3D夹娃娃机）
+<div align="center">
 
-> 基于本机前置摄像头 + 实时头部追踪 + 离轴投影（Off-Axis Projection）的浏览器端裸眼 3D 夹娃娃机小游戏，主题为 **宝可梦传说（Pokémon Legends）**。
-> 灵感源自独立工作室 Doui Lab 的 *Peek & Claw*。
+<img src="public/og-preview.png" alt="Fluffyland — Glasses-Free 3D Physics Claw Machine" width="840" />
 
-## 核心特性
+# Fluffyland (Peek & Claw)
 
-- **真·裸眼 3D 玻璃橱窗（Off-Axis Projection）**：将屏幕锚定为虚拟娃娃机的前玻璃平面（`z = 0`），通过非对称透视视锥体实时响应玩家头部 X / Y / Z 位移——向左歪头看遮挡、向前凑近看纵深，精准对齐前后爪位。
-- **纯本地端侧视觉追踪**：使用 MediaPipe `FaceLandmarker`（WebAssembly + WebGL GPU）在浏览器本地完成人脸关键点推理，**不上传任何摄像头画面**，零后端依赖。
-- **稳像与零抖动管线**：结合死区阈值（Deadzone）与 **One-Euro Filter（一欧元滤波）**，实现静止状态画面抖动 `< 1 px`、大幅歪头低延迟跟手，并支持一键坐姿归零校准与鼠标/触控板拖拽降级模式。
-- **宝可梦传说主题世界观**：三联柜电玩橱窗构图、精灵球风格天车与三爪、宝可梦传说系列主题玩偶（含普通款、闪光异色款与传说隐藏款）及收集图鉴演出。
-- **工程化自动化闭环验证**：
-  - Phase 1：内置「虚拟假人（Virtual Head）」仿真器，自动化量化验证 FPS 与静止像素抖动；
-  - Phase 2：多角度实机截图 + Sub-agent 视觉裁判打分（Dream Loop）；
-  - Phase 3：自动试玩脚本录屏 + Sub-agent 看视频检出物理穿模并自修闭环。
+**A glasses-free 3D arcade claw machine in your browser — powered by 100% local webcam head tracking, Robert Kooima off-axis projection, and real 120Hz Rapier3D physics.**
 
-## 技术栈
+[![License: MIT](https://img.shields.io/badge/License-MIT-4ce3a8.svg)](LICENSE)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6.svg)](https://www.typescriptlang.org/)
+[![Three.js](https://img.shields.io/badge/Three.js-0.174-000000.svg)](https://threejs.org/)
+[![Rapier3D](https://img.shields.io/badge/Rapier3D-WASM%20120Hz-ff7b54.svg)](https://rapier.rs/)
+[![CI](https://github.com/wufulin/peek-and-claw/actions/workflows/ci.yml/badge.svg)](https://github.com/wufulin/peek-and-claw/actions/workflows/ci.yml)
 
-| 模块 | 技术选型 |
-| :--- | :--- |
-| 构建与语言 | Vite + TypeScript |
-| 3D 渲染 | Three.js（自定义离轴投影矩阵 + PBR 光影） |
-| 头部 3D 追踪 | `@mediapipe/tasks-vision` (`FaceLandmarker`) |
-| 3D 物理引擎 | `@dimforge/rapier3d-compat`（固定 60Hz 刚体世界 + 逐爪防穿模） |
-| 滤波算法 | Deadzone + One-Euro Filter |
-| 音频系统 | 纯 Web Audio API（3 套隐名黑胶盲听 BGM + 程序化机械/稀有度音效 + 中文语音播报） |
-| 图鉴与持久化 | 离屏 2× SSAA 3D 立绘渲染 + `localStorage` 本地收藏图鉴 |
-| 自动化验证 | Playwright + 虚拟假人测试注入器 + ffmpeg 自动录屏验证 |
+**English** · [简体中文](README.zh-CN.md)
 
-## 研发路线与排期
+<!-- GTM TIP: Replace the image above with a 15-20s native GitHub video / GIF of you leaning your head in front of your laptop, and uncomment the Live Demo CTA below once deployed! -->
+<!-- <h3><a href="https://YOUR-LIVE-DEMO-URL">▶ Play Live Demo in Browser (Zero Signup)</a></h3> -->
 
-完整技术细节、算法公式、美术规范、验收门禁与详细排期见：[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。
+</div>
 
-- [x] **Phase 1（PR #1 已合入）**：白模三联柜 + 离轴投影 + Mac 摄像头头部追踪 + One-Euro 滤波 + 实时调参面板 + 虚拟假人自动化测试（稳 60 FPS，静止抖动 `< 1 px`）
-- [x] **Phase 2（PR #2 已合入）**：宝可梦传说主题美术精修 + 三联柜橱窗光影 + 玻璃动态反光 + 9 款定制 3D 宝可梦毛绒玩偶 + Dream Loop Sub-agent 视觉打分（`6.9 → 8.2 → 8.8 / 10 PASS`）
-- [x] **Phase 3（PR #3 已合入）**：Rapier3D WASM 物理抓娃娃闭环 + 8 状态抓取状态机 + 逐爪独立防穿模抱合 + 真实镂空出货井道 + 自动试玩录屏 & Sub-agent 看视频自修闭环（`6.8 → 8.2 → 8.9 / 10 PASS`）
-- [x] **Phase 4（PR #4 / #5 已合入）**：隐名黑胶 3 风格盲听选台 + 纯 Web Audio 机械/抓捕音效 + 全息捕获奖品展示卡（离屏 2× SSAA 3D 立绘 + 中文语音播报）+ `localStorage` 持久化 9 格图鉴收藏柜 + 上下 HUD 默认折叠收纳
-- [x] **Phase 5A（PR #6 已合入）**：双人分柜限时竞速基座（同随机种子公平摆位、30/60/90/120s 倒计时与压哨出手保护、自动补货、无准星纯裸眼硬核模式、右侧副柜升级为 9 玩偶实况机台 + 零拷贝 60FPS `LIVE 隔壁 02号柜` 监控视窗、独立 Rapier3D 智能 AI 陪练、Sub-agent 视频裁判自修闭环 `7.9 → 9.1 / 10 PASS`）
-- [x] **Phase 5B（PR #7）**：在线 4 位房间码双人联机（Vite 同端口集成 + 独立可部署 `start:online` 轻量 WebSocket 房间服务、`?room=XXXX` 邀请链接秒进、RTT 延迟监测、双端邻柜 20Hz 实况同步与 60FPS 四元数平滑插值、权威压哨计分与双人同步再战闭环）
+---
 
-## 本地开发与验证
+## What Makes It Feel Like Magic
+
+Move your head left, right, or closer to your laptop screen — the browser viewport becomes a real glass arcade window (`z = 0`). Lean around front plushies to inspect hidden Z-depth, line up a **true 3-prong physical claw** with zero aiming reticle, or lean right during a **1v1 split-cabinet race** to literally peek into your opponent's live machine next door.
+
+- **True Glasses-Free 3D Window (Off-Axis Projection)** — Custom asymmetric perspective frustum ([OffAxisCamera.ts](src/camera/OffAxisCamera.ts)) anchored to the screen glass plane, responding in real time to your 3D eye coordinates `(x, y, z)`.
+- **100% Local Privacy-First Head Tracking** — MediaPipe `FaceLandmarker` (WASM + WebGL GPU) with locally bundled model assets (`public/mediapipe/`). **Zero video frames ever leave your browser**, zero backend required for solo play, plus instant Mouse/Trackpad Drag fallback.
+- **Sub-Pixel Stabilization (`< 1 px` Jitter)** — Deadzone + **One-Euro Filter** ([OneEuroFilter.ts](src/tracking/OneEuroFilter.ts)) delivers rock-solid stationary framing while staying snappy during fast head leans.
+- **120Hz Rapier3D Rigid-Body Physics (Zero Scripted Grabs)** — 92 palm-sized original **Fluffyland** plushies stacked in a real multi-layer pile, brushed-metal 3-prong hinged claw, impulse grip assist, momentum sway, and a real recessed prize chute. Enforced by a static AST gate ([lint-no-scripted-motion.mjs](scripts/physics/lint-no-scripted-motion.mjs)) that forbids scripted velocity/position overrides during gameplay.
+- **1v1 Split-Cabinet Timed Races (AI & Online Room Codes)** — Identical seeded piles for fair matches, buzzer-beater overtime, 4-character invite codes (`?room=XXXX`), 20Hz quantized WebSocket sync with 60FPS quaternion interpolation, and a live Unit 02 neighbor cabinet you can peek into.
+- **Procedural Web Audio & Blind Vinyl BGM Selector** — 3 synthesized arcade tracks you audition blind before revealing their styles, impulse-scaled cotton/acrylic collision SFX, celebratory fanfares, and a persistent 9-plushie collection cabinet.
+- **Bilingual UI (EN / 中文)** — Auto-detects browser locale (defaults to English outside Chinese locales) with instant one-click switching (`?lang=en` / `?lang=zh`).
+
+---
+
+## Quick Start
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-打开 Chrome 访问 `http://localhost:5173`，允许使用本机前置摄像头即可体验裸眼 3D 抓娃娃：
-- **左右/上下/前后歪头**：触发 Robert Kooima 离轴投影，绕开前景玩偶偷看前后 Z 轴深度；
-- **`WASD` / 方向键**：操控精灵球天车移动对准目标，配合地面投影瞄准环与垂直落点辅助线；
-- **`Space` / 底部红色「下爪抓取」按钮**：触发完整物理抓取流程（张爪下放 → 逐爪抱合 → 惯性提升 → 偏心滑脱或送至 `PRIZE DROP` 捕获口掉洞计分，弹出全息捕获图鉴卡并自动收录）；
-- **`V` 键 / 顶部工具栏「🏆 竞速」**：打开分柜限时竞速对战大厅（可选 60/90/120s、无准星硬核模式与街机 AI 难度，开赛后向右探头即可偷看右侧副柜对手实时抓捕动态）；
-- **`P` 键 / 顶部「📖 图鉴」胶囊**：打开 9 格宝可梦玩偶图鉴收藏柜（支持跨刷新持久化，点击已解锁卡片可重播专属庆祝旋律与语音）；
-- **`B` 键 / 顶部「💿 选乐」按钮**：打开隐名黑胶盲听选台，先盲听 `候选黑胶 A / B / C`，再点击「揭晓曲风」并在 3 套风格间切换，支持独立 BGM/SFX 音量与语音开关；
-- **`M` 键 / 顶部「🔊」按钮**：一键静音 / 恢复；
-- **`U` 键 / 顶部「☰ 工具」与底部「🕹️ 操控」折叠胶囊**：默认折叠顶部状态工具栏与底部操控栏，呈现无遮挡的纯裸眼 3D 橱窗视角，可随时单独展开或按 `U` 一键折叠/展开（折叠偏好自动持久化）；
-- **`R` 键**：一键重置全部 9 只宝可梦玩偶；**`C` 键**：以当前坐姿归零校准；**`H` 键**：展开/收起调参面板；**`Esc` 键**：关闭浮层与卡片；
-- 底部可随时切换 **前置摄像头 / 鼠标拖拽 / 假人扫视 / 假人测抖** 四种视角源。
+Open `http://localhost:5173` in Chrome, Edge, or Safari, click **Enable Webcam** (or **Play with Mouse / Trackpad**), and start grabbing.
 
-### 自动化验证（全 4 阶段端到端验证套件）
+> **Note on HTTPS:** Browsers allow webcam access on `localhost` and any `https://` origin. If you deploy to Vercel, Cloudflare Pages, or GitHub Pages, HTTPS is provided automatically.
 
-```bash
-pnpm typecheck
-pnpm build
-pnpm verify:phase1
-pnpm verify:phase2
-pnpm verify:phase3
-pnpm verify:phase4
-pnpm verify:phase5a
-pnpm verify:phase5b
-```
+---
 
-### 生产环境独立联机部署
+## Controls
+
+| Input | Action |
+| :--- | :--- |
+| **Move Head** *(or Mouse Drag + Scroll)* | Peek around & inspect 3D Z-depth inside the glass cabinet |
+| **`WASD` / Arrow Keys** | Move the overhead claw gantry |
+| **`Space`** | Drop the physical 3-prong claw |
+| **`V`** | Open 1v1 Split-Cabinet Race Lobby (Solo vs AI or Online Room) |
+| **`P`** | Open 9-plushie Fluffyland Collection Cabinet |
+| **`B`** | Open Blind Vinyl BGM Selector & Audio Mixer |
+| **`C`** | Zero-calibrate head tracking to your current posture |
+| **`R`** | Refill / pour a fresh plushie pile |
+| **`H`** | Toggle Off-Axis Projection & Rapier3D Telemetry Panel |
+| **`U`** | Collapse / expand all HUD bars for a pure glass-window view |
+| **`M`** | Mute / unmute audio |
+
+---
+
+## Self-Hosting Online 1v1 Multiplayer
+
+Single-player and **Solo vs Arcade AI** are 100% static and run on any static host. To enable **4-character room code online 1v1 matches** (`/ws-room`), build and launch the bundled Node server:
 
 ```bash
 pnpm build
 pnpm start:online
-# 默认监听 http://0.0.0.0:4173（同端口静态托管 dist/ + /ws-room 双人联机房间服务）
+# Serves dist/ and /ws-room on http://0.0.0.0:4173 (configurable via PORT)
 ```
 
-## 隐私说明
+---
 
-本项目所有摄像头画面仅在浏览器本地内存中实时推理，**不会保存、录制或向任何外部服务器传输**。
+## Architecture & Engineering Highlights
 
-## 版权与免责声明
+```text
+src/
+├── camera/OffAxisCamera.ts          # Robert Kooima asymmetric off-axis frustum
+├── tracking/
+│   ├── HeadTracker.ts               # Local MediaPipe FaceLandmarker + pinhole IPD depth
+│   ├── OneEuroFilter.ts             # Deadzone + One-Euro adaptive low-pass filter
+│   └── VirtualHead.ts               # Deterministic virtual head for automated jitter tests
+├── physics/
+│   ├── ClawPhysicsWorld.ts          # 120Hz Rapier3D WASM world & 7-state claw machine
+│   ├── claw/                        # Articulated 3-prong ClawRig + impulse GripAssist
+│   └── plush/                       # 9 original Fluffyland species + seeded PileGenerator
+├── scene/                           # Three.js three-bay cabinet, PBR plushies, glass reflection
+├── race/                            # Split-cabinet 1v1 RaceController, AI Rival, 60FPS interpolator
+├── network/                         # Quantized 20Hz SnapshotCodec + WebSocket RoomTransport
+├── audio/ArcadeAudioEngine.ts       # Pure Web Audio synth BGM + collision impulse SFX
+├── i18n/index.ts                    # Zero-dependency EN / ZH localization
+└── ui/                              # Onboarding, Collection, Blind Vinyl, Debug Telemetry, Race UI
+```
 
-本项目为个人技术学习与交互实验作品，非商业用途；“宝可梦 / Pokémon” 相关名称与角色归原版权方所有。
+### Automated Verification Suite
+
+This project includes deterministic physics gates and browser verification scripts:
+
+```bash
+pnpm typecheck          # Strict TypeScript check
+pnpm test:physics       # AST no-scripted-motion lint + Rapier3D unit suites (P1-P3)
+pnpm test:physics:p4    # 1v1 layout hash & quantized sync determinism tests
+pnpm bench:grab         # Multi-seed physical grab success benchmark
+pnpm build              # Production Vite bundle + local MediaPipe WASM copy
+```
+
+---
+
+## Privacy
+
+All webcam processing runs strictly inside your browser's local memory via WebAssembly and WebGL. **No video, images, or facial landmarks are ever recorded, stored, or transmitted to any server.**
+
+---
+
+## Inspiration & Credits
+
+- Inspired by the glasses-free 3D arcade concept of **Doui Lab's *Peek & Claw*** — all code, physics, audio, and the original **Fluffyland** plushie cast in this repository are built from scratch for the open-source web.
+- Off-axis projection math based on **Robert Kooima's** *Generalized Perspective Projection* and Johnny Chung Lee's classic head-tracking VR window demo.
+- Powered by [Three.js](https://threejs.org/), [Rapier3D](https://rapier.rs/) (Apache-2.0), and [MediaPipe Tasks Vision](https://developers.google.com/mediapipe) (Apache-2.0, model bundled in `public/mediapipe/`).
+
+---
+
+## Contributing & License
+
+Contributions, bug reports, and new plushie ideas are very welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Released under the [MIT License](LICENSE).

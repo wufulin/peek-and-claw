@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { HeadTrackerStatus } from '../tracking/HeadTracker';
 import type { EyeLandmarks2D, HeadPose, InputSourceMode } from '../types';
 
@@ -42,22 +43,24 @@ export class CameraPreview {
       const cameraRunning = cameraStatus === 'running';
       this.placeholderEl.hidden = cameraRunning;
       if (cameraStatus === 'loading-model') {
-        this.placeholderEl.textContent = '摄像头已授权 · 正在加载面部追踪模型...';
-        this.labelEl.textContent = '加载追踪模型中...';
+        this.placeholderEl.textContent = t('pipPlaceholderLoading');
+        this.labelEl.textContent = t('pipLabelLoading');
         this.dotEl.className = 'pip-dot warn';
       } else if (cameraStatus === 'requesting-camera') {
-        this.placeholderEl.textContent = '等待摄像头授权...';
-        this.labelEl.textContent = '请求摄像头权限...';
+        this.placeholderEl.textContent = t('pipPlaceholderWaiting');
+        this.labelEl.textContent = t('pipLabelRequesting');
         this.dotEl.className = 'pip-dot warn';
       } else if (cameraRunning) {
         this.labelEl.textContent = landmarks
-          ? `已锁定双目 · IPD ${landmarks.ipdPx.toFixed(0)}px`
-          : '摄像头运行中 · 寻找人脸';
+          ? t('pipLabelLocked', { ipd: landmarks.ipdPx.toFixed(0) })
+          : t('pipLabelSearching');
         this.dotEl.className = `pip-dot ${landmarks ? 'live' : 'warn'}`;
       } else {
         this.placeholderEl.textContent =
-          cameraStatus === 'error' ? '摄像头启动失败，请检查权限或刷新' : '等待摄像头授权...';
-        this.labelEl.textContent = '摄像头未就绪';
+          cameraStatus === 'error'
+            ? t('pipPlaceholderError')
+            : t('pipPlaceholderWaiting');
+        this.labelEl.textContent = t('pipLabelNotReady');
         this.dotEl.className = 'pip-dot off';
       }
 
@@ -108,10 +111,10 @@ export class CameraPreview {
     this.dotEl.className = 'pip-dot sim';
     this.labelEl.textContent =
       mode === 'drag'
-        ? '鼠标拖拽视点模拟'
+        ? t('pipLabelDrag')
         : mode === 'dummy-static'
-          ? '虚拟假人 · 静止测抖模式'
-          : '虚拟假人 · 扫视演示模式';
+          ? t('pipLabelDummyStatic')
+          : t('pipLabelDummySweep');
 
     ctx.fillStyle = 'rgba(14, 24, 42, 0.92)';
     ctx.fillRect(0, 0, w, h);
