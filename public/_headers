@@ -1,0 +1,16 @@
+# Cloudflare Pages / Netlify response headers (copied verbatim into dist/)
+
+/*
+  Permissions-Policy: camera=(self)
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/mediapipe/*
+  Cache-Control: public, max-age=2592000
+
+/mediapipe/wasm/*.wasm
+  Content-Type: application/wasm
+  Cache-Control: public, max-age=2592000

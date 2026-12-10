@@ -1,0 +1,51 @@
+# Fly.io configuration for Fluffyland 1v1 Online Race WebSocket Hub
+#
+# Quick start:
+#   1. Replace `app` below with your unique Fly app name (or run `fly launch --no-deploy`)
+#   2. Deploy: `fly deploy`
+#   3. Keep 1 instance because active 1v1 rooms are stored in memory:
+#        `fly scale count 1`
+#   4. Set your static frontend's env var:
+#        VITE_ROOM_WS_URL=wss://<your-app-name>.fly.dev/ws-room
+
+app = "fluffyland-race-hub"
+primary_region = "sjc"
+
+[build]
+  dockerfile = "Dockerfile"
+  # Set BUILD_STATIC = "true" if you want Fly.io to host BOTH the frontend and /ws-room
+  [build.args]
+    BUILD_STATIC = "false"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "4173"
+  SERVE_STATIC = "false"
+  # Optional: restrict WebSocket origins to your deployed frontend domain(s), comma-separated
+  # ALLOWED_ORIGINS = "https://fluffyland.vercel.app,https://fluffyland.pages.dev"
+
+[http_service]
+  internal_port = 4173
+  force_https = true
+  # Scales to zero when idle (~$0 idle cost) and wakes automatically on first WebSocket connect
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "connections"
+    hard_limit = 500
+    soft_limit = 350
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/healthz"
+
+[[vm]]
+  memory = "256mb"
+  cpu_kind = "shared"
+  cpus = 1
