@@ -17,7 +17,7 @@ import type {
   ClawSimulationSnapshot,
 } from '../physics/ClawPhysicsWorld';
 import { CATALOG_HASH } from '../physics/plush/PlushCatalog';
-import { POKEMON_CAST, type PlushRarity } from '../scene/PokemonPlushies';
+import { FLUFFYLAND_CAST, type PlushRarity } from '../scene/FluffylandPlushies';
 import { ArcadeAiRival, type AiDifficulty } from './ArcadeAiRival';
 import { SnapshotInterpolator } from './SnapshotInterpolator';
 
@@ -91,7 +91,7 @@ export interface RaceSnapshot {
     id: string;
     title: string;
     subtitle: string;
-    pokemonId: string;
+    plushId: string;
     timestampMs: number;
   } | null;
 }
@@ -124,12 +124,12 @@ export class RaceController {
   private status: RaceStatus = 'IDLE';
   private mode: 'ai' | 'online' = 'ai';
   private durationSec: RaceDurationSec = 90;
-  private laserGuide = true;
+  private laserGuide = false;
   private aiDifficulty: AiDifficulty = 'normal';
   private matchSeed = 790521;
 
-  private myName = '真新镇小智';
-  private rivalName = '劲敌小茂 · AI';
+  private myName = '绒绒玩家';
+  private rivalName = '奶油店长 · AI';
 
   private countdownSecLeft = 0;
   private onlineCountdownLabel = '3';
@@ -195,7 +195,7 @@ export class RaceController {
       },
       onTargetLocked: (nameCn) => {
         if (this.mode === 'ai' && this.status === 'RACING') {
-          this.rivalState.statusLine = `蓝白超级球爪正在移动瞄准【${nameCn}】...`;
+          this.rivalState.statusLine = `蜜桃合金爪正在移动瞄准【${nameCn}】...`;
           this.emit();
         }
       },
@@ -259,7 +259,7 @@ export class RaceController {
   }
 
   public setMyName(name: string, persist = true): void {
-    const clean = name.trim().slice(0, 12) || '真新镇小智';
+    const clean = name.trim().slice(0, 12) || '绒绒玩家';
     this.myName = clean;
     this.meState.name = clean;
     if (persist) {
@@ -300,7 +300,7 @@ export class RaceController {
   public setAiDifficulty(diff: AiDifficulty): void {
     this.aiDifficulty = diff;
     if (this.mode === 'ai') {
-      this.rivalName = diff === 'pro' ? '冠军竹兰 · AI' : '劲敌小茂 · AI';
+      this.rivalName = diff === 'pro' ? '绒偶大师 · AI' : '奶油店长 · AI';
       if (this.status === 'IDLE' || this.status === 'LOBBY') {
         this.rivalState.name = this.rivalName;
       }
@@ -709,9 +709,9 @@ export class RaceController {
 
     this.latestEventBanner = {
       id: `${item.id}-${Date.now()}`,
-      title: `+1 抓获【${item.nameCn}】（+${item.points}分）· 已同步收录图鉴`,
+      title: `+1 抓获【${item.nameCn}】（+${item.points}分）· 已同步收录收藏册`,
       subtitle: `${item.isBuzzerBeater ? '压哨命中 · ' : ''}${diffText}`,
-      pokemonId: item.id,
+      plushId: item.id,
       timestampMs: performance.now(),
     };
   }
@@ -726,7 +726,7 @@ export class RaceController {
     this.matchSeed =
       customSeed ?? Math.floor(100000 + Math.random() * 899999);
     this.rivalName =
-      this.aiDifficulty === 'pro' ? '冠军竹兰 · AI' : '劲敌小茂 · AI';
+      this.aiDifficulty === 'pro' ? '绒偶大师 · AI' : '奶油店长 · AI';
     this.resetScoreStates();
 
     this.playerRestockWave = 1;
@@ -753,7 +753,7 @@ export class RaceController {
     }
     this.interpolator.reset();
     this.status = 'IDLE';
-    this.laserGuide = true;
+    this.laserGuide = false;
     this.latestEventBanner = null;
     this.playerWorld.setAutoRestockEnabled(true);
     this.playerWorld.resetAllPlushies();
@@ -762,7 +762,7 @@ export class RaceController {
 
   public notifyPlayerCapture(id: string, nameCn: string): void {
     if (this.status !== 'RACING' && this.status !== 'OVERTIME') return;
-    const meta = POKEMON_CAST.find((m) => m.id === id);
+    const meta = FLUFFYLAND_CAST.find((m) => m.id === id);
     const rarity: PlushRarity = meta?.rarity ?? 'common';
     const points = getRarityPoints(rarity);
 
@@ -795,7 +795,7 @@ export class RaceController {
   private handleAiRivalCapture(id: string, nameCn: string): void {
     if (this.mode !== 'ai') return;
     if (this.status !== 'RACING' && this.status !== 'OVERTIME') return;
-    const meta = POKEMON_CAST.find((m) => m.id === id);
+    const meta = FLUFFYLAND_CAST.find((m) => m.id === id);
     const rarity: PlushRarity = meta?.rarity ?? 'common';
     const points = getRarityPoints(rarity);
     const isBuzzer = this.status === 'OVERTIME' || this.remainingSec <= 3.0;
@@ -826,15 +826,15 @@ export class RaceController {
     const target = this.aiRival.getTargetHintNameCn();
     if (phase === 'IDLE') {
       this.rivalState.statusLine = target
-        ? `蓝白超级球爪正在瞄准【${target}】...`
+        ? `蜜桃合金爪正在瞄准【${target}】...`
         : '天车复位就绪 · 正在物色下一只目标...';
     } else if (phase === 'LOWERING' || phase === 'GRABBING') {
-      this.rivalState.statusLine = `正在下爪抓取【${target ?? '宝可梦'}】！`;
+      this.rivalState.statusLine = `正在下爪抓取【${target ?? '玩偶'}】！`;
     } else if (phase === 'LIFTING' || phase === 'RETURNING') {
       const snap = this.aiRival.getSnapshot();
       if (snap?.heldPlushId) {
-        const meta = POKEMON_CAST.find((m) => m.id === snap.heldPlushId);
-        this.rivalState.statusLine = `抓起【${meta?.nameCn ?? target ?? '宝可梦'}】送往洞口！`;
+        const meta = FLUFFYLAND_CAST.find((m) => m.id === snap.heldPlushId);
+        this.rivalState.statusLine = `抓起【${meta?.nameCn ?? target ?? '玩偶'}】送往洞口！`;
       } else {
         this.rivalState.statusLine = timeExpired
           ? '空爪回城 · 等待结算...'
@@ -852,17 +852,17 @@ export class RaceController {
       return '天车移动对准目标中...';
     }
     if (snap.phase === 'LOWERING' || snap.phase === 'GRABBING') {
-      return '正在下爪抓取宝可梦！';
+      return '正在下爪抓取玩偶！';
     }
     if (snap.phase === 'LIFTING' || snap.phase === 'RETURNING') {
       if (snap.heldPlushId) {
-        const meta = POKEMON_CAST.find((m) => m.id === snap.heldPlushId);
-        return `抓起【${meta?.nameCn ?? '宝可梦'}】送往洞口！`;
+        const meta = FLUFFYLAND_CAST.find((m) => m.id === snap.heldPlushId);
+        return `抓起【${meta?.nameCn ?? '玩偶'}】送往洞口！`;
       }
       return '空爪回城调整中...';
     }
     if (snap.phase === 'SCORING') {
-      return `成功捕获【${snap.lastCapturedNameCn ?? '宝可梦'}】！`;
+      return `成功捕获【${snap.lastCapturedNameCn ?? '玩偶'}】！`;
     }
     return '正在释放玩偶...';
   }
@@ -957,7 +957,7 @@ export class RaceController {
       if (this.countdownSecLeft <= 0) {
         this.status = 'RACING';
         this.aiRival.setActive(true);
-        this.rivalState.statusLine = '蓝白超级球爪正在寻找目标...';
+        this.rivalState.statusLine = '蜜桃合金爪正在寻找目标...';
         this.audio.playCountdownTick(true);
         this.emit();
       }
@@ -1006,6 +1006,7 @@ export class RaceController {
       this.overtimeRemainingSec = Math.max(0, this.overtimeRemainingSec - dtSec);
       this.aiRival.step(dtSec, elapsedSec, false);
       const rSnap = this.aiRival.getSnapshot();
+      this.lastRivalSnapshot = rSnap;
 
       const playerBusy = pSnap ? pSnap.phase !== 'IDLE' : false;
       const rivalBusy = rSnap ? rSnap.phase !== 'IDLE' : false;
@@ -1016,7 +1017,9 @@ export class RaceController {
     }
 
     this.aiRival.step(dtSec, elapsedSec, false);
-    return this.aiRival.getSnapshot();
+    const rSnapEnd = this.aiRival.getSnapshot();
+    this.lastRivalSnapshot = rSnapEnd;
+    return rSnapEnd;
   }
 
   private finishAiMatch(): void {

@@ -1,3 +1,4 @@
+import type { HeadTrackerStatus } from '../tracking/HeadTracker';
 import type { EyeLandmarks2D, HeadPose, InputSourceMode } from '../types';
 
 /**
@@ -30,7 +31,7 @@ export class CameraPreview {
     mode: InputSourceMode,
     landmarks: EyeLandmarks2D | null,
     filteredPose: HeadPose,
-    cameraRunning: boolean
+    cameraStatus: HeadTrackerStatus
   ): void {
     const w = this.canvas.width;
     const h = this.canvas.height;
@@ -38,16 +39,27 @@ export class CameraPreview {
     ctx.clearRect(0, 0, w, h);
 
     if (mode === 'camera') {
+      const cameraRunning = cameraStatus === 'running';
       this.placeholderEl.hidden = cameraRunning;
-      this.labelEl.textContent = landmarks
-        ? `已锁定双目 · IPD ${landmarks.ipdPx.toFixed(0)}px`
-        : cameraRunning
-          ? '摄像头运行中 · 寻找人脸'
-          : '摄像头未就绪';
-
-      this.dotEl.className = `pip-dot ${
-        landmarks ? 'live' : cameraRunning ? 'warn' : 'off'
-      }`;
+      if (cameraStatus === 'loading-model') {
+        this.placeholderEl.textContent = '摄像头已授权 · 正在加载面部追踪模型...';
+        this.labelEl.textContent = '加载追踪模型中...';
+        this.dotEl.className = 'pip-dot warn';
+      } else if (cameraStatus === 'requesting-camera') {
+        this.placeholderEl.textContent = '等待摄像头授权...';
+        this.labelEl.textContent = '请求摄像头权限...';
+        this.dotEl.className = 'pip-dot warn';
+      } else if (cameraRunning) {
+        this.labelEl.textContent = landmarks
+          ? `已锁定双目 · IPD ${landmarks.ipdPx.toFixed(0)}px`
+          : '摄像头运行中 · 寻找人脸';
+        this.dotEl.className = `pip-dot ${landmarks ? 'live' : 'warn'}`;
+      } else {
+        this.placeholderEl.textContent =
+          cameraStatus === 'error' ? '摄像头启动失败，请检查权限或刷新' : '等待摄像头授权...';
+        this.labelEl.textContent = '摄像头未就绪';
+        this.dotEl.className = 'pip-dot off';
+      }
 
       if (!landmarks) return;
 

@@ -14,8 +14,6 @@ import {
   CHUTE_HALF_W,
   CHUTE_SHAFT_DEPTH,
   CHUTE_WALL_HEIGHT,
-  DECOR_BALL_POS,
-  DECOR_BALL_RADIUS,
   DISPLAY_RAIL_YS,
   DISPLAY_RAIL_Z,
   GROUPS_SHAFT_SENSOR,
@@ -289,21 +287,7 @@ export function buildCabinetStaticColliders(
     colliderKinds.set(railCol.handle, 'rail');
   }
 
-  // 7) Decorative front-right Ultra Ball static collider
-  const ballCol = world.createCollider(
-    RAPIER.ColliderDesc.ball(DECOR_BALL_RADIUS)
-      .setTranslation(
-        DECOR_BALL_POS[0],
-        DECOR_BALL_POS[1] + DECOR_BALL_RADIUS,
-        DECOR_BALL_POS[2]
-      )
-      .setFriction(0.6)
-      .setRestitution(0.08)
-      .setCollisionGroups(GROUPS_STATIC)
-  );
-  colliderKinds.set(ballCol.handle, 'decor');
-
-  // 8) Cabinet interior glass/back containment walls + ceiling (thick 6cm slabs prevent tunneling)
+  // 7) Cabinet interior glass/back containment walls + ceiling (thick 6cm slabs prevent tunneling)
   const wallThick = 6.0;
   const wallHalfH = 22.0;
   // Left wall

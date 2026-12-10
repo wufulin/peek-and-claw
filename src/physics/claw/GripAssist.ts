@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import {
   GRAVITY_Y,
+  PLUSH_SCALE,
   type GripPresetConfig,
 } from '../PhysicsConfig';
 import type { ManagedPlushRecord } from '../PhysicsProbe';
@@ -310,13 +311,16 @@ export class GripAssist {
       const perpZ = relZ - axisDown.z * proj;
       const dxzHubAxis = Math.hypot(perpX, perpY, perpZ);
 
-      const refRadius = Math.max(0.79, spec.bodyRadius * 0.52);
+      const refRadius = Math.max(
+        0.58,
+        Math.min(0.68, spec.bodyRadius * PLUSH_SCALE * 0.415)
+      );
       const ax = st.anchorCount > 0 ? st.sumAx / st.anchorCount : gripCenterX;
       const ay = st.anchorCount > 0 ? st.sumAy / st.anchorCount : gripCenterY;
       const az = st.anchorCount > 0 ? st.sumAz / st.anchorCount : gripCenterZ;
       const dxzAnchor = Math.hypot(ax - com.x, az - com.z);
       const dxz = Math.max(dxzAnchor, dxzHubAxis);
-      const aboveCom = Math.max(0, ay - com.y - 0.55);
+      const aboveCom = Math.max(0, ay - com.y - 0.45);
       const dGrasp = Math.hypot(dxz, aboveCom);
       const r = dGrasp / refRadius;
       const r2 = r * r;

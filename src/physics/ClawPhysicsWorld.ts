@@ -58,12 +58,12 @@ import {
   SOLVER_ITERATIONS,
   WINCH_ANCHOR_Y,
   type GripPresetId,
-  type PokemonSpeciesId,
+  type PlushSpeciesId,
 } from './PhysicsConfig';
 import {
   computePileMetrics,
   isInsideChuteOpeningXZ,
-  measureMewVisibility,
+  measureFeaturedVisibility,
   queryExposedPlushies,
   raycastSurfaceAt,
   type ExposedPlushCandidate,
@@ -104,7 +104,7 @@ export {
   SLOPE_HEIGHT,
   SLOPE_START_Z,
   type GripPresetId,
-  type PokemonSpeciesId,
+  type PlushSpeciesId,
 };
 
 export type ClawPhase =
@@ -132,9 +132,9 @@ export interface TestScenarioResult {
 export interface PlushBodyState {
   index: number;
   instanceId: string;
-  speciesId: PokemonSpeciesId;
-  /** Species ID alias preserved for HUD / Pokédex / Race consumers */
-  id: PokemonSpeciesId;
+  speciesId: PlushSpeciesId;
+  /** Species ID alias preserved for HUD / Collection / Race consumers */
+  id: PlushSpeciesId;
   nameCn: string;
   pos: { x: number; y: number; z: number };
   quat: { x: number; y: number; z: number; w: number };
@@ -187,19 +187,19 @@ export interface ClawSimulationSnapshot {
   swayX: number;
   swayZ: number;
   /** Primary held species ID (null if empty) */
-  heldPlushId: PokemonSpeciesId | null;
-  heldSpeciesId: PokemonSpeciesId | null;
+  heldPlushId: PlushSpeciesId | null;
+  heldSpeciesId: PlushSpeciesId | null;
   heldInstanceIds: string[];
   lastGrabQuality: 'none' | 'solid' | 'unstable' | 'miss';
   gripMargin: number;
   gripPreset: GripPresetId;
   activeAnchorCount: number;
-  /** Unique captured species IDs (for Pokédex) */
-  capturedIds: PokemonSpeciesId[];
-  capturedSpeciesIds: PokemonSpeciesId[];
+  /** Unique captured species IDs (for Collection drawer) */
+  capturedIds: PlushSpeciesId[];
+  capturedSpeciesIds: PlushSpeciesId[];
   totalCaptureCount: number;
   dropAttemptCount: number;
-  lastCapturedId: PokemonSpeciesId | null;
+  lastCapturedId: PlushSpeciesId | null;
   lastCapturedInstanceId: string | null;
   lastCapturedNameCn: string | null;
   escapedPlushCount: number;
@@ -214,13 +214,13 @@ export interface ClawSimulationSnapshot {
 export interface ClawPhysicsCallbacks {
   onPhaseChange?: (phase: ClawPhase, capturedCount: number) => void;
   onCapture?: (
-    speciesId: PokemonSpeciesId,
+    speciesId: PlushSpeciesId,
     nameCn: string,
     totalCaptured: number,
     instanceId?: string
   ) => void;
   onSlip?: (
-    speciesId: PokemonSpeciesId,
+    speciesId: PlushSpeciesId,
     nameCn: string,
     instanceId?: string
   ) => void;
@@ -235,7 +235,7 @@ interface PendingPourDrop {
   spec: CanonicalPlushInstanceSpec;
   targetX: number;
   targetZ: number;
-  isMew: boolean;
+  isFeatured: boolean;
   quat: { x: number; y: number; z: number; w: number };
 }
 
@@ -252,12 +252,12 @@ const tmpHubQuat = new THREE.Quaternion();
 const tmpHubOffset = new THREE.Vector3();
 
 /**
- * Rapier3D 120Hz True Physical Claw Machine Simulation (Phase 2).
+ * Rapier3D 120Hz True Physical Claw Machine Simulation.
  *
- * - KinematicPositionBased Pokeball hub + 3 dynamic revolute-jointed torque-limited curved prongs
+ * - KinematicPositionBased mechanical cylindrical hub + 3 dynamic revolute-jointed torque-limited curved prongs
  * - Breakable tangential static-friction GripAssist (strictly impulse-based, zero velocity overrides)
  * - Contact-force lowering stop, ramp lifting, arcade top-relax returning, and real pendulum sway coupling
- * - 60 multi-instance compound-collider plushie pile with deterministic seed settling & live pouring
+ * - 82 multi-instance compound-collider Fluffyland plushie pile with deterministic seed settling & live pouring
  */
 export class ClawPhysicsWorld {
   private world!: RAPIER.World;
@@ -285,8 +285,8 @@ export class ClawPhysicsWorld {
   private pourQueue: PendingPourDrop[] = [];
   private pourSpawnLid: RAPIER.Collider | null = null;
   private pourDampBoostApplied = false;
-  private pourMewVerified = false;
-  private pourMewSecondCheck = false;
+  private pourFeaturedVerified = false;
+  private pourFeaturedSecondCheck = false;
   private pourFinalCheck = false;
 
   // Staggered ceiling airdrop restock (solo auto-restock < 24 & race restock)
@@ -327,6 +327,7 @@ export class ClawPhysicsWorld {
   private grabStartCableDrop = 0.0;
   private liftStartCableDrop = 0.0;
   private loweringSupportSteps = 0;
+  private loweringCrushSteps = 0;
   private loweringFirstContactHubY: number | null = null;
   private loweringStopHubY: number | null = null;
   private grabStillSteps = 0;
@@ -379,10 +380,10 @@ export class ClawPhysicsWorld {
   private lastSubstepMs = 0;
 
   // Telemetry & scoring
-  private capturedSpeciesIds: PokemonSpeciesId[] = [];
+  private capturedSpeciesIds: PlushSpeciesId[] = [];
   private totalCaptureCount = 0;
   private dropAttemptCount = 0;
-  private lastCapturedId: PokemonSpeciesId | null = null;
+  private lastCapturedId: PlushSpeciesId | null = null;
   private lastCapturedInstanceId: string | null = null;
   private lastCapturedNameCn: string | null = null;
   private minFloorClearanceObservedCm = 99;
@@ -486,8 +487,8 @@ export class ClawPhysicsWorld {
     this.pourElapsedSec = 0;
     this.pourQueue = [];
     this.pourDampBoostApplied = false;
-    this.pourMewVerified = false;
-    this.pourMewSecondCheck = false;
+    this.pourFeaturedVerified = false;
+    this.pourFeaturedSecondCheck = false;
     this.pourFinalCheck = false;
     if (this.ready && this.clawRig) {
       this.clawRig.setPlushCollisionEnabled(true);
@@ -527,15 +528,17 @@ export class ClawPhysicsWorld {
     const rng = createSeededRng(seed);
     const allSpecs = buildCanonicalInstanceSpecs(DEFAULT_PILE_COMPOSITION);
     const heavy = allSpecs.filter(
-      (s) => s.speciesId === 'snorlax' || s.speciesId === 'gengar'
+      (s) =>
+        s.speciesId === 'caramel_capybara' ||
+        s.speciesId === 'blueberry_redpanda'
     );
     const common = allSpecs.filter(
       (s) =>
-        s.speciesId !== 'snorlax' &&
-        s.speciesId !== 'gengar' &&
-        s.speciesId !== 'mew'
+        s.speciesId !== 'caramel_capybara' &&
+        s.speciesId !== 'blueberry_redpanda' &&
+        s.speciesId !== 'nebula_unicorn'
     );
-    const mew = allSpecs.find((s) => s.speciesId === 'mew');
+    const featured = allSpecs.find((s) => s.speciesId === 'nebula_unicorn');
 
     const shuffle = <T>(arr: T[]): T[] => {
       for (let i = arr.length - 1; i > 0; i--) {
@@ -551,14 +554,13 @@ export class ClawPhysicsWorld {
 
     const queue: PendingPourDrop[] = [];
 
-    // Wave 1 (t=0..0.42s): 28 well-spaced base-layer plushies covering the floor evenly (avoiding chute!)
-    const baseCols = [-10.4, -5.2, 0.0, 5.2, 10.4];
-    const baseRows = [-34.6, -28.6, -22.6, -16.6, -10.6, -4.6];
+    // Wave 1 (t=0..0.42s): well-spaced base-layer plushies covering the floor evenly (avoiding chute!)
+    const baseCols = [-10.8, -6.5, -2.2, 2.1, 6.4, 10.7];
+    const baseRows = [-34.8, -29.4, -24.0, -18.6, -13.2, -7.8, -3.2];
     const baseSlots: Array<{ x: number; z: number }> = [];
     for (const z of baseRows) {
       for (const x of baseCols) {
-        if (isInsideChuteOpeningXZ(x, z, 3.6)) continue;
-        if (x > 9.0 && z > -5.5) continue;
+        if (isInsideChuteOpeningXZ(x, z, 3.2)) continue;
         baseSlots.push({ x, z });
       }
     }
@@ -566,54 +568,59 @@ export class ClawPhysicsWorld {
     const frontSlots = baseSlots.filter((s) => s.z >= -20);
     const otherSlots = baseSlots.filter((s) => s.z < -20);
 
-    const tier1Specs = [...heavy, ...common.slice(0, Math.min(24, baseSlots.length - heavy.length))];
+    const tier1Specs = [
+      ...heavy,
+      ...common.slice(0, Math.min(30, Math.max(0, baseSlots.length - heavy.length))),
+    ];
     const tier2Specs = common.slice(tier1Specs.length - heavy.length);
 
     tier1Specs.forEach((spec, idx) => {
-      const isHeavy = spec.speciesId === 'snorlax' || spec.speciesId === 'gengar';
+      const isHeavy =
+        spec.speciesId === 'caramel_capybara' ||
+        spec.speciesId === 'blueberry_redpanda';
       const slot =
         (isHeavy ? frontSlots.pop() : otherSlots.pop() ?? frontSlots.pop()) ?? {
           x: (rng() - 0.5) * 18,
           z: -10 - rng() * 24,
         };
       queue.push({
-        releaseTimeSec: Math.floor(idx / 9) * 0.14 + rng() * 0.04,
+        releaseTimeSec: Math.floor(idx / 11) * 0.13 + rng() * 0.04,
         spec,
-        targetX: slot.x + (rng() - 0.5) * 1.1,
-        targetZ: slot.z + (rng() - 0.5) * 1.1,
-        isMew: false,
+        targetX: slot.x + (rng() - 0.5) * 1.0,
+        targetZ: slot.z + (rng() - 0.5) * 1.0,
+        isFeatured: false,
         quat: sampleRecliningQuaternion(rng, 70, 102, false),
       });
     });
 
-    // Wave 2-5 (t=0.44..1.16s): Dynamic valley-guided upper mound pouring
+    // Wave 2-5 (t=0.44..1.20s): Dynamic valley-guided upper mound pouring
     tier2Specs.forEach((spec, idx) => {
       queue.push({
-        releaseTimeSec: 0.44 + Math.floor(idx / 6) * 0.15 + rng() * 0.04,
+        releaseTimeSec: 0.44 + Math.floor(idx / 8) * 0.13 + rng() * 0.04,
         spec,
         targetX: Number.NaN,
         targetZ: Number.NaN,
-        isMew: false,
+        isFeatured: false,
         quat: sampleRecliningQuaternion(rng, 78, 98, true),
       });
     });
 
-    // Final Wave (t=1.46s): Mew lands visibly right-side-up on highest unobstructed rear-center crest
-    if (mew) {
-      const mewEuler = new THREE.Euler(
+    // Final Wave (t=1.46s): Nebula Unicorn lands visibly on highest unobstructed rear-center crest
+    if (featured) {
+      const featEuler = new THREE.Euler(
         0.48 + rng() * 0.16,
         (rng() - 0.5) * 0.65,
         (rng() - 0.5) * 0.3,
         'YXZ'
       );
-      const mewQuat = new THREE.Quaternion().setFromEuler(mewEuler);
+      const featQuat = new THREE.Quaternion().setFromEuler(featEuler);
       queue.push({
         releaseTimeSec: 1.46,
-        spec: mew,
+        spec: featured,
         targetX: Number.NaN,
         targetZ: Number.NaN,
-        isMew: true,
-        quat: { x: mewQuat.x, y: mewQuat.y, z: mewQuat.z, w: mewQuat.w },
+        isFeatured: true,
+        quat: { x: featQuat.x, y: featQuat.y, z: featQuat.z, w: featQuat.w },
       });
     }
 
@@ -623,18 +630,18 @@ export class ClawPhysicsWorld {
     this.pouringActive = true;
     this.pourElapsedSec = 0;
     this.pourDampBoostApplied = false;
-    this.pourMewVerified = false;
-    this.pourMewSecondCheck = false;
+    this.pourFeaturedVerified = false;
+    this.pourFeaturedSecondCheck = false;
     this.pourFinalCheck = false;
   }
 
   private pickLivePourValley(
     seedIdx: number,
-    isMew: boolean,
+    isFeatured: boolean,
     excludeBody?: RAPIER.RigidBody,
     usedValleys: Array<{ x: number; z: number }> = []
   ): { x: number; z: number } {
-    if (isMew) {
+    if (isFeatured) {
       let bestX = 0;
       let bestZ = -26.8;
       let bestScore = -Infinity;
@@ -686,7 +693,7 @@ export class ClawPhysicsWorld {
               if (!rHit) clearEyes++;
             }
           }
-          // Hard-penalize footprints > 5.35 cm so Mew's crown stays strictly <= 10.6 cm (< 11.4 cm ceiling)
+          // Hard-penalize footprints > 5.35 cm so Nebula Unicorn's crown stays strictly <= 10.6 cm (< 11.4 cm ceiling)
           const capPen = absH > 5.35 ? 260.0 + (absH - 5.35) * 120.0 : 0;
           const sc =
             clearEyes * 16.0 +
@@ -709,35 +716,36 @@ export class ClawPhysicsWorld {
     let bestZ = -18.0;
     let bestScore = Infinity;
 
-    const mewRecForValley = this.records.find((r) => r.speciesId === 'mew');
-    const mewPosForValley = mewRecForValley
-      ? mewRecForValley.body.worldCom()
+    const featuredRecForValley = this.records.find(
+      (r) => r.speciesId === 'nebula_unicorn'
+    );
+    const featuredPosForValley = featuredRecForValley
+      ? featuredRecForValley.body.worldCom()
       : null;
 
     for (const gx of xs) {
       for (const gz of zs) {
-        if (isInsideChuteOpeningXZ(gx, gz, 4.4)) continue;
-        if (gx > 9.0 && gz > -5.5) continue;
+        if (isInsideChuteOpeningXZ(gx, gz, 4.0)) continue;
         // Avoid stacking two relocated spires on top of each other in the same pass
         if (
-          usedValleys.some((uv) => Math.hypot(gx - uv.x, gz - uv.z) < 4.2)
+          usedValleys.some((uv) => Math.hypot(gx - uv.x, gz - uv.z) < 3.8)
         ) {
           continue;
         }
-        // Avoid dropping relocated non-Mew plushies directly on top of or directly in front of Mew's sightline
+        // Avoid dropping relocated plushies directly on top of or in front of Nebula Unicorn's sightline
         if (
-          mewPosForValley &&
-          (Math.hypot(gx - mewPosForValley.x, gz - mewPosForValley.z) < 4.5 ||
-            (Math.abs(gx - mewPosForValley.x) < 3.4 && gz > mewPosForValley.z))
+          featuredPosForValley &&
+          (Math.hypot(gx - featuredPosForValley.x, gz - featuredPosForValley.z) < 4.2 ||
+            (Math.abs(gx - featuredPosForValley.x) < 3.2 && gz > featuredPosForValley.z))
         ) {
           continue;
         }
         let maxY = raycastSurfaceAt(this.world, gx, gz, true, excludeBody).y;
         for (const [ox, oz] of [
-          [1.0, 0],
-          [-1.0, 0],
-          [0, 1.0],
-          [0, -1.0],
+          [0.9, 0],
+          [-0.9, 0],
+          [0, 0.9],
+          [0, -0.9],
         ]) {
           const hy = raycastSurfaceAt(
             this.world,
@@ -751,9 +759,12 @@ export class ClawPhysicsWorld {
         const absH = maxY - CABINET_FLOOR_Y;
         let heavyPen = 0;
         for (const rec of this.records) {
-          if (rec.speciesId === 'snorlax' || rec.speciesId === 'gengar') {
+          if (
+            rec.speciesId === 'caramel_capybara' ||
+            rec.speciesId === 'blueberry_redpanda'
+          ) {
             const hc = rec.body.worldCom();
-            if (Math.hypot(gx - hc.x, gz - hc.z) < 3.6) {
+            if (Math.hypot(gx - hc.x, gz - hc.z) < 3.1) {
               heavyPen = 10.0;
               break;
             }
@@ -781,7 +792,7 @@ export class ClawPhysicsWorld {
     ) {
       const item = this.pourQueue.shift()!;
       const resolvedTarget = Number.isNaN(item.targetX)
-        ? this.pickLivePourValley(item.spec.index + this.currentSeed, item.isMew)
+        ? this.pickLivePourValley(item.spec.index + this.currentSeed, item.isFeatured)
         : { x: item.targetX, z: item.targetZ };
 
       const ext = computeRotatedAabbExtents(item.spec.speciesId, item.quat);
@@ -816,9 +827,9 @@ export class ClawPhysicsWorld {
       );
       body.setAngvel(
         {
-          x: item.isMew ? 0.08 : Math.sin(item.spec.index * 2.1) * 0.7,
-          y: item.isMew ? 0.08 : Math.cos(item.spec.index * 3.7) * 0.7,
-          z: item.isMew ? 0.08 : Math.sin(item.spec.index * 5.3) * 0.7,
+          x: item.isFeatured ? 0.08 : Math.sin(item.spec.index * 2.1) * 0.7,
+          y: item.isFeatured ? 0.08 : Math.cos(item.spec.index * 3.7) * 0.7,
+          z: item.isFeatured ? 0.08 : Math.sin(item.spec.index * 5.3) * 0.7,
         },
         true
       );
@@ -841,13 +852,13 @@ export class ClawPhysicsWorld {
       }
     }
 
-    // Safeguard at t=1.92s: trim any rare live-pour spire (> 10.2cm top above floor) or chute intrusion
-    // into a lower valley, then verify Mew is visibly perched on the rear-center crest
-    if (!this.pourMewVerified && this.pourElapsedSec >= 1.92) {
-      this.pourMewVerified = true;
+    // Safeguard at t=1.92s: trim any rare live-pour spire or chute intrusion
+    // into a lower valley, then verify Nebula Unicorn is visibly perched on the rear-center crest
+    if (!this.pourFeaturedVerified && this.pourElapsedSec >= 1.92) {
+      this.pourFeaturedVerified = true;
 
       const tallSpires = this.records
-        .filter((r) => r.speciesId !== 'mew')
+        .filter((r) => r.speciesId !== 'nebula_unicorn')
         .map((r) => {
           const pos = r.body.translation();
           const com = r.body.worldCom();
@@ -934,23 +945,25 @@ export class ClawPhysicsWorld {
         this.world.propagateModifiedBodyPositionsToColliders();
       }
 
-      const mewRec = this.records.find((r) => r.speciesId === 'mew');
-      if (mewRec) {
-        const mewVis = measureMewVisibility(
+      const featuredRec = this.records.find(
+        (r) => r.speciesId === 'nebula_unicorn'
+      );
+      if (featuredRec) {
+        const featVis = measureFeaturedVisibility(
           this.world,
           this.records,
           this.colliderToPlush
         );
         if (
-          !mewVis.found ||
-          mewVis.posZ > -22.2 ||
-          mewVis.unblockedRays < 6 ||
-          mewVis.occlusionRatio > 0.45
+          !featVis.found ||
+          featVis.posZ > -22.2 ||
+          featVis.unblockedRays < 6 ||
+          featVis.occlusionRatio > 0.45
         ) {
           const spot = this.pickLivePourValley(
             this.currentSeed + 97,
             true,
-            mewRec.body
+            featuredRec.body
           );
           const upright = new THREE.Quaternion().setFromEuler(
             new THREE.Euler(-0.32, 0.0, 0.0, 'YXZ')
@@ -961,16 +974,16 @@ export class ClawPhysicsWorld {
             z: upright.z,
             w: upright.w,
           };
-          const ext = computeRotatedAabbExtents('mew', qObj);
+          const ext = computeRotatedAabbExtents('nebula_unicorn', qObj);
           const topHit = raycastSurfaceAt(
             this.world,
             spot.x,
             spot.z,
             true,
-            mewRec.body
+            featuredRec.body
           );
           const dropY = topHit.y + 0.18 - ext.minY;
-          mewRec.body.setTranslation(
+          featuredRec.body.setTranslation(
             {
               x: spot.x - (ext.minX + ext.maxX) * 0.5,
               y: dropY,
@@ -978,12 +991,12 @@ export class ClawPhysicsWorld {
             },
             true
           );
-          mewRec.body.setRotation(qObj, true);
-          mewRec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-          mewRec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-          mewRec.body.setLinearDamping(4.2);
-          mewRec.body.setAngularDamping(9.5);
-          mewRec.body.wakeUp();
+          featuredRec.body.setRotation(qObj, true);
+          featuredRec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          featuredRec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          featuredRec.body.setLinearDamping(4.2);
+          featuredRec.body.setAngularDamping(9.5);
+          featuredRec.body.wakeUp();
           this.world.propagateModifiedBodyPositionsToColliders();
         }
       }
@@ -997,12 +1010,12 @@ export class ClawPhysicsWorld {
       }
     }
 
-    // Second pass at t=2.36s after damping settles the mound: trim any residual spire > 10.7 cm
-    // and ensure Mew sits cleanly visible below the 11.4 cm height ceiling before spawn lid lifts
-    if (!this.pourMewSecondCheck && this.pourElapsedSec >= 2.36) {
-      this.pourMewSecondCheck = true;
+    // Second pass at t=2.36s after damping settles the mound: trim residual spires
+    // and ensure Nebula Unicorn sits cleanly visible below the height ceiling before spawn lid lifts
+    if (!this.pourFeaturedSecondCheck && this.pourElapsedSec >= 2.36) {
+      this.pourFeaturedSecondCheck = true;
       const residualSpires = this.records
-        .filter((r) => r.speciesId !== 'mew')
+        .filter((r) => r.speciesId !== 'nebula_unicorn')
         .map((r) => {
           const pos = r.body.translation();
           const com = r.body.worldCom();
@@ -1094,33 +1107,35 @@ export class ClawPhysicsWorld {
         this.world.propagateModifiedBodyPositionsToColliders();
       }
 
-      const mewRec = this.records.find((r) => r.speciesId === 'mew');
-      if (mewRec) {
-        const mewPos = mewRec.body.translation();
-        const mewQ = mewRec.body.rotation();
-        const mewExt = computeRotatedAabbExtents('mew', {
-          x: mewQ.x,
-          y: mewQ.y,
-          z: mewQ.z,
-          w: mewQ.w,
+      const featuredRec = this.records.find(
+        (r) => r.speciesId === 'nebula_unicorn'
+      );
+      if (featuredRec) {
+        const featPos = featuredRec.body.translation();
+        const featQ = featuredRec.body.rotation();
+        const featExt = computeRotatedAabbExtents('nebula_unicorn', {
+          x: featQ.x,
+          y: featQ.y,
+          z: featQ.z,
+          w: featQ.w,
         });
-        const mewTopH = mewPos.y + mewExt.maxY - CABINET_FLOOR_Y;
-        const mewVis = measureMewVisibility(
+        const featTopH = featPos.y + featExt.maxY - CABINET_FLOOR_Y;
+        const featVis = measureFeaturedVisibility(
           this.world,
           this.records,
           this.colliderToPlush
         );
         if (
-          !mewVis.found ||
-          mewVis.posZ > -23.0 ||
-          mewVis.unblockedRays < 9 ||
-          mewVis.occlusionRatio > 0.35 ||
-          mewTopH > 10.6
+          !featVis.found ||
+          featVis.posZ > -23.0 ||
+          featVis.unblockedRays < 9 ||
+          featVis.occlusionRatio > 0.35 ||
+          featTopH > 10.6
         ) {
           const spot = this.pickLivePourValley(
             this.currentSeed + 313,
             true,
-            mewRec.body
+            featuredRec.body
           );
           const upright = new THREE.Quaternion().setFromEuler(
             new THREE.Euler(-0.32, 0.0, 0.0, 'YXZ')
@@ -1131,16 +1146,16 @@ export class ClawPhysicsWorld {
             z: upright.z,
             w: upright.w,
           };
-          const ext = computeRotatedAabbExtents('mew', qObj);
+          const ext = computeRotatedAabbExtents('nebula_unicorn', qObj);
           const topHit = raycastSurfaceAt(
             this.world,
             spot.x,
             spot.z,
             true,
-            mewRec.body
+            featuredRec.body
           );
           const dropY = topHit.y + 0.18 - ext.minY;
-          mewRec.body.setTranslation(
+          featuredRec.body.setTranslation(
             {
               x: spot.x - (ext.minX + ext.maxX) * 0.5,
               y: dropY,
@@ -1148,12 +1163,12 @@ export class ClawPhysicsWorld {
             },
             true
           );
-          mewRec.body.setRotation(qObj, true);
-          mewRec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-          mewRec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-          mewRec.body.setLinearDamping(5.0);
-          mewRec.body.setAngularDamping(10.0);
-          mewRec.body.wakeUp();
+          featuredRec.body.setRotation(qObj, true);
+          featuredRec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          featuredRec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          featuredRec.body.setLinearDamping(5.0);
+          featuredRec.body.setAngularDamping(10.0);
+          featuredRec.body.wakeUp();
           this.world.propagateModifiedBodyPositionsToColliders();
         }
       }
@@ -1164,7 +1179,7 @@ export class ClawPhysicsWorld {
       const lateRng = createSeededRng((this.currentSeed + 14921) >>> 0);
       const usedValleysFinal: Array<{ x: number; z: number }> = [];
       const lateSpires = this.records
-        .filter((r) => r.speciesId !== 'mew')
+        .filter((r) => r.speciesId !== 'nebula_unicorn')
         .map((r) => {
           const pos = r.body.translation();
           const com = r.body.worldCom();
@@ -1229,33 +1244,35 @@ export class ClawPhysicsWorld {
         this.world.propagateModifiedBodyPositionsToColliders();
       }
 
-      const mewRec = this.records.find((r) => r.speciesId === 'mew');
-      if (mewRec) {
-        const mewPos = mewRec.body.translation();
-        const mewQ = mewRec.body.rotation();
-        const mewExt = computeRotatedAabbExtents('mew', {
-          x: mewQ.x,
-          y: mewQ.y,
-          z: mewQ.z,
-          w: mewQ.w,
+      const featuredRec = this.records.find(
+        (r) => r.speciesId === 'nebula_unicorn'
+      );
+      if (featuredRec) {
+        const featPos = featuredRec.body.translation();
+        const featQ = featuredRec.body.rotation();
+        const featExt = computeRotatedAabbExtents('nebula_unicorn', {
+          x: featQ.x,
+          y: featQ.y,
+          z: featQ.z,
+          w: featQ.w,
         });
-        const mewTopH = mewPos.y + mewExt.maxY - CABINET_FLOOR_Y;
-        const mewVis = measureMewVisibility(
+        const featTopH = featPos.y + featExt.maxY - CABINET_FLOOR_Y;
+        const featVis = measureFeaturedVisibility(
           this.world,
           this.records,
           this.colliderToPlush
         );
         if (
-          !mewVis.found ||
-          mewVis.posZ > -23.0 ||
-          mewVis.unblockedRays < 8 ||
-          mewVis.occlusionRatio > 0.4 ||
-          mewTopH > 11.0
+          !featVis.found ||
+          featVis.posZ > -23.0 ||
+          featVis.unblockedRays < 8 ||
+          featVis.occlusionRatio > 0.4 ||
+          featTopH > 11.0
         ) {
           const spot = this.pickLivePourValley(
             this.currentSeed + 521,
             true,
-            mewRec.body
+            featuredRec.body
           );
           const upright = new THREE.Quaternion().setFromEuler(
             new THREE.Euler(-0.42, 0.0, 0.0, 'YXZ')
@@ -1266,13 +1283,13 @@ export class ClawPhysicsWorld {
             z: upright.z,
             w: upright.w,
           };
-          const ext = computeRotatedAabbExtents('mew', qObj);
+          const ext = computeRotatedAabbExtents('nebula_unicorn', qObj);
           let topY = raycastSurfaceAt(
             this.world,
             spot.x,
             spot.z,
             true,
-            mewRec.body
+            featuredRec.body
           ).y;
           for (const [ox, oz] of [
             [0.75, 0],
@@ -1285,11 +1302,11 @@ export class ClawPhysicsWorld {
               Math.max(-CABINET_HALF_W + 0.5, Math.min(CABINET_HALF_W - 0.5, spot.x + ox)),
               Math.max(-CABINET_DEPTH + 0.5, Math.min(CABINET_FRONT_GLASS_Z - 0.5, spot.z + oz)),
               true,
-              mewRec.body
+              featuredRec.body
             ).y;
             if (hy > topY) topY = hy;
           }
-          mewRec.body.setTranslation(
+          featuredRec.body.setTranslation(
             {
               x: spot.x - (ext.minX + ext.maxX) * 0.5,
               y: topY + 0.12 - ext.minY,
@@ -1297,12 +1314,12 @@ export class ClawPhysicsWorld {
             },
             true
           );
-          mewRec.body.setRotation(qObj, true);
-          mewRec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-          mewRec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-          mewRec.body.setLinearDamping(8.0);
-          mewRec.body.setAngularDamping(12.0);
-          mewRec.body.wakeUp();
+          featuredRec.body.setRotation(qObj, true);
+          featuredRec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          featuredRec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          featuredRec.body.setLinearDamping(8.0);
+          featuredRec.body.setAngularDamping(12.0);
+          featuredRec.body.wakeUp();
           this.world.propagateModifiedBodyPositionsToColliders();
         }
       }
@@ -1453,6 +1470,7 @@ export class ClawPhysicsWorld {
     this.slipLostTimers.clear();
     this.gripAssist.clearAll();
     this.loweringSupportSteps = 0;
+    this.loweringCrushSteps = 0;
     this.loweringFirstContactHubY = null;
     this.loweringStopHubY = null;
     this.grabStillSteps = 0;
@@ -1576,6 +1594,7 @@ export class ClawPhysicsWorld {
     this.prongAngularVelocities = [0, 0, 0];
     this.accumulator = 0;
     this.loweringSupportSteps = 0;
+    this.loweringCrushSteps = 0;
     this.grabStillSteps = 0;
     this.setPhase('IDLE');
 
@@ -1889,7 +1908,7 @@ export class ClawPhysicsWorld {
       this.applyLayout(this.currentLayout);
     }
 
-    const pickRec = (species: PokemonSpeciesId, exclude?: Set<string>) =>
+    const pickRec = (species: PlushSpeciesId, exclude?: Set<string>) =>
       this.records.find(
         (r) =>
           r.speciesId === species &&
@@ -1898,7 +1917,7 @@ export class ClawPhysicsWorld {
       ) ?? this.records.find((r) => !exclude || !exclude.has(r.instanceId))!;
 
     if (name === 'chute-lip') {
-      const target = pickRec('pikachu');
+      const target = pickRec('honey_bear');
       const lipX = CHUTE_CENTER_X + CHUTE_HALF_W + (opts.offsetX ?? 0.05);
       const lipZ = CHUTE_CENTER_Z;
       // Clear a clean strip right outside the right acrylic chute guard wall so lip-bounce physics
@@ -1953,9 +1972,9 @@ export class ClawPhysicsWorld {
 
     if (name === 'double-catch') {
       const used = new Set<string>();
-      const first = pickRec('piplup', used);
+      const first = pickRec('seasalt_penguin', used);
       used.add(first.instanceId);
-      const second = pickRec('rowlet', used);
+      const second = pickRec('yuzu_duck', used);
       const q1 = new THREE.Quaternion().setFromEuler(
         new THREE.Euler(0.25, 0.5, 0.2, 'YXZ')
       );
@@ -2003,7 +2022,7 @@ export class ClawPhysicsWorld {
     }
 
     if (name === 'inverted-drop') {
-      const target = pickRec('pikachu');
+      const target = pickRec('honey_bear');
       const orientations: Array<[number, number, number]> = [
         [0, 0, 0], // upright
         [Math.PI, 0, 0], // inverted (head-down 180 deg)
@@ -2055,8 +2074,8 @@ export class ClawPhysicsWorld {
         .filter(
           (c) =>
             c.exposure >= 0.8 &&
-            c.speciesId !== 'snorlax' &&
-            c.speciesId !== 'gengar' &&
+            c.speciesId !== 'caramel_capybara' &&
+            c.speciesId !== 'blueberry_redpanda' &&
             !(c.com.x < -2.6 && c.com.z > -11.2) &&
             c.com.x >= -6.5 &&
             c.com.x <= 6.5 &&
@@ -2406,13 +2425,13 @@ export class ClawPhysicsWorld {
         break;
 
       case 'LOWERING': {
-        // Smooth chrome outer slide during descent + real arcade descent collar stop (0.48 rad):
-        // prongs glide softly inward into crevices around the target waist without ever over-splaying
-        // to 0.70 rad behind neighboring plushies.
+        // Smooth chrome outer slide during descent + real arcade descent collar stop (0.58 rad):
+        // compact metallic prongs open cleanly around the plushie waist without over-splaying
+        // behind distant neighbors.
         this.clawRig.setTipFriction(0.08, true);
-        this.clawRig.setOuterLimit(0.55);
+        this.clawRig.setOuterLimit(0.56);
         const opening = this.phaseTimer < 0.22;
-        this.motorTargetAngle = opening ? 0.42 : 0.4;
+        this.motorTargetAngle = opening ? 0.43 : 0.41;
         this.motorHoldRatio = opening ? 0.92 : 0.22;
         this.motorStiffness = opening ? 3200.0 : 560.0;
         this.motorDamping = opening ? 190.0 : 110.0;
@@ -2433,8 +2452,34 @@ export class ClawPhysicsWorld {
         const hasAllProngsBlocked =
           this.lastStepContacts.prongsWithUpwardSupport >= 3 &&
           this.lastStepContacts.upwardPlushForce > CLAW_EQUIV_WEIGHT * 1.15;
+        const minProngAngle = Math.min(
+          this.prongAngles[0],
+          this.prongAngles[1],
+          this.prongAngles[2]
+        );
+        const maxProngAngle = Math.max(
+          this.prongAngles[0],
+          this.prongAngles[1],
+          this.prongAngles[2]
+        );
+        const hasInwardPinchStop =
+          minProngAngle < 0.26 &&
+          maxProngAngle - minProngAngle > 0.28 &&
+          this.lastStepContacts.upwardPlushForce > CLAW_EQUIV_WEIGHT * 1.8;
+        const hasAllProngsSplayedStop =
+          minProngAngle >= 0.49 &&
+          this.lastStepContacts.upwardPlushForce > CLAW_EQUIV_WEIGHT * 1.0;
+        if (
+          maxProngAngle >= 0.545 &&
+          this.lastStepContacts.upwardPlushForce > CLAW_EQUIV_WEIGHT * 4.5
+        ) {
+          this.loweringCrushSteps++;
+        } else {
+          this.loweringCrushSteps = 0;
+        }
+        const hasSustainedPinCrushStop = this.loweringCrushSteps >= 9;
         const hasOverloadCrushStop =
-          this.lastStepContacts.upwardPlushForce > CLAW_EQUIV_WEIGHT * 18.0;
+          this.lastStepContacts.upwardPlushForce > CLAW_EQUIV_WEIGHT * 15.0;
         const hasSupportContact =
           hasRigidStaticStop || hasAllProngsBlocked || hasOverloadCrushStop;
 
@@ -2458,6 +2503,9 @@ export class ClawPhysicsWorld {
           lowestTipY <= floorY + SAFETY_FLOOR_MARGIN + 0.03;
         const hitSupportStop =
           hasHubContact ||
+          hasInwardPinchStop ||
+          hasAllProngsSplayedStop ||
+          hasSustainedPinCrushStop ||
           hasRigidStaticStop ||
           this.loweringSupportSteps >= 3 ||
           hitFloorMargin;
@@ -2478,9 +2526,9 @@ export class ClawPhysicsWorld {
           break;
         }
 
-        // castShape pre-slowdown within 1.5 cm of surface (12.2 -> 6.0 cm/s)
+        // castShape pre-slowdown within 1.5 cm of surface (12.2 -> 5.2 cm/s)
         const distToSurface = this.clawRig.predictLoweringDistance(2.0);
-        const lowerSpeed = distToSurface <= 1.5 ? 6.0 : 12.2;
+        const lowerSpeed = distToSurface <= 1.5 ? 5.2 : 12.2;
         const maxAllowedStep = Math.max(
           0,
           Math.min(
@@ -2569,7 +2617,7 @@ export class ClawPhysicsWorld {
         );
         this.motorHoldRatio =
           1.0 + (preset.liftHoldRatio - 1.0) * liftProgress;
-        // Keep target closed so small plushies (Mew, Pikachu) are never dropped through an open hole;
+        // Keep target closed so small plushies (Nebula Unicorn, Honey Bear) are never dropped through an open hole;
         // grip release comes purely from torque-limited solenoid yielding under weight/eccentricity!
         this.motorTargetAngle =
           PRONG_CLOSE_TARGET_ANGLE + (1.0 - this.motorHoldRatio) * 0.05;
@@ -2628,8 +2676,11 @@ export class ClawPhysicsWorld {
           this.returnHoldTimer += dt;
           if (this.returnHoldTimer >= 0.22) {
             this.gripAssist.clearAll();
+            this.clawRig.setTipFriction(0.06, true);
             this.motorTargetAngle = PRONG_OPEN_ANGLE;
-            this.motorHoldRatio = 1.1;
+            this.motorHoldRatio = 0.75;
+            this.motorStiffness = 1400.0;
+            this.motorDamping = 260.0;
             this.scoringWaitTimer = 0;
             this.setPhase('RELEASING');
           }
@@ -2661,8 +2712,11 @@ export class ClawPhysicsWorld {
 
       case 'RELEASING': {
         this.clawRig.setOuterLimit(PRONG_MAX_LIMIT_ANGLE);
+        this.clawRig.setTipFriction(0.06, true);
         this.motorTargetAngle = PRONG_OPEN_ANGLE;
-        this.motorHoldRatio = 1.1;
+        this.motorHoldRatio = 0.75;
+        this.motorStiffness = 1400.0;
+        this.motorDamping = 260.0;
         this.scoringWaitTimer += dt;
         if (this.scoringWaitTimer >= 1.45) {
           this.motorTargetAngle = PRONG_IDLE_ANGLE;
@@ -2739,8 +2793,8 @@ export class ClawPhysicsWorld {
   }
 
   /**
-   * Computes exact world position & orientation of the Pokeball hub matching
-   * PokemonThemeCabinet.ts's pendulum transform hierarchy to sub-millimeter precision.
+   * Computes exact world position & orientation of the mechanical cylindrical hub matching
+   * FluffylandCabinet.ts's pendulum transform hierarchy to sub-millimeter precision.
    */
   private computeHubWorldPose(): {
     pos: { x: number; y: number; z: number };

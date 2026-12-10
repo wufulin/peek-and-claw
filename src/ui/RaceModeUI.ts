@@ -382,10 +382,10 @@ export class RaceModeUI {
               />
               <div class="ai-diff-pills">
                 <button type="button" class="rule-pill ${snap.aiDifficulty === 'normal' ? 'on' : ''}" data-diff="normal">
-                  对手：劲敌小茂（标准）
+                  对手：奶油店长（标准）
                 </button>
                 <button type="button" class="rule-pill ${snap.aiDifficulty === 'pro' ? 'on' : ''}" data-diff="pro">
-                  对手：冠军竹兰（高手）
+                  对手：绒偶大师（高手）
                 </button>
               </div>
             </div>
@@ -410,13 +410,13 @@ export class RaceModeUI {
       rightReady = true;
       rightBadge = 'P2 街机 AI';
       rightName =
-        snap.aiDifficulty === 'pro' ? '冠军竹兰 · AI' : '劲敌小茂 · AI';
-      rightMeta = '蓝白超级球天车已就绪 · 同随机种子公平开局';
+        snap.aiDifficulty === 'pro' ? '绒偶大师 · AI' : '奶油店长 · AI';
+      rightMeta = '蜜桃合金天车已就绪 · 同随机种子公平开局';
     } else if (snap.online.mySlot === 'p2') {
       leftBadge = 'P1 房主 · 对手';
       leftUnit = 'UNIT 02 右侧实况';
       leftName = snap.online.p1Name ?? '房主';
-      leftMeta = `已就绪 · ${snap.durationSec}秒 · ${snap.laserGuide ? '准星开启' : '无准星硬核'}`;
+      leftMeta = `已就绪 · ${snap.durationSec}秒 · 裸眼 3D 真实对准`;
 
       rightReady = true;
       rightBadge = 'P2 挑战者 · 我方';
@@ -474,10 +474,10 @@ export class RaceModeUI {
       <div class="pvp-modal" role="dialog" aria-label="双人分柜限时竞速大厅">
         <div class="pvp-header">
           <div class="pvp-title-wrap">
-            <div class="pokeball-dot"></div>
+            <div class="fluffy-dot"></div>
             <div class="pvp-title-text">
               <h2>双人分柜限时竞速 · 对战大厅</h2>
-              <p>一人一柜 0 延迟独立抓取 · 规定时间内抓获宝可梦多者获胜</p>
+              <p>一人一柜 0 延迟独立抓取 · 规定时间内抓获毛绒玩偶多者获胜</p>
             </div>
           </div>
           <button class="panel-close" id="btn-close-race-lobby" aria-label="关闭">✕</button>
@@ -539,10 +539,9 @@ export class RaceModeUI {
             </div>
           </div>
           <div class="rule-group">
-            <span class="rule-label">瞄准辅助模式${!canEditRules ? ' · 房主设定' : ''}</span>
+            <span class="rule-label">对准模式</span>
             <div class="rule-pills">
-              <button type="button" class="rule-pill ${snap.laserGuide ? 'on' : ''}" data-laser="on" ${!canEditRules ? 'disabled' : ''}>标准激光准星</button>
-              <button type="button" class="rule-pill ${!snap.laserGuide ? 'on' : ''}" data-laser="off" ${!canEditRules ? 'disabled' : ''}>无准星纯裸眼硬核</button>
+              <span class="rule-pill on">纯裸眼 3D 歪头对准 · 无准星</span>
             </div>
           </div>
         </div>
@@ -758,9 +757,7 @@ export class RaceModeUI {
     const modeBadge =
       snap.mode === 'online' && snap.online.roomCode
         ? `房间 ${snap.online.roomCode}${snap.online.pingMs > 0 ? ` · ${snap.online.pingMs}ms` : ''}`
-        : snap.laserGuide
-          ? '同种子公平局'
-          : '无准星硬核局';
+        : '同种子裸眼公平局';
     setText('race-clock-mode', modeBadge);
 
     const clockBox = this.hudEl.querySelector('#race-clock-box');
@@ -816,7 +813,7 @@ export class RaceModeUI {
         ) as HTMLImageElement | null;
         if (imgEl) {
           imgEl.src =
-            this.portraits.get(snap.latestEventBanner.pokemonId) ?? '';
+            this.portraits.get(snap.latestEventBanner.plushId) ?? '';
         }
         setText('race-fast-catch-title', snap.latestEventBanner.title);
         setText('race-fast-catch-sub', snap.latestEventBanner.subtitle);
@@ -848,14 +845,14 @@ export class RaceModeUI {
         : `惜败对手！${snap.me.count} 比 ${snap.rival.count} 差一点翻盘`;
 
     let reasonSub = isWin
-      ? '规定时间内你的抓获宝可梦数量领先获胜！'
+      ? '规定时间内你的抓获毛绒玩偶数量领先获胜！'
       : `${this.escapeHtml(snap.rival.name)}在规定时间内抓获数量领先获胜，再来一局反超！`;
     if (snap.winReason === 'rarity-tiebreak') {
       reasonSub = `双方同抓 ${snap.me.count} 只，${winnerSubject}凭更高稀有度总分（${snap.me.rarityScore} vs ${snap.rival.rarityScore}）胜出！`;
     } else if (snap.winReason === 'speed-tiebreak') {
       reasonSub = `双方同抓 ${snap.me.count} 只（${snap.me.rarityScore} 分），${winnerSubject}凭更早达成时间绝杀胜出！`;
     } else if (snap.winReason === 'draw') {
-      reasonSub = '双方战绩难分高下，再来一局决出真新镇抓娃王！';
+      reasonSub = '双方战绩难分高下，再来一局决出绒绒屋抓娃王！';
     }
 
     const bannerIconSvg = isWin
@@ -931,7 +928,7 @@ export class RaceModeUI {
               ${this.renderCaughtStrip(snap.me.caughtItems)}
             </div>
             <div class="rematch-bubble gold">
-              本局抓获的 ${snap.me.count} 只宝可梦已全部收录至本地图鉴
+              本局抓获的 ${snap.me.count} 只原创毛绒玩偶已全部收录至本地收藏册
             </div>
           </div>
 

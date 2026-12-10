@@ -5,7 +5,7 @@ import type {
 } from '../physics/ClawPhysicsWorld';
 import {
   getFloorSurfaceY,
-  type PokemonSpeciesId,
+  type PlushSpeciesId,
 } from '../physics/PhysicsConfig';
 import type { PileLayout } from '../physics/plush/PileGenerator';
 import { PLUSH_CATALOG } from '../physics/plush/PlushCatalog';
@@ -13,7 +13,7 @@ import { PLUSH_CATALOG } from '../physics/plush/PlushCatalog';
 export interface PlushRosterEntry {
   index: number;
   instanceId: string;
-  speciesId: PokemonSpeciesId;
+  speciesId: PlushSpeciesId;
   nameCn: string;
 }
 
@@ -188,7 +188,7 @@ export function decodeQuantizedSnapshot(
   const count = Math.min(roster.length, Math.floor(qSnap.p.length / 8));
   const plushStates: PlushBodyState[] = new Array(count);
   const heldInstanceIds: string[] = [];
-  const capturedSpeciesSet = new Set<PokemonSpeciesId>();
+  const capturedSpeciesSet = new Set<PlushSpeciesId>();
 
   for (let i = 0; i < count; i++) {
     const entry = roster[i];

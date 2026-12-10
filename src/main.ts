@@ -25,13 +25,13 @@ import {
   evaluateSpeciesColliderCoverage,
   type SpeciesColliderCoverageReport,
 } from './scene/PlushInstancePool';
-import { POKEMON_CAST } from './scene/PokemonPlushies';
+import { FLUFFYLAND_CAST } from './scene/FluffylandPlushies';
 import {
-  PokemonThemeCabinet,
+  FluffylandCabinet,
   type CabinetController,
-} from './scene/PokemonThemeCabinet';
+} from './scene/FluffylandCabinet';
 import { WhiteboxCabinet } from './scene/WhiteboxCabinet';
-import { PokedexStore } from './storage/PokedexStore';
+import { CollectionStore } from './storage/CollectionStore';
 import type { AiDifficulty } from './race/ArcadeAiRival';
 import {
   RaceController,
@@ -50,14 +50,14 @@ import {
 } from './types';
 import { CameraPreview } from './ui/CameraPreview';
 import { DebugPanel } from './ui/DebugPanel';
-import { renderPokemonPortraits } from './ui/PlushPortraitRenderer';
-import { PokedexUI } from './ui/PokedexModal';
+import { renderFluffylandPortraits } from './ui/PlushPortraitRenderer';
+import { CollectionUI } from './ui/CollectionModal';
 import { RaceModeUI } from './ui/RaceModeUI';
 import { VinylPlayerUI } from './ui/VinylPlayerModal';
 
 interface PeekClawDebugApi {
   setSource: (mode: InputSourceMode) => Promise<void>;
-  setTheme: (theme: 'pokemon' | 'whitebox') => void;
+  setTheme: (theme: 'fluffyland' | 'whitebox') => void;
   setManualHeadPose: (x: number, y: number, z: number) => void;
   setStabilizationEnabled: (enabled: boolean) => void;
   setDummyNoiseAmplitude: (cm: number) => void;
@@ -97,18 +97,18 @@ interface PeekClawDebugApi {
   ) => TestScenarioResult;
   getAudioEventCount: () => number;
   resetAudioEventCount: () => void;
-  getReticleDebugState: () => ReturnType<PokemonThemeCabinet['getReticleDebugState']>;
+  getReticleDebugState: () => ReturnType<FluffylandCabinet['getReticleDebugState']>;
   getShadowedInstanceIds: () => string[];
   getDisplayRailDebugInfo: () => ReturnType<
-    PokemonThemeCabinet['getDisplayRailDebugInfo']
+    FluffylandCabinet['getDisplayRailDebugInfo']
   >;
   getSlipEventCount: () => number;
   setAutoRestockEnabled: (enabled: boolean) => void;
-  // Phase 4 Audio, Blind Vinyl & Pokédex hooks
-  openPokedex: () => void;
-  closePokedex: () => void;
-  getPokedexSnapshot: () => ReturnType<PokedexStore['getSnapshot']>;
-  clearPokedex: () => void;
+  // Audio, Blind Vinyl & Collection Drawer hooks
+  openCollection: () => void;
+  closeCollection: () => void;
+  getCollectionSnapshot: () => ReturnType<CollectionStore['getSnapshot']>;
+  clearCollection: () => void;
   isCaptureCardVisible: () => boolean;
   hideCaptureCard: () => void;
   openVinylPlayer: () => void;
@@ -246,7 +246,9 @@ function bootstrap(): void {
     'capture-toast-text'
   ) as HTMLElement;
   const captureCardEl = document.getElementById('capture-card') as HTMLElement;
-  const pokedexModalEl = document.getElementById('pokedex-modal') as HTMLElement;
+  const collectionModalEl = document.getElementById(
+    'collection-modal'
+  ) as HTMLElement;
   const vinylModalEl = document.getElementById('vinyl-modal') as HTMLElement;
   const openRaceBtn = document.getElementById('btn-open-race') as HTMLButtonElement;
   const raceHudOverlayEl = document.getElementById(
@@ -307,9 +309,9 @@ function bootstrap(): void {
 
   const config: TrackingConfig = { ...DEFAULT_TRACKING_CONFIG };
 
-  // Phase 4: Web Audio Engine & Persistent Pokédex Store
+  // Web Audio Engine & Persistent Fluffyland Collection Store
   const audioEngine = new ArcadeAudioEngine();
-  const pokedexStore = new PokedexStore();
+  const collectionStore = new CollectionStore();
 
   const unlockAudioOnce = () => {
     audioEngine.unlock();
@@ -340,12 +342,12 @@ function bootstrap(): void {
   scene.environment = arcadeEnv;
   scene.environmentIntensity = 0.56;
 
-  // Render crisp 3D studio portraits for all 9 Pokémon plushies (used by Capture Card & Pokédex)
-  const plushPortraits = renderPokemonPortraits(renderer, arcadeEnv);
-  const pokedexUI = new PokedexUI(
+  // Render crisp 3D studio portraits for all 9 original Fluffyland plushies
+  const plushPortraits = renderFluffylandPortraits(renderer, arcadeEnv);
+  const collectionUI = new CollectionUI(
     captureCardEl,
-    pokedexModalEl,
-    pokedexStore,
+    collectionModalEl,
+    collectionStore,
     audioEngine,
     plushPortraits
   );
@@ -358,22 +360,22 @@ function bootstrap(): void {
   audioEngine.subscribe(syncAudioButtons);
   syncAudioButtons();
 
-  const pokemonCabinet = new PokemonThemeCabinet();
+  const fluffylandCabinet = new FluffylandCabinet();
   const physicsDebugOverlay = new PhysicsDebugOverlay();
-  pokemonCabinet.root.add(physicsDebugOverlay.lineSegments);
+  fluffylandCabinet.root.add(physicsDebugOverlay.lineSegments);
   const whiteboxCabinet = new WhiteboxCabinet();
-  whiteboxCabinet.root.visible = !config.usePokemonTheme;
-  pokemonCabinet.root.visible = config.usePokemonTheme;
-  scene.add(pokemonCabinet.root);
+  whiteboxCabinet.root.visible = !config.useFluffylandTheme;
+  fluffylandCabinet.root.visible = config.useFluffylandTheme;
+  scene.add(fluffylandCabinet.root);
   scene.add(whiteboxCabinet.root);
 
   const getActiveCabinet = (): CabinetController =>
-    config.usePokemonTheme ? pokemonCabinet : whiteboxCabinet;
+    config.useFluffylandTheme ? fluffylandCabinet : whiteboxCabinet;
 
   const syncThemeVisibility = () => {
-    pokemonCabinet.root.visible = config.usePokemonTheme;
-    whiteboxCabinet.root.visible = !config.usePokemonTheme;
-    pokemonCabinet.setGridVisible(config.showDepthGrid);
+    fluffylandCabinet.root.visible = config.useFluffylandTheme;
+    whiteboxCabinet.root.visible = !config.useFluffylandTheme;
+    fluffylandCabinet.setGridVisible(config.showDepthGrid);
     whiteboxCabinet.setGridVisible(config.showDepthGrid);
     physicsDebugOverlay.setEnabled(config.showPhysicsColliders);
   };
@@ -392,22 +394,22 @@ function bootstrap(): void {
     }, 2600);
   };
 
-  // Phase 3 + Phase 4: Rapier3D Physics World wired to Audio SFX & Pokédex Showcase
+  // Rapier3D Physics World wired to Audio SFX & Fluffyland Collection Showcase
   let latestClawSnapshot: ClawSimulationSnapshot | null = null;
   let syntheticGantryInput = { x: 0, z: 0 };
 
-  const syncPokedexPill = () => {
-    const unique = pokedexStore.getUniqueCount();
-    capturePill.innerHTML = `📖 图鉴: <strong class="ok">${unique} / ${POKEMON_CAST.length}</strong>`;
-    topHudMiniDex.textContent = `${unique}/${POKEMON_CAST.length}`;
+  const syncCollectionPill = () => {
+    const unique = collectionStore.getUniqueCount();
+    capturePill.innerHTML = `🧸 收藏册: <strong class="ok">${unique} / ${FLUFFYLAND_CAST.length}</strong>`;
+    topHudMiniDex.textContent = `${unique}/${FLUFFYLAND_CAST.length}`;
   };
-  pokedexStore.subscribe(syncPokedexPill);
-  syncPokedexPill();
+  collectionStore.subscribe(syncCollectionPill);
+  syncCollectionPill();
 
   const updateClawHud = (phase: ClawPhase) => {
     clawStatePill.innerHTML = `爪态: <strong class="${phase === 'SCORING' ? 'ok' : ''}">${PHASE_LABELS[phase]}</strong>`;
     dropClawBtn.disabled = phase !== 'IDLE';
-    syncPokedexPill();
+    syncCollectionPill();
   };
 
   const physicsWorld = new ClawPhysicsWorld({
@@ -425,8 +427,8 @@ function bootstrap(): void {
       }
     },
     onCapture(id, nameCn) {
-      const record = pokedexStore.recordCapture(id);
-      const meta = POKEMON_CAST.find((m) => m.id === id);
+      const record = collectionStore.recordCapture(id);
+      const meta = FLUFFYLAND_CAST.find((m) => m.id === id);
       updateClawHud('SCORING');
       audioEngine.playCaptureFanfare(meta?.rarity ?? 'common');
 
@@ -438,9 +440,9 @@ function bootstrap(): void {
       if (meta) {
         audioEngine.speakCapture(meta.voiceLine);
       }
-      pokedexUI.showCaptureCard(id, record);
+      collectionUI.showCaptureCard(id, record);
       showGameToast(
-        `🎉 捕获成功！${nameCn} 归你啦！（图鉴 ${record.uniqueCount}/${record.totalCast}）`,
+        `🎉 捕获成功！${nameCn} 归你啦！（收藏册 ${record.uniqueCount}/${record.totalCast}）`,
         false
       );
     },
@@ -475,11 +477,11 @@ function bootstrap(): void {
   };
 
   raceController.subscribe((rSnap) => {
-    pokemonCabinet.setLaserGuideEnabled(rSnap.laserGuide);
+    fluffylandCabinet.setLaserGuideEnabled(rSnap.laserGuide);
     syncPipVisibility();
     openRaceBtn.hidden = rSnap.status !== 'IDLE' && rSnap.status !== 'LOBBY';
     if (rSnap.status === 'COUNTDOWN') {
-      pokedexUI.hideCaptureCard();
+      collectionUI.hideCaptureCard();
       captureToast.hidden = true;
       hudState.topCollapsed = true;
       hudState.bottomCollapsed = true;
@@ -489,7 +491,7 @@ function bootstrap(): void {
 
   const physicsInitPromise = physicsWorld.init().then(() => {
     latestClawSnapshot = physicsWorld.getSnapshot();
-    pokemonCabinet.syncFromPhysics(latestClawSnapshot, 0);
+    fluffylandCabinet.syncFromPhysics(latestClawSnapshot, 0);
     updateClawHud(latestClawSnapshot.phase);
   });
 
@@ -655,19 +657,19 @@ function bootstrap(): void {
   capturePill.addEventListener('click', () => {
     vinylPlayerUI.close();
     raceController.closeLobby();
-    pokedexUI.togglePokedex();
+    collectionUI.toggleCollection();
   });
 
   openRaceBtn.addEventListener('click', () => {
     audioEngine.unlock();
     audioEngine.playUiClick();
-    pokedexUI.closePokedex();
+    collectionUI.closeCollection();
     vinylPlayerUI.close();
     raceController.openLobby();
   });
 
   openVinylBtn.addEventListener('click', () => {
-    pokedexUI.closePokedex();
+    collectionUI.closeCollection();
     raceController.closeLobby();
     vinylPlayerUI.toggle();
   });
@@ -679,7 +681,7 @@ function bootstrap(): void {
 
   const triggerDropSafe = (): boolean => {
     if (!raceController.canPlayerControlClaw()) return false;
-    pokedexUI.hideCaptureCard();
+    collectionUI.hideCaptureCard();
     return physicsWorld.triggerDrop();
   };
 
@@ -691,7 +693,7 @@ function bootstrap(): void {
   resetPlushBtn.addEventListener('click', () => {
     audioEngine.unlock();
     audioEngine.playUiClick();
-    pokedexUI.hideCaptureCard();
+    collectionUI.hideCaptureCard();
     physicsWorld.resetAllPlushies({ animatePour: true });
     captureToast.hidden = true;
     updateClawHud('IDLE');
@@ -781,8 +783,8 @@ function bootstrap(): void {
 
     const k = e.key.toLowerCase();
     if (e.key === 'Escape') {
-      pokedexUI.closePokedex();
-      pokedexUI.hideCaptureCard();
+      collectionUI.closeCollection();
+      collectionUI.hideCaptureCard();
       vinylPlayerUI.close();
       raceController.closeLobby();
       return;
@@ -794,7 +796,7 @@ function bootstrap(): void {
         return;
       }
       if (
-        !pokedexUI.isPokedexOpen() &&
+        !collectionUI.isCollectionOpen() &&
         !vinylPlayerUI.isOpen() &&
         !raceModeUI.isBlockingModalOpen()
       ) {
@@ -806,7 +808,7 @@ function bootstrap(): void {
     if (k === 'c') calibrateNow();
     if (k === 'h') togglePanel();
     if (k === 'v') {
-      pokedexUI.closePokedex();
+      collectionUI.closeCollection();
       vinylPlayerUI.close();
       if (raceController.getSnapshot().status === 'LOBBY') {
         raceController.closeLobby();
@@ -817,10 +819,10 @@ function bootstrap(): void {
     if (k === 'p') {
       vinylPlayerUI.close();
       raceController.closeLobby();
-      pokedexUI.togglePokedex();
+      collectionUI.toggleCollection();
     }
     if (k === 'b') {
-      pokedexUI.closePokedex();
+      collectionUI.closeCollection();
       raceController.closeLobby();
       vinylPlayerUI.toggle();
     }
@@ -831,7 +833,7 @@ function bootstrap(): void {
       toggleAllHud();
     }
     if (k === 'r' && !raceController.isRaceInProgress()) {
-      pokedexUI.hideCaptureCard();
+      collectionUI.hideCaptureCard();
       physicsWorld.resetAllPlushies({ animatePour: true });
       captureToast.hidden = true;
       updateClawHud('IDLE');
@@ -875,8 +877,8 @@ function bootstrap(): void {
 
   window.__PEEK_CLAW__ = {
     setSource: setSourceMode,
-    setTheme(theme: 'pokemon' | 'whitebox') {
-      config.usePokemonTheme = theme === 'pokemon';
+    setTheme(theme: 'fluffyland' | 'whitebox') {
+      config.useFluffylandTheme = theme === 'fluffyland';
       syncThemeVisibility();
       debugPanel.syncFromConfig();
     },
@@ -929,7 +931,7 @@ function bootstrap(): void {
     },
     dropClaw: triggerDropSafe,
     resetPlushies: (opts?: { animatePour?: boolean; seed?: number }) => {
-      pokedexUI.hideCaptureCard();
+      collectionUI.hideCaptureCard();
       physicsWorld.resetAllPlushies(opts);
       captureToast.hidden = true;
       updateClawHud('IDLE');
@@ -942,7 +944,7 @@ function bootstrap(): void {
       physicsWorld.setGripPreset(preset);
       debugPanel.setGripPresetValue(preset);
     },
-    getVisualProngAngles: () => pokemonCabinet.getVisualProngAngles(),
+    getVisualProngAngles: () => fluffylandCabinet.getVisualProngAngles(),
     getPileMetrics: () =>
       physicsWorld.isReady() ? physicsWorld.getPileMetrics() : null,
     getExposedPlushies: (limit = 12) =>
@@ -959,27 +961,27 @@ function bootstrap(): void {
     getRenderStats: () => ({ ...lastFrameRenderStats }),
     evaluateColliderCoverage: () =>
       SPECIES_ORDER.map((sp) => evaluateSpeciesColliderCoverage(sp)),
-    // Phase 3 Drop, Bounce, Capture, Auto-Restock & Feedback hooks
+    // Drop, Bounce, Capture, Auto-Restock & Feedback hooks
     spawnTestScenario: (name, opts) => {
-      pokedexUI.hideCaptureCard();
+      collectionUI.hideCaptureCard();
       captureToast.hidden = true;
       return physicsWorld.spawnTestScenario(name, opts);
     },
     getAudioEventCount: () => physicsWorld.getAudioEventCount(),
     resetAudioEventCount: () => physicsWorld.resetAudioEventCount(),
-    getReticleDebugState: () => pokemonCabinet.getReticleDebugState(),
-    getShadowedInstanceIds: () => pokemonCabinet.getShadowedInstanceIds(),
-    getDisplayRailDebugInfo: () => pokemonCabinet.getDisplayRailDebugInfo(),
+    getReticleDebugState: () => fluffylandCabinet.getReticleDebugState(),
+    getShadowedInstanceIds: () => fluffylandCabinet.getShadowedInstanceIds(),
+    getDisplayRailDebugInfo: () => fluffylandCabinet.getDisplayRailDebugInfo(),
     getSlipEventCount: () => slipEventCount,
     setAutoRestockEnabled: (enabled) =>
       physicsWorld.setAutoRestockEnabled(enabled),
-    // Phase 4 E2E hooks
-    openPokedex: () => pokedexUI.openPokedex(),
-    closePokedex: () => pokedexUI.closePokedex(),
-    getPokedexSnapshot: () => pokedexStore.getSnapshot(),
-    clearPokedex: () => pokedexStore.clearAll(),
+    // Audio, Blind Vinyl & Collection hooks
+    openCollection: () => collectionUI.openCollection(),
+    closeCollection: () => collectionUI.closeCollection(),
+    getCollectionSnapshot: () => collectionStore.getSnapshot(),
+    clearCollection: () => collectionStore.clearAll(),
     isCaptureCardVisible: () => !captureCardEl.hidden,
-    hideCaptureCard: () => pokedexUI.hideCaptureCard(),
+    hideCaptureCard: () => collectionUI.hideCaptureCard(),
     openVinylPlayer: () => vinylPlayerUI.open(),
     closeVinylPlayer: () => vinylPlayerUI.close(),
     selectBgmTrack: (trackId: BgmTrackId) => audioEngine.selectTrack(trackId),
@@ -1007,8 +1009,8 @@ function bootstrap(): void {
     exitRace: () => raceController.exitToSinglePlayer(),
     setRaceRemainingSec: (sec: number) => raceController.debugSetRemainingSec(sec),
     getRaceSnapshot: () => raceController.getSnapshot(),
-    isRivalBayLive: () => pokemonCabinet.isRivalBayLive(),
-    // Phase 5B Online 4-Char Room Code PvP hooks
+    isRivalBayLive: () => fluffylandCabinet.isRivalBayLive(),
+    // Online 4-Char Room Code PvP hooks
     setRacerName: (name: string) => raceController.setMyName(name),
     createOnlineRoom: () => {
       raceModeUI.setActiveTab('create');
@@ -1022,7 +1024,7 @@ function bootstrap(): void {
     requestRematch: () => raceController.triggerRematch(),
     getNetSyncStats: () => raceController.getNetSyncStats(),
     getRivalSnapshot: () => raceController.getLastRivalSnapshot(),
-    getRivalVisualProngAngles: () => pokemonCabinet.getRivalVisualProngAngles(),
+    getRivalVisualProngAngles: () => fluffylandCabinet.getRivalVisualProngAngles(),
   };
 
   const startClockMs = performance.now();
@@ -1131,7 +1133,7 @@ function bootstrap(): void {
 
     // 6) Step Rapier3D physics & gantry controls (paused for keyboard when modal open)
     const modalBlocking =
-      pokedexUI.isPokedexOpen() ||
+      collectionUI.isCollectionOpen() ||
       vinylPlayerUI.isOpen() ||
       raceModeUI.isBlockingModalOpen() ||
       !raceController.canPlayerControlClaw();
@@ -1154,7 +1156,7 @@ function bootstrap(): void {
       physicsWorld.step(dtSec, elapsedSec);
       latestClawSnapshot = physicsWorld.getSnapshot();
       audioEngine.setGantryMoving(isMoving && latestClawSnapshot.phase === 'IDLE');
-      pokemonCabinet.syncFromPhysics(latestClawSnapshot, elapsedSec);
+      fluffylandCabinet.syncFromPhysics(latestClawSnapshot, elapsedSec);
 
       if (physicsDebugOverlay.isEnabled()) {
         physicsDebugOverlay.updateFromBuffers(
@@ -1163,12 +1165,12 @@ function bootstrap(): void {
       }
 
       const rivalSnapshot = raceController.update(dtSec, elapsedSec);
-      pokemonCabinet.syncRivalBay(rivalSnapshot, elapsedSec);
+      fluffylandCabinet.syncRivalBay(rivalSnapshot, elapsedSec);
     } else {
       if (isMoving) {
-        pokemonCabinet.updateGantry(moveX, moveZ, dtSec);
+        fluffylandCabinet.updateGantry(moveX, moveZ, dtSec);
       }
-      pokemonCabinet.updateAnimation(dtSec, elapsedSec);
+      fluffylandCabinet.updateAnimation(dtSec, elapsedSec);
     }
     if (isMoving) {
       whiteboxCabinet.updateGantry(moveX, moveZ, dtSec);
@@ -1186,7 +1188,7 @@ function bootstrap(): void {
     renderer.render(scene, camera);
 
     const rivalRect = raceModeUI.getRivalMonitorViewportRect();
-    if (rivalRect && config.usePokemonTheme) {
+    if (rivalRect && config.useFluffylandTheme) {
       const prevGlassVis = glassReflection.group.visible;
       const prevShadowAuto = renderer.shadowMap.autoUpdate;
       glassReflection.group.visible = false;
@@ -1251,7 +1253,7 @@ function bootstrap(): void {
       sourceMode,
       headTracker.getLastLandmarks(),
       filteredPose,
-      headTracker.getStatus() === 'running'
+      headTracker.getStatus()
     );
 
     if (nowMs - lastHudPaintMs > 100) {

@@ -3,10 +3,12 @@ import path from 'node:path';
 import {
   ClawPhysicsWorld,
   type GripPresetId,
-  type PokemonSpeciesId,
+  type PlushSpeciesId,
 } from '../../src/physics/ClawPhysicsWorld';
 import {
   CABINET_FLOOR_Y,
+  CHUTE_CENTER_Z,
+  CHUTE_DROP_X,
   CLAW_BOUNDS,
   DEFAULT_GRIP_PRESET,
   FIXED_DT,
@@ -18,18 +20,18 @@ import {
   type PileLayout,
 } from '../../src/physics/plush/PileGenerator';
 
-const COMMON_SPECIES = new Set<PokemonSpeciesId>([
-  'pikachu',
-  'eevee',
-  'rowlet',
-  'cyndaquil',
-  'oshawott',
-  'piplup',
+const COMMON_SPECIES = new Set<PlushSpeciesId>([
+  'honey_bear',
+  'cream_bunny',
+  'peach_shiba',
+  'berry_cat',
+  'seasalt_penguin',
+  'yuzu_duck',
 ]);
 
 export interface GrabTrialOutcome {
   targetInstanceId: string;
-  targetSpecies: PokemonSpeciesId;
+  targetSpecies: PlushSpeciesId;
   offsetCm: number;
   exposure: number;
   maxLiftCm: number;
@@ -114,7 +116,7 @@ export function runSingleGrabTrial(
     string,
     { x: number; y: number; z: number; q: { x: number; y: number; z: number; w: number } }
   >();
-  let targetSpecies: PokemonSpeciesId = 'pikachu';
+  let targetSpecies: PlushSpeciesId = 'honey_bear';
   let startTargetY = CABINET_FLOOR_Y;
 
   for (const rec of world.getRecordsReadonly()) {
@@ -185,7 +187,7 @@ export function runSingleGrabTrial(
         .find((r) => r.instanceId === targetInstanceId);
       if (targetRec) {
         const com = targetRec.body.worldCom();
-        const distChute = Math.hypot(com.x - -9.15, com.z - -4.75);
+        const distChute = Math.hypot(com.x - CHUTE_DROP_X, com.z - CHUTE_CENTER_Z);
         // True physical check at the exact moment of RELEASING: plushie actually arrived
         // suspended above the Prize Chute (not dropped mid-air during RETURNING!)
         if (
@@ -254,7 +256,10 @@ function summarize(outcomes: GrabTrialOutcome[]): GroupSummary {
   const liftCount = outcomes.filter((o) => o.carriedToRelease).length;
   const capCount = outcomes.filter((o) => o.captured).length;
   const slipCount = outcomes.filter((o) => o.slippedAfter2Cm).length;
-  const pushCount = outcomes.filter((o) => o.targetMovedCm >= 1.0).length;
+  // Spec P2-H03 ("推倒/位移 >= 1 cm"): count either COM displacement >= 1.0 cm or knockover >= 25 deg
+  const pushCount = outcomes.filter(
+    (o) => o.targetMovedCm >= 1.0 || o.targetRotatedDeg >= 25.0
+  ).length;
   const disturbCount = outcomes.filter((o) => o.neighborMovedMaxCm >= 0.8).length;
   const meanMaxLiftCm =
     outcomes.reduce((s, o) => s + o.maxLiftCm, 0) / n;
@@ -279,18 +284,18 @@ function summarize(outcomes: GrabTrialOutcome[]): GroupSummary {
 }
 
 /**
- * Generates an exposed top-of-pile layout for a specific species (e.g. Gengar or Snorlax
+ * Generates an exposed top-of-pile layout for a specific species (e.g. Red Panda or Capybara
  * when all instances in a settled pile happened to be under Layer 2), settled naturally via physics.
  */
 function buildExposedSpeciesVariantLayout(
   world: ClawPhysicsWorld,
   baseLayout: PileLayout,
-  speciesId: PokemonSpeciesId,
+  speciesId: PlushSpeciesId,
   rng: () => number
 ): { layout: PileLayout; instanceId: string; com: { x: number; y: number; z: number }; exposure: number } | null {
   world.applyLayout(baseLayout);
   const exposed = world
-    .getExposedPlushies(60)
+    .getExposedPlushies(90)
     .filter(
       (c) =>
         c.speciesId === speciesId &&
@@ -338,7 +343,7 @@ function buildExposedSpeciesVariantLayout(
   );
   const com = rec.body.worldCom();
   const expNow =
-    world.getExposedPlushies(60).find((c) => c.instanceId === rec.instanceId)
+    world.getExposedPlushies(90).find((c) => c.instanceId === rec.instanceId)
       ?.exposure ?? 0.8;
   return {
     layout: settledLayout,
@@ -371,7 +376,7 @@ export async function runGrabBench(opts: {
   for (const seed of seeds) {
     world.resetWithSeed(seed);
     layouts.push(world.getLayout());
-    exposedByLayout.push(world.getExposedPlushies(60));
+    exposedByLayout.push(world.getExposedPlushies(90));
   }
 
   const stepTimesMs: number[] = [];
@@ -423,7 +428,7 @@ export async function runGrabBench(opts: {
   };
 
   const runSpeciesCenteredGroup = (
-    speciesId: PokemonSpeciesId,
+    speciesId: PlushSpeciesId,
     count: number,
     usePreset: GripPresetId
   ): GrabTrialOutcome[] => {
@@ -437,7 +442,7 @@ export async function runGrabBench(opts: {
         rng
       );
       if (!variant) continue;
-      const off = rng() * 0.45;
+      const off = rng() * 0.38;
       const ang = rng() * Math.PI * 2;
       out.push(
         runSingleGrabTrial(
@@ -465,7 +470,7 @@ export async function runGrabBench(opts: {
       const cands = exposedByLayout[li].filter(
         (c) =>
           c.exposure < 0.4 &&
-          c.speciesId !== 'mew' &&
+          c.speciesId !== 'nebula_unicorn' &&
           isReachableByClaw(c.com.x, c.com.z, 1.5)
       );
       if (cands.length === 0) continue;
@@ -489,12 +494,14 @@ export async function runGrabBench(opts: {
     return out;
   };
 
-  const commonCentered = runCommonGroup(0.0, 0.6, trialsPerGroup, preset);
-  const commonMidOffset = runCommonGroup(0.6, 1.5, trialsPerGroup, preset);
-  const commonFarOffset = runCommonGroup(1.7, 2.3, trialsPerGroup, preset);
-  const gengarCentered = runSpeciesCenteredGroup('gengar', trialsPerGroup, preset);
-  const snorlaxCentered = runSpeciesCenteredGroup('snorlax', trialsPerGroup, preset);
-  const mewCentered = runSpeciesCenteredGroup('mew', trialsPerGroup, preset);
+  // Offset bands scaled proportionally to Fluffyland palm-sized plushie & compact metallic claw geometry:
+  // centered (0..0.28 R), mid-offset (0.30..0.74 R), far-offset single-prong graze zone (0.81..1.12 R).
+  const commonCentered = runCommonGroup(0.0, 0.44, trialsPerGroup, preset);
+  const commonMidOffset = runCommonGroup(0.46, 1.15, trialsPerGroup, preset);
+  const commonFarOffset = runCommonGroup(1.36, 1.7, trialsPerGroup, preset);
+  const redpandaCentered = runSpeciesCenteredGroup('blueberry_redpanda', trialsPerGroup, preset);
+  const capybaraCentered = runSpeciesCenteredGroup('caramel_capybara', trialsPerGroup, preset);
+  const unicornCentered = runSpeciesCenteredGroup('nebula_unicorn', trialsPerGroup, preset);
   const buriedGroup = runBuriedGroup(trialsPerGroup, preset);
 
   // Preset ordering benchmark (P2-H09) on identical matched scenarios
@@ -511,12 +518,14 @@ export async function runGrabBench(opts: {
     const li = i % layouts.length;
     const cands = exposedByLayout[li].filter(
       (c) =>
-        (COMMON_SPECIES.has(c.speciesId) || c.speciesId === 'gengar' || c.speciesId === 'mew') &&
+        (COMMON_SPECIES.has(c.speciesId) ||
+          c.speciesId === 'blueberry_redpanda' ||
+          c.speciesId === 'nebula_unicorn') &&
         c.exposure >= 0.7 &&
         isReachableByClaw(c.com.x, c.com.z, 1.5)
     );
     const pick = cands[Math.floor(rng() * cands.length)] ?? exposedByLayout[li][0];
-    const off = 0.2 + rng() * 0.9;
+    const off = 0.16 + rng() * 0.72;
     const ang = rng() * Math.PI * 2;
     matchedScenarios.push({
       layout: layouts[li],
@@ -561,9 +570,9 @@ export async function runGrabBench(opts: {
       commonCentered: summarize(commonCentered),
       commonMidOffset: summarize(commonMidOffset),
       commonFarOffset: summarize(commonFarOffset),
-      gengarCentered: summarize(gengarCentered),
-      snorlaxCentered: summarize(snorlaxCentered),
-      mewCentered: summarize(mewCentered),
+      redpandaCentered: summarize(redpandaCentered),
+      capybaraCentered: summarize(capybaraCentered),
+      unicornCentered: summarize(unicornCentered),
       buried: summarize(buriedGroup),
     },
     presetOrdering: {

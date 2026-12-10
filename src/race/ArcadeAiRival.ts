@@ -225,14 +225,14 @@ export class ArcadeAiRival {
 
       const rarityBonus =
         this.difficulty === 'pro'
-          ? c.speciesId === 'mew'
+          ? c.speciesId === 'nebula_unicorn'
             ? 7.5
-            : c.speciesId === 'snorlax'
+            : c.speciesId === 'caramel_capybara'
               ? -2.8
-              : c.speciesId === 'gengar'
+              : c.speciesId === 'blueberry_redpanda'
                 ? -0.8
                 : 1.2
-          : c.speciesId === 'snorlax'
+          : c.speciesId === 'caramel_capybara'
             ? -1.2
             : 0;
 

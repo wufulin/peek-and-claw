@@ -6,9 +6,9 @@
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23fff' stroke='%231d2738' stroke-width='4'/%3E%3Cpath d='M2 32a30 30 0 0 1 60 0Z' fill='%23ef4d4d' stroke='%231d2738' stroke-width='4'/%3E%3Crect x='2' y='29' width='60' height='6' fill='%231d2738'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23fff' stroke='%231d2738' stroke-width='4'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23fff6e8' stroke='%23d96e68' stroke-width='4'/%3E%3Cellipse cx='32' cy='40' rx='13' ry='10' fill='%23d96e68'/%3E%3Ccircle cx='18' cy='26' r='5' fill='%23d96e68'/%3E%3Ccircle cx='27' cy='19' r='5' fill='%23d96e68'/%3E%3Ccircle cx='37' cy='19' r='5' fill='%23d96e68'/%3E%3Ccircle cx='46' cy='26' r='5' fill='%23d96e68'/%3E%3C/svg%3E"
     />
-    <title>Peek &amp; Claw · 宝可梦传说 裸眼3D夹娃娃机</title>
+    <title>绒绒屋 Fluffyland · 裸眼3D真实物理抓娃娃机</title>
   </head>
   <body>
     <div id="app">
@@ -17,17 +17,17 @@
       <!-- Top status bar -->
       <header class="hud-top">
         <div class="brand-badge">
-          <span class="pokeball-dot" aria-hidden="true"></span>
+          <span class="fluffy-dot" aria-hidden="true"></span>
           <div class="brand-text">
-            <strong>PEEK &amp; CLAW · 宝可梦传说</strong>
-            <span>9 款主题玩偶 · 三联柜裸眼 3D 橱窗</span>
+            <strong>FLUFFYLAND · 绒绒屋</strong>
+            <span>9 款原创毛绒 · 三联柜裸眼 3D 橱窗</span>
           </div>
         </div>
 
         <div class="hud-top-tray collapsed" id="hud-top-tray">
           <div class="hud-pills" id="hud-top-items">
-            <button class="metric-pill clickable" id="capture-pill" title="快捷键 P：打开宝可梦图鉴收藏柜">
-              📖 图鉴: <strong class="ok">0 / 9</strong>
+            <button class="metric-pill clickable" id="capture-pill" title="快捷键 P：打开绒绒屋玩偶收藏册">
+              🧸 收藏册: <strong class="ok">0 / 9</strong>
             </button>
             <div class="metric-pill" id="claw-state-pill">爪态: <strong>加载物理中</strong></div>
             <div class="metric-pill" id="fps-pill">FPS: <strong>--</strong></div>
@@ -74,24 +74,24 @@
       <div class="modal-backdrop" id="race-lobby-modal" hidden></div>
       <div class="modal-backdrop" id="race-result-modal" hidden></div>
 
-      <!-- Persistent Pokédex Collection Modal (Phase 4) -->
-      <div class="modal-backdrop" id="pokedex-modal" hidden>
-        <div class="modal-dialog pokedex-dialog">
+      <!-- Persistent Fluffyland Collection Modal -->
+      <div class="modal-backdrop" id="collection-modal" hidden>
+        <div class="modal-dialog collection-dialog">
           <div class="modal-header">
             <div class="modal-title-group">
-              <span class="pokeball-dot" aria-hidden="true"></span>
+              <span class="fluffy-dot" aria-hidden="true"></span>
               <div>
-                <h2>宝可梦传说 · 玩偶图鉴收藏柜</h2>
-                <div class="modal-sub" id="pokedex-summary">已解锁 0 / 9</div>
+                <h2>绒绒屋 Fluffyland · 原创毛绒收藏册</h2>
+                <div class="modal-sub" id="collection-summary">已解锁 0 / 9</div>
               </div>
             </div>
             <div class="modal-header-actions">
-              <button class="modal-ghost-btn" id="btn-clear-pokedex">清空记录</button>
-              <button class="panel-close" id="btn-close-pokedex" aria-label="关闭">✕</button>
+              <button class="modal-ghost-btn" id="btn-clear-collection">清空记录</button>
+              <button class="panel-close" id="btn-close-collection" aria-label="关闭">✕</button>
             </div>
           </div>
-          <div class="pokedex-grid" id="pokedex-grid"></div>
-          <div class="modal-footer-hint">点击已解锁的宝可梦卡片可重播专属捕获庆祝旋律与语音 🎵</div>
+          <div class="collection-grid" id="collection-grid"></div>
+          <div class="modal-footer-hint">点击已解锁的玩偶卡片可重播专属捕获庆祝旋律与语音 🎵</div>
         </div>
       </div>
 

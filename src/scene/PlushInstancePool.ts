@@ -7,7 +7,7 @@ import {
   CHUTE_HALF_D,
   CHUTE_HALF_W,
   getFloorSurfaceY,
-  type PokemonSpeciesId,
+  type PlushSpeciesId,
 } from '../physics/PhysicsConfig';
 import { computeRotatedAabbExtents } from '../physics/plush/PileGenerator';
 import {
@@ -16,7 +16,7 @@ import {
   SPECIES_ORDER,
 } from '../physics/plush/PlushCatalog';
 import { getContactShadowTexture } from './PlushMaterials';
-import { createPokemonPlushie } from './PokemonPlushies';
+import { createFluffylandPlushie } from './FluffylandPlushies';
 
 interface MergedBucket {
   geometry: THREE.BufferGeometry;
@@ -26,7 +26,7 @@ interface MergedBucket {
 }
 
 interface SpeciesPrototype {
-  speciesId: PokemonSpeciesId;
+  speciesId: PlushSpeciesId;
   buckets: MergedBucket[];
   localMinY: number;
   shadowRadiusX: number;
@@ -37,14 +37,14 @@ interface SpeciesPrototype {
 
 export interface PlushInstancePoseInput {
   instanceId: string;
-  speciesId: PokemonSpeciesId;
+  speciesId: PlushSpeciesId;
   pos: { x: number; y: number; z: number };
   quat: { x: number; y: number; z: number; w: number };
   captured?: boolean;
   visible?: boolean;
 }
 
-const prototypeCache = new Map<PokemonSpeciesId, SpeciesPrototype>();
+const prototypeCache = new Map<PlushSpeciesId, SpeciesPrototype>();
 
 function normalizeGeometryForMerge(
   source: THREE.BufferGeometry,
@@ -127,6 +127,10 @@ function getMaterialMergeKey(mat: THREE.Material): string {
       mat.clearcoatRoughness.toFixed(2),
       mat.emissive.getHexString(),
       mat.emissiveIntensity.toFixed(2),
+      mat.envMapIntensity.toFixed(2),
+      mat.map ? `m:${mat.map.uuid}` : 'm0',
+      mat.normalMap ? `n:${mat.normalMap.uuid}:${mat.normalScale.x.toFixed(2)}` : 'n0',
+      mat.roughnessMap ? `r:${mat.roughnessMap.uuid}` : 'r0',
       mat.bumpMap ? `b:${mat.bumpMap.uuid}` : 'b0',
       mat.side,
     ].join('|');
@@ -139,13 +143,21 @@ function getMaterialMergeKey(mat: THREE.Material): string {
       mat.metalness.toFixed(2),
       mat.emissive.getHexString(),
       mat.emissiveIntensity.toFixed(2),
+      mat.envMapIntensity.toFixed(2),
+      mat.map ? `m:${mat.map.uuid}` : 'm0',
+      mat.normalMap ? `n:${mat.normalMap.uuid}:${mat.normalScale.x.toFixed(2)}` : 'n0',
+      mat.roughnessMap ? `r:${mat.roughnessMap.uuid}` : 'r0',
       mat.side,
     ].join('|');
   }
   if (mat instanceof THREE.MeshBasicMaterial) {
-    return ['basic', mat.color.getHexString(), mat.opacity.toFixed(2), mat.side].join(
-      '|'
-    );
+    return [
+      'basic',
+      mat.color.getHexString(),
+      mat.opacity.toFixed(2),
+      mat.map ? `m:${mat.map.uuid}` : 'm0',
+      mat.side,
+    ].join('|');
   }
   return mat.uuid;
 }
@@ -177,10 +189,7 @@ export function mergeStaticGroupMeshes(group: THREE.Group): void {
     if (Array.isArray(obj.material)) return;
     const mat = obj.material;
     if (mat.transparent) return;
-    if (
-      ('map' in mat && (mat as THREE.MeshStandardMaterial).map) ||
-      ('emissiveMap' in mat && (mat as THREE.MeshStandardMaterial).emissiveMap)
-    ) {
+    if ('emissiveMap' in mat && (mat as THREE.MeshStandardMaterial).emissiveMap) {
       return;
     }
 
@@ -220,17 +229,17 @@ export function mergeStaticGroupMeshes(group: THREE.Group): void {
 }
 
 /**
- * Builds and caches the merged multi-bucket prototype for a single Pokémon species.
- * Preserves 100% of original plush materials (sheen, bump, clearcoat eyes, emissives)
- * while reducing each species to ~5-7 merged geometries suitable for InstancedMesh rendering.
+ * Builds and caches the merged multi-bucket prototype for a single Fluffyland plushie species.
+ * Preserves 100% of original fabric PBR materials (velboa/sherpa/knit/plaid normal & roughness maps,
+ * sheen, tush tags, glass bead eyes) while merging each species into minimal draw calls for InstancedMesh.
  */
 export function getSpeciesPrototype(
-  speciesId: PokemonSpeciesId
+  speciesId: PlushSpeciesId
 ): SpeciesPrototype {
   const cached = prototypeCache.get(speciesId);
   if (cached) return cached;
 
-  const rawGroup = createPokemonPlushie(speciesId);
+  const rawGroup = createFluffylandPlushie(speciesId);
   rawGroup.updateMatrixWorld(true);
 
   const grouped = new Map<
@@ -255,6 +264,11 @@ export function getSpeciesPrototype(
     if (!mat) return;
 
     const baked = normalizeGeometryForMerge(obj.geometry, obj.matrixWorld);
+    baked.computeBoundingBox();
+    const bSize = baked.boundingBox
+      ? baked.boundingBox.max.distanceTo(baked.boundingBox.min)
+      : 0;
+    const isShadowCasterPart = obj.castShadow && bSize >= 0.65;
     const posAttr = baked.getAttribute('position');
     if (posAttr) {
       for (let i = 0; i < posAttr.count; i++) {
@@ -272,13 +286,13 @@ export function getSpeciesPrototype(
     const entry = grouped.get(key);
     if (entry) {
       entry.geos.push(baked);
-      entry.castShadow = entry.castShadow || obj.castShadow;
+      entry.castShadow = entry.castShadow || isShadowCasterPart;
       entry.receiveShadow = entry.receiveShadow || obj.receiveShadow;
     } else {
       grouped.set(key, {
         material: mat,
         geos: [baked],
-        castShadow: obj.castShadow,
+        castShadow: isShadowCasterPart,
         receiveShadow: obj.receiveShadow,
       });
     }
@@ -322,7 +336,7 @@ export function getSpeciesPrototype(
 }
 
 export interface SpeciesColliderCoverageReport {
-  speciesId: PokemonSpeciesId;
+  speciesId: PlushSpeciesId;
   totalVertices: number;
   coveredVertices: number;
   coverageRatio: number;
@@ -330,11 +344,11 @@ export interface SpeciesColliderCoverageReport {
 }
 
 /**
- * Creates a lightweight merged static showcase mesh (~5-6 draw calls instead of ~35)
+ * Creates a lightweight merged static showcase mesh (~5-7 draw calls instead of ~35)
  * reusing cached prototype geometries & materials for display rails and neighbor bays.
  */
 export function createMergedStaticPlushie(
-  speciesId: PokemonSpeciesId,
+  speciesId: PlushSpeciesId,
   opts: { castShadow?: boolean; receiveShadow?: boolean } = {}
 ): THREE.Group {
   const proto = getSpeciesPrototype(speciesId);
@@ -352,10 +366,10 @@ export function createMergedStaticPlushie(
 
 /**
  * Evaluates visual mesh vertex coverage against the compound collider recipe in PlushCatalog
- * (for P1-B02 automated browser verification across all 9 Pokémon species).
+ * (for P1-B02 automated browser verification across all 9 Fluffyland plushie species).
  */
 export function evaluateSpeciesColliderCoverage(
-  speciesId: PokemonSpeciesId
+  speciesId: PlushSpeciesId
 ): SpeciesColliderCoverageReport {
   const proto = getSpeciesPrototype(speciesId);
   const spec = PLUSH_CATALOG[speciesId];
@@ -503,19 +517,19 @@ export function evaluateSpeciesColliderCoverage(
 }
 
 interface SpeciesInstancedGroup {
-  speciesId: PokemonSpeciesId;
+  speciesId: PlushSpeciesId;
   capacity: number;
   meshes: THREE.InstancedMesh[];
   proto: SpeciesPrototype;
 }
 
 /**
- * Instanced high-performance plushie pool rendering up to ~80 multi-instance Pokémon plushies
- * in ~52 total draw calls (+1 draw call for all floor-proximity contact shadows).
+ * Instanced high-performance plushie pool rendering ~80+ multi-instance Fluffyland plushies
+ * in compact draw calls (+1 draw call for all floor-proximity contact shadows).
  */
 export class PlushInstancePool {
   public readonly root = new THREE.Group();
-  private readonly speciesGroups = new Map<PokemonSpeciesId, SpeciesInstancedGroup>();
+  private readonly speciesGroups = new Map<PlushSpeciesId, SpeciesInstancedGroup>();
   private readonly shadowMesh: THREE.InstancedMesh;
   private readonly maxShadows: number;
   private readonly castShadows: boolean;
@@ -533,7 +547,7 @@ export class PlushInstancePool {
   private readonly tmpComOffset = new THREE.Vector3();
 
   constructor(opts: { maxPerSpecies?: number; castShadows?: boolean } = {}) {
-    const maxPerSpecies = opts.maxPerSpecies ?? 20;
+    const maxPerSpecies = opts.maxPerSpecies ?? 24;
     this.castShadows = opts.castShadows ?? true;
     this.maxShadows = maxPerSpecies * SPECIES_ORDER.length;
 
@@ -591,7 +605,7 @@ export class PlushInstancePool {
     const showShadows = opts.showShadows ?? true;
     const hideCapturedDeep = opts.hideCapturedDeep ?? true;
 
-    const counters = new Map<PokemonSpeciesId, number>();
+    const counters = new Map<PlushSpeciesId, number>();
     for (const sp of SPECIES_ORDER) counters.set(sp, 0);
 
     let shadowIdx = 0;
