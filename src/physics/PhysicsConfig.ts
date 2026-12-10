@@ -14,6 +14,7 @@ export type GripPresetId = 'casual' | 'arcade' | 'hardcore';
 export interface GripPresetConfig {
   id: GripPresetId;
   labelCn: string;
+  labelEn: string;
   /** Relative multiplier on prong closing motor max torque */
   motorMaxForceScale: number;
   /** Static-friction pinch assist coefficient (multiplies contact normal force) */
@@ -167,6 +168,7 @@ export const GRIP_PRESETS: Record<GripPresetId, GripPresetConfig> = {
   casual: {
     id: 'casual',
     labelCn: '休闲畅抓',
+    labelEn: 'Casual (Generous)',
     motorMaxForceScale: 2.15,
     muAssist: 24.0,
     liftHoldRatio: 0.96,
@@ -176,6 +178,7 @@ export const GRIP_PRESETS: Record<GripPresetId, GripPresetConfig> = {
   arcade: {
     id: 'arcade',
     labelCn: '真实街机',
+    labelEn: 'Authentic Arcade',
     motorMaxForceScale: 1.54,
     muAssist: 12.0,
     liftHoldRatio: 0.5,
@@ -185,6 +188,7 @@ export const GRIP_PRESETS: Record<GripPresetId, GripPresetConfig> = {
   hardcore: {
     id: 'hardcore',
     labelCn: '硬核拟真',
+    labelEn: 'Hardcore Realism',
     motorMaxForceScale: 1.0,
     muAssist: 0.2,
     liftHoldRatio: 0.42,

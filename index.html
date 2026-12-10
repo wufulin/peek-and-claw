@@ -1,14 +1,40 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Fluffyland — Glasses-free 3D arcade claw machine in your browser powered by 100% local webcam head tracking, Robert Kooima off-axis projection, and 120Hz Rapier3D rigid-body physics."
+    />
+    <meta name="theme-color" content="#101a2e" />
+
+    <!-- Open Graph / Social Preview -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Fluffyland · Glasses-Free 3D Physics Claw Machine" />
+    <meta
+      property="og:description"
+      content="Move your head to peek inside a real 3D glass claw machine in the browser. 100% local MediaPipe head tracking, off-axis projection, 120Hz Rapier3D physics, and 1v1 split-cabinet races."
+    />
+    <meta property="og:image" content="/og-preview.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Fluffyland · Glasses-Free 3D Physics Claw Machine" />
+    <meta
+      name="twitter:description"
+      content="Move your head to look inside the glass. Off-axis 3D projection + 100% local webcam head tracking + real 120Hz Rapier3D physics in the browser."
+    />
+    <meta name="twitter:image" content="/og-preview.png" />
+
     <link
       rel="icon"
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23fff6e8' stroke='%23d96e68' stroke-width='4'/%3E%3Cellipse cx='32' cy='40' rx='13' ry='10' fill='%23d96e68'/%3E%3Ccircle cx='18' cy='26' r='5' fill='%23d96e68'/%3E%3Ccircle cx='27' cy='19' r='5' fill='%23d96e68'/%3E%3Ccircle cx='37' cy='19' r='5' fill='%23d96e68'/%3E%3Ccircle cx='46' cy='26' r='5' fill='%23d96e68'/%3E%3C/svg%3E"
     />
-    <title>绒绒屋 Fluffyland · 裸眼3D真实物理抓娃娃机</title>
+    <title>Fluffyland · Glasses-Free 3D Physics Claw Machine</title>
   </head>
   <body>
     <div id="app">
@@ -19,47 +45,197 @@
         <div class="brand-badge">
           <span class="fluffy-dot" aria-hidden="true"></span>
           <div class="brand-text">
-            <strong>FLUFFYLAND · 绒绒屋</strong>
-            <span>9 款原创毛绒 · 三联柜裸眼 3D 橱窗</span>
+            <strong data-i18n="brandTitle">FLUFFYLAND</strong>
+            <span data-i18n="brandSubtitle">Glasses-Free 3D · Real Physics Arcade</span>
           </div>
         </div>
 
         <div class="hud-top-tray collapsed" id="hud-top-tray">
           <div class="hud-pills" id="hud-top-items">
-            <button class="metric-pill clickable" id="capture-pill" title="快捷键 P：打开绒绒屋玩偶收藏册">
-              🧸 收藏册: <strong class="ok">0 / 9</strong>
+            <button
+              class="metric-pill clickable"
+              id="capture-pill"
+              data-i18n-title="collectionPillTitle"
+              title="Shortcut P: Open Fluffyland plushie collection"
+            >
+              🧸 Collection: <strong class="ok">0 / 9</strong>
             </button>
-            <div class="metric-pill" id="claw-state-pill">爪态: <strong>加载物理中</strong></div>
+            <div class="metric-pill" id="claw-state-pill">
+              Claw: <strong>Loading physics...</strong>
+            </div>
             <div class="metric-pill" id="fps-pill">FPS: <strong>--</strong></div>
-            <div class="metric-pill" id="jitter-pill">抖动: <strong>-- px</strong></div>
-            <div class="metric-pill" id="mode-pill">模式: <strong>初始化中</strong></div>
-            <button class="hud-btn secondary" id="btn-open-vinyl" title="快捷键 B：黑胶盲听选乐与音效设置">
-              💿 选乐
+            <div class="metric-pill" id="jitter-pill">Jitter: <strong>-- px</strong></div>
+            <div class="metric-pill" id="mode-pill">View: <strong>Initializing</strong></div>
+            <button
+              class="hud-btn secondary"
+              id="btn-open-vinyl"
+              data-i18n="vinylBtn"
+              data-i18n-title="vinylBtnTitle"
+              title="Shortcut B: Blind Vinyl BGM selector & audio settings"
+            >
+              💿 Music
             </button>
-            <button class="hud-btn icon-only" id="btn-quick-mute" title="快捷键 M：快速静音/恢复">
+            <button
+              class="hud-btn icon-only"
+              id="btn-quick-mute"
+              data-i18n-title="muteBtnTitle"
+              title="Shortcut M: Mute / unmute audio"
+            >
               🔊
             </button>
-            <button class="hud-btn" id="btn-calibrate" title="快捷键 C：以当前坐姿归零校准">
-              🎯 校准 (C)
+            <button
+              class="hud-btn"
+              id="btn-calibrate"
+              data-i18n="calibrateBtn"
+              data-i18n-title="calibrateBtnTitle"
+              title="Shortcut C: Zero-calibrate to your current posture"
+            >
+              🎯 Recenter (C)
             </button>
-            <button class="hud-btn secondary" id="btn-toggle-panel" title="快捷键 H：展开/收起调参面板">
-              ⚙️ 调参
+            <button
+              class="hud-btn secondary"
+              id="btn-toggle-panel"
+              data-i18n="panelBtn"
+              data-i18n-title="panelBtnTitle"
+              title="Shortcut H: Toggle off-axis & physics tuning panel"
+            >
+              ⚙️ Tune
+            </button>
+            <button
+              class="hud-btn secondary"
+              id="btn-open-guide"
+              data-i18n="helpBtn"
+              data-i18n-title="helpBtnTitle"
+              title="Open quick start guide & camera setup"
+            >
+              ❔ Guide
             </button>
           </div>
-          <button class="hud-btn race-entry-btn" id="btn-open-race" title="快捷键 V：打开 1v1 分柜限时竞速大厅">
-            ⚔️ 竞速 (V)
+          <button
+            class="hud-btn race-entry-btn"
+            id="btn-open-race"
+            data-i18n="raceEntryBtn"
+            data-i18n-title="raceEntryTitle"
+            title="Shortcut V: Open 1v1 split-cabinet timed race lobby"
+          >
+            ⚔️ 1v1 Race (V)
           </button>
+          <button
+            class="hud-fold-btn lang-toggle-btn"
+            id="btn-toggle-lang"
+            data-i18n-title="langToggleTitle"
+            title="Switch language (EN / 中文)"
+          >
+            中文
+          </button>
+          <a
+            class="hud-fold-btn github-star-btn"
+            id="btn-github-link"
+            href="https://github.com/wufulin/peek-and-claw"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n-title="githubStarTitle"
+            title="View source code & star on GitHub"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.69-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.4-5.26 5.68.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+            </svg>
+            <span data-i18n="githubStarLabel">Star on GitHub</span>
+          </a>
           <button
             class="hud-fold-btn"
             id="btn-toggle-top-hud"
             aria-expanded="false"
-            title="展开/折叠顶部状态与工具栏（快捷键 U 一键切换全部）"
+            data-i18n-title="topFoldTitle"
+            title="Expand / collapse top toolbar (Shortcut U toggles all)"
           >
-            <span class="fold-when-collapsed">☰ 工具 · <strong class="ok" id="top-hud-mini-dex">0/9</strong></span>
-            <span class="fold-when-expanded">收起 ▸</span>
+            <span class="fold-when-collapsed">
+              <span data-i18n="topFoldTools">☰ Tools</span> · <strong class="ok" id="top-hud-mini-dex">0/9</strong>
+            </span>
+            <span class="fold-when-expanded" data-i18n="topFoldCollapse">Hide ▸</span>
           </button>
         </div>
       </header>
+
+      <!-- First-run Onboarding Modal (auto-skipped for automated runs & ?source= / ?room=) -->
+      <div class="modal-backdrop onboarding-backdrop" id="onboarding-modal" hidden>
+        <div class="onboarding-card" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+          <div class="onboarding-top">
+            <span class="privacy-badge">
+              <i class="privacy-dot" aria-hidden="true"></i>
+              <span data-i18n="onboardPrivacyPill">100% Local Inference · Zero Video Uploaded</span>
+            </span>
+            <button
+              type="button"
+              class="onboarding-lang-btn"
+              id="btn-onboard-lang"
+              data-i18n-title="langToggleTitle"
+            >
+              中文
+            </button>
+          </div>
+
+          <div class="onboarding-hero">
+            <div class="onboarding-logo">
+              <span class="fluffy-dot lg" aria-hidden="true"></span>
+              <span class="onboarding-brand">FLUFFYLAND</span>
+            </div>
+            <h1 id="onboarding-title" data-i18n="onboardTitle">Move Your Head to Look Inside</h1>
+            <p class="onboarding-sub" data-i18n="onboardSubtitle">
+              Off-axis 3D projection turns your screen into a real glass arcade window — powered by 120Hz Rapier3D physics with zero scripted grabs.
+            </p>
+          </div>
+
+          <div class="onboarding-steps">
+            <div class="onboard-step">
+              <span class="onboard-step-icon">👀</span>
+              <div>
+                <strong data-i18n="onboardStep1Title">Peek Around</strong>
+                <span data-i18n="onboardStep1Desc">Lean left, right, or closer to spot hidden plushies</span>
+              </div>
+            </div>
+            <div class="onboard-step">
+              <span class="onboard-step-icon">🕹️</span>
+              <div>
+                <strong data-i18n="onboardStep2Title">Aim & Drop</strong>
+                <span data-i18n="onboardStep2Desc">WASD / Arrows to position · Space to drop</span>
+              </div>
+            </div>
+            <div class="onboard-step">
+              <span class="onboard-step-icon">⚔️</span>
+              <div>
+                <strong data-i18n="onboardStep3Title">1v1 Split-Cabinet</strong>
+                <span data-i18n="onboardStep3Desc">Press V to race AI or a friend & peek into Unit 02</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="onboarding-actions">
+            <button
+              type="button"
+              class="btn-primary-go onboarding-primary-btn"
+              id="btn-onboard-camera"
+              data-i18n="onboardBtnCamera"
+            >
+              📷 Enable Webcam (Best 3D)
+            </button>
+            <button
+              type="button"
+              class="btn-sub-ghost onboarding-secondary-btn"
+              id="btn-onboard-mouse"
+              data-i18n="onboardBtnMouse"
+            >
+              🖱️ Play with Mouse / Trackpad
+            </button>
+          </div>
+
+          <div class="onboarding-footer">
+            <p class="onboarding-privacy-note" data-i18n="onboardPrivacyNote">
+              MediaPipe FaceLandmarker runs entirely on-device in WebAssembly + WebGL. No camera frames ever leave your browser.
+            </p>
+          </div>
+        </div>
+      </div>
 
       <!-- Slip / Info toast -->
       <div class="capture-toast" id="capture-toast" hidden>
@@ -81,17 +257,32 @@
             <div class="modal-title-group">
               <span class="fluffy-dot" aria-hidden="true"></span>
               <div>
-                <h2>绒绒屋 Fluffyland · 原创毛绒收藏册</h2>
-                <div class="modal-sub" id="collection-summary">已解锁 0 / 9</div>
+                <h2 data-i18n="collectionHeaderTitle">Fluffyland · Original Plush Collection</h2>
+                <div class="modal-sub" id="collection-summary">Unlocked 0 / 9</div>
               </div>
             </div>
             <div class="modal-header-actions">
-              <button class="modal-ghost-btn" id="btn-clear-collection">清空记录</button>
-              <button class="panel-close" id="btn-close-collection" aria-label="关闭">✕</button>
+              <button
+                class="modal-ghost-btn"
+                id="btn-clear-collection"
+                data-i18n="collectionClearBtn"
+              >
+                Reset Progress
+              </button>
+              <button
+                class="panel-close"
+                id="btn-close-collection"
+                data-i18n-aria="collectionCloseAria"
+                aria-label="Close"
+              >
+                ✕
+              </button>
             </div>
           </div>
           <div class="collection-grid" id="collection-grid"></div>
-          <div class="modal-footer-hint">点击已解锁的玩偶卡片可重播专属捕获庆祝旋律与语音 🎵</div>
+          <div class="modal-footer-hint" data-i18n="collectionFooterHint">
+            Click any unlocked plushie to replay its celebration fanfare & voice line 🎵
+          </div>
         </div>
       </div>
 
@@ -102,39 +293,54 @@
             <div class="modal-title-group">
               <span class="vinyl-header-icon" aria-hidden="true">💿</span>
               <div>
-                <h2>隐名黑胶盲听选台</h2>
-                <div class="modal-sub">先凭耳朵挑出最顺耳的抓娃娃配乐，再揭晓曲风</div>
+                <h2 data-i18n="vinylHeaderTitle">Blind Vinyl BGM Selector</h2>
+                <div class="modal-sub" data-i18n="vinylHeaderSub">
+                  Pick your favorite procedural arcade soundtrack by ear, then reveal the styles
+                </div>
               </div>
             </div>
-            <button class="panel-close" id="btn-close-vinyl" aria-label="关闭">✕</button>
+            <button
+              class="panel-close"
+              id="btn-close-vinyl"
+              data-i18n-aria="collectionCloseAria"
+              aria-label="Close"
+            >
+              ✕
+            </button>
           </div>
 
           <div class="vinyl-track-list" id="vinyl-track-list"></div>
 
           <div class="vinyl-toolbar">
-            <button class="hud-btn" id="btn-reveal-styles">👁️ 揭晓 3 套黑胶曲风</button>
-            <button class="modal-ghost-btn" id="btn-bgm-play-toggle">⏸ 暂停配乐</button>
-            <button class="modal-ghost-btn" id="btn-audio-mute-toggle">🔊 声音已开启</button>
+            <button class="hud-btn" id="btn-reveal-styles" data-i18n="vinylRevealBtn">
+              👁️ Reveal 3 Vinyl Styles
+            </button>
+            <button class="modal-ghost-btn" id="btn-bgm-play-toggle" data-i18n="vinylPauseBtn">
+              ⏸ Pause Music
+            </button>
+            <button class="modal-ghost-btn" id="btn-audio-mute-toggle" data-i18n="vinylMuteOn">
+              🔊 Sound On
+            </button>
           </div>
 
           <div class="vinyl-sliders">
             <div class="slider-row">
               <div class="slider-meta">
-                <span>背景配乐音量 (BGM)</span>
+                <span data-i18n="vinylBgmVol">Background Music (BGM)</span>
                 <strong id="val-bgm-vol">42%</strong>
               </div>
               <input type="range" id="slider-bgm-vol" min="0" max="1" step="0.02" value="0.42" />
             </div>
             <div class="slider-row">
               <div class="slider-meta">
-                <span>机械与捕获音效音量 (SFX)</span>
+                <span data-i18n="vinylSfxVol">Arcade & Physics SFX</span>
                 <strong id="val-sfx-vol">72%</strong>
               </div>
               <input type="range" id="slider-sfx-vol" min="0" max="1" step="0.02" value="0.72" />
             </div>
             <label class="toggle-row">
               <input type="checkbox" id="check-voice-enabled" checked />
-              <span>捕获成功后播放中文趣味语音播报</span>
+              <span data-i18n="vinylVoiceLabel">Play celebration voice line on capture</span>
             </label>
           </div>
         </div>
@@ -147,34 +353,57 @@
             class="hud-fold-btn bottom-fold-btn"
             id="btn-toggle-bottom-hud"
             aria-expanded="false"
-            title="展开/折叠底部操控栏（快捷键 U 一键切换全部）"
+            data-i18n-title="bottomFoldTitle"
+            title="Expand / collapse bottom controls (Shortcut U toggles all)"
           >
-            <span class="fold-when-collapsed">🕹️ 操控 ▸</span>
-            <span class="fold-when-expanded">◂ 收起</span>
+            <span class="fold-when-collapsed" data-i18n="bottomFoldControls">🕹️ Controls ▸</span>
+            <span class="fold-when-expanded" data-i18n="bottomFoldCollapse">◂ Hide</span>
           </button>
           <div class="controls-items" id="hud-bottom-items">
-            <button class="arcade-drop-btn" id="btn-drop-claw" title="快捷键 Space：下爪抓取">
-              🔴 下爪抓取 (Space)
+            <button
+              class="arcade-drop-btn"
+              id="btn-drop-claw"
+              data-i18n="dropClawBtn"
+              data-i18n-title="dropClawTitle"
+              title="Shortcut Space: Drop the physical 3-prong claw"
+            >
+              🔴 Drop Claw (Space)
             </button>
-            <button class="mode-chip" id="btn-reset-plush" title="快捷键 R：重置全部玩偶">
-              🔄 重置 (R)
+            <button
+              class="mode-chip"
+              id="btn-reset-plush"
+              data-i18n="resetPlushBtn"
+              data-i18n-title="resetPlushTitle"
+              title="Shortcut R: Reset & pour a fresh plushie pile"
+            >
+              🔄 Refill (R)
             </button>
             <span class="divider"></span>
-            <button class="mode-chip active" data-source="camera" id="src-camera">
-              📷 摄像头
+            <button class="mode-chip active" data-source="camera" id="src-camera" data-i18n="srcCamera">
+              📷 Webcam
             </button>
-            <button class="mode-chip" data-source="drag" id="src-drag">
-              🖱️ 拖拽
+            <button class="mode-chip" data-source="drag" id="src-drag" data-i18n="srcDrag">
+              🖱️ Mouse Drag
             </button>
-            <button class="mode-chip" data-source="dummy-sweep" id="src-dummy-sweep">
-              🤖 假人扫视
+            <button
+              class="mode-chip"
+              data-source="dummy-sweep"
+              id="src-dummy-sweep"
+              data-i18n="srcDummySweep"
+            >
+              🤖 Auto Sweep
             </button>
-            <button class="mode-chip" data-source="dummy-static" id="src-dummy-static">
-              🧪 测抖
+            <button
+              class="mode-chip"
+              data-source="dummy-static"
+              id="src-dummy-static"
+              data-i18n="srcDummyStatic"
+            >
+              🧪 Jitter Test
             </button>
             <span class="divider"></span>
-            <span class="hint-text">
-              <strong>WASD</strong> / 方向键移动天车 · <strong>Space</strong> 抓取 · <strong>C</strong> 校准
+            <span class="hint-text" data-i18n-html="bottomHintHtml">
+              <strong>WASD</strong> / Arrows move claw · <strong>Space</strong> drop · <strong>C</strong> recenter
             </span>
           </div>
         </div>
@@ -183,14 +412,23 @@
       <!-- Camera / Tracking status toast -->
       <div class="status-banner" id="status-banner" hidden>
         <span id="status-banner-text"></span>
-        <button class="banner-action" id="btn-retry-camera" hidden>开启摄像头</button>
+        <button class="banner-action" id="btn-retry-camera" data-i18n="retryCameraBtn" hidden>
+          Enable Webcam
+        </button>
       </div>
 
       <!-- Collapsible right debug panel (collapsed by default for unobstructed showcase) -->
       <aside class="debug-panel collapsed" id="debug-panel">
         <div class="panel-header">
-          <h3>透视与稳像参数</h3>
-          <button class="panel-close" id="btn-close-panel" aria-label="收起">✕</button>
+          <h3 data-i18n="debugTitle">3D Projection & Physics</h3>
+          <button
+            class="panel-close"
+            id="btn-close-panel"
+            data-i18n-aria="debugCloseAria"
+            aria-label="Collapse panel"
+          >
+            ✕
+          </button>
         </div>
         <div class="panel-body" id="debug-panel-body"></div>
       </aside>
@@ -199,14 +437,21 @@
       <div class="camera-pip" id="camera-pip">
         <div class="pip-header">
           <span class="pip-dot" id="pip-dot"></span>
-          <span id="pip-label">摄像头追踪预览</span>
-          <button class="pip-toggle" id="btn-toggle-pip" title="最小化/展开">—</button>
+          <span id="pip-label" data-i18n="pipHeaderDefault">Head Tracking Preview</span>
+          <button
+            class="pip-toggle"
+            id="btn-toggle-pip"
+            data-i18n-title="pipToggleTitle"
+            title="Minimize / expand preview"
+          >
+            —
+          </button>
         </div>
         <div class="pip-stage" id="pip-stage">
           <video id="webcam-video" autoplay playsinline muted></video>
           <canvas id="overlay-canvas" width="240" height="180"></canvas>
-          <div class="pip-placeholder" id="pip-placeholder">
-            等待摄像头授权...
+          <div class="pip-placeholder" id="pip-placeholder" data-i18n="pipPlaceholderWaiting">
+            Waiting for webcam permission...
           </div>
         </div>
       </div>

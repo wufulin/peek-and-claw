@@ -3,6 +3,7 @@ import {
   BGM_TRACKS,
   type BgmTrackId,
 } from '../audio/ArcadeAudioEngine';
+import { getLocale, subscribeLocale, t } from '../i18n';
 
 /**
  * "隐名黑胶盲听选台" (Blind Vinyl BGM Selector) modal.
@@ -84,6 +85,7 @@ export class VinylPlayerUI {
     });
 
     this.audio.subscribe(() => this.render());
+    subscribeLocale(() => this.render());
     this.render();
   }
 
@@ -110,14 +112,19 @@ export class VinylPlayerUI {
   }
 
   private render(): void {
+    const isZh = getLocale() === 'zh';
     const s = this.audio.getSettings();
     const isActivelySpinning = s.bgmPlaying && !s.muted;
 
     this.revealBtn.textContent = s.stylesRevealed
-      ? '🙈 重新隐藏曲风（盲听模式）'
-      : '👁️ 揭晓 3 套黑胶曲风';
-    this.playToggleBtn.textContent = s.bgmPlaying ? '⏸ 暂停配乐' : '▶ 播放配乐';
-    this.muteToggleBtn.textContent = s.muted ? '🔇 已全局静音' : '🔊 声音已开启';
+      ? t('vinylHideBtn')
+      : t('vinylRevealBtn');
+    this.playToggleBtn.textContent = s.bgmPlaying
+      ? t('vinylPauseBtn')
+      : t('vinylPlayBtn');
+    this.muteToggleBtn.textContent = s.muted
+      ? t('vinylMuteOff')
+      : t('vinylMuteOn');
 
     this.bgmVolInput.value = String(s.bgmVolume);
     this.sfxVolInput.value = String(s.sfxVolume);
@@ -136,10 +143,17 @@ export class VinylPlayerUI {
       card.dataset.trackId = track.id;
       card.style.setProperty('--vinyl-accent', track.vinylAccent);
 
-      const title = s.stylesRevealed ? track.revealedTitle : track.blindTitle;
+      const title = s.stylesRevealed
+        ? track.revealedTitle
+        : isZh
+          ? track.blindTitle
+          : track.blindTitleEn;
+      const revealedSub = isZh
+        ? track.revealedSubtitle
+        : track.revealedSubtitleEn;
       const subtitle = s.stylesRevealed
-        ? `${track.revealedSubtitle} · ${track.bpm} BPM`
-        : `点击试听盲测 · ${track.bpm} BPM`;
+        ? `${revealedSub} · ${track.bpm} BPM`
+        : t('vinylBlindSub', { bpm: track.bpm });
 
       card.innerHTML = `
         <div class="vinyl-disc">
@@ -153,7 +167,13 @@ export class VinylPlayerUI {
         <div class="vinyl-eq" aria-hidden="true">
           <i></i><i></i><i></i><i></i>
         </div>
-        <span class="vinyl-badge">${selected ? (spinning ? '正在播放' : '已选定') : '试听'}</span>
+        <span class="vinyl-badge">${
+          selected
+            ? spinning
+              ? t('vinylPlayingBadge')
+              : t('vinylSelectedBadge')
+            : t('vinylAuditionBadge')
+        }</span>
       `;
 
       card.addEventListener('click', () => {

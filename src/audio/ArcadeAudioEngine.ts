@@ -1,3 +1,4 @@
+import { getLocale } from '../i18n';
 import type { PlushRarity } from '../scene/FluffylandPlushies';
 
 export type BgmTrackId = 'retro-8bit' | 'sunny-toybox' | 'ufo-kawaii';
@@ -6,8 +7,10 @@ export interface BgmTrackMeta {
   id: BgmTrackId;
   blindCode: 'A' | 'B' | 'C';
   blindTitle: string;
+  blindTitleEn: string;
   revealedTitle: string;
   revealedSubtitle: string;
+  revealedSubtitleEn: string;
   bpm: number;
   vinylAccent: string;
 }
@@ -17,8 +20,10 @@ export const BGM_TRACKS: BgmTrackMeta[] = [
     id: 'retro-8bit',
     blindCode: 'A',
     blindTitle: '候选黑胶 A',
+    blindTitleEn: 'Mystery Vinyl A',
     revealedTitle: 'Warm Plush 8-bit',
     revealedSubtitle: '复古掌机 8-bit 暖绒像素风',
+    revealedSubtitleEn: 'Cozy retro handheld 8-bit chiptune',
     bpm: 126,
     vinylAccent: '#e69464',
   },
@@ -26,8 +31,10 @@ export const BGM_TRACKS: BgmTrackMeta[] = [
     id: 'sunny-toybox',
     blindCode: 'B',
     blindTitle: '候选黑胶 B',
+    blindTitleEn: 'Mystery Vinyl B',
     revealedTitle: 'Sunny Toybox',
     revealedSubtitle: '轻快晴空木琴八音盒风',
+    revealedSubtitleEn: 'Breezy marimba & glockenspiel music box',
     bpm: 106,
     vinylAccent: '#eb8ca4',
   },
@@ -35,8 +42,10 @@ export const BGM_TRACKS: BgmTrackMeta[] = [
     id: 'ufo-kawaii',
     blindCode: 'C',
     blindTitle: '候选黑胶 C',
+    blindTitleEn: 'Mystery Vinyl C',
     revealedTitle: 'Fluffyland Arcade',
     revealedSubtitle: '日系绒绒屋电玩城轻快电子风',
+    revealedSubtitleEn: 'Upbeat Japanese UFO-catcher synth pop',
     bpm: 132,
     vinylAccent: '#f0c259',
   },
@@ -772,15 +781,18 @@ export class ArcadeAudioEngine {
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'zh-CN';
-      utter.rate = 1.08;
-      utter.pitch = 1.12;
+      const locale = getLocale();
+      const targetLangPrefix = locale === 'zh' ? 'zh' : 'en';
+      utter.lang = locale === 'zh' ? 'zh-CN' : 'en-US';
+      utter.rate = locale === 'zh' ? 1.08 : 1.04;
+      utter.pitch = 1.1;
       utter.volume = Math.min(1, Math.max(0.2, this.settings.sfxVolume));
       const voices = window.speechSynthesis.getVoices();
-      const zhVoice = voices.find(
-        (v) => v.lang.toLowerCase().startsWith('zh') && v.localService
-      );
-      if (zhVoice) utter.voice = zhVoice;
+      const preferredVoice =
+        voices.find(
+          (v) => v.lang.toLowerCase().startsWith(targetLangPrefix) && v.localService
+        ) ?? voices.find((v) => v.lang.toLowerCase().startsWith(targetLangPrefix));
+      if (preferredVoice) utter.voice = preferredVoice;
       window.speechSynthesis.speak(utter);
     } catch {
       // Ignore unsupported TTS environments

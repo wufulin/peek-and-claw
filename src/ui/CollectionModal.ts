@@ -1,4 +1,5 @@
 import type { ArcadeAudioEngine } from '../audio/ArcadeAudioEngine';
+import { getLocale, subscribeLocale, t } from '../i18n';
 import {
   FLUFFYLAND_CAST,
   type FluffylandPlushMeta,
@@ -9,11 +10,11 @@ import type {
   CollectionStore,
 } from '../storage/CollectionStore';
 
-const RARITY_LABELS: Record<PlushRarity, string> = {
-  common: 'COMMON · 常驻毛绒款',
-  rare: 'RARE · 稀有款 ✨',
-  legendary: 'LEGENDARY · 隐藏星云款 🌟',
-};
+function getRarityLabel(rarity: PlushRarity): string {
+  if (rarity === 'legendary') return t('rarityLegendary');
+  if (rarity === 'rare') return t('rarityRare');
+  return t('rarityCommon');
+}
 
 /**
  * Manages:
@@ -63,6 +64,7 @@ export class CollectionUI {
       });
 
     this.store.subscribe(() => this.renderGrid());
+    subscribeLocale(() => this.renderGrid());
     this.renderGrid();
   }
 
@@ -70,8 +72,16 @@ export class CollectionUI {
     const meta = FLUFFYLAND_CAST.find((m) => m.id === id);
     if (!meta) return;
 
+    const isZh = getLocale() === 'zh';
+    const primaryName = isZh ? meta.nameCn : meta.nameEn;
+    const secondaryName = isZh ? meta.nameEn : meta.nameCn;
+    const plushTitle = isZh ? meta.plushTitle : meta.plushTitleEn;
+    const fabricLabel = isZh ? meta.fabricLabel : meta.fabricLabelEn;
+    const weightLabel = isZh ? meta.weightLabel : meta.weightLabelEn;
+    const voiceLine = isZh ? meta.voiceLine : meta.voiceLineEn;
+
     const portrait = this.portraits.get(id) ?? '';
-    const rarityLabel = RARITY_LABELS[meta.rarity];
+    const rarityLabel = getRarityLabel(meta.rarity);
 
     this.cardEl.className = `capture-card rarity-${meta.rarity}`;
     this.cardEl.innerHTML = `
@@ -80,35 +90,35 @@ export class CollectionUI {
           <span class="rarity-pill ${meta.rarity}">${rarityLabel}</span>
           ${
             result.isNew
-              ? '<span class="new-badge">NEW! 新收录收藏册</span>'
-              : `<span class="count-badge">已捕获 ×${result.count}</span>`
+              ? `<span class="new-badge">${t('captureNewBadge')}</span>`
+              : `<span class="count-badge">${t('captureCountBadge', { count: result.count })}</span>`
           }
         </div>
         <div class="capture-portrait-wrap" style="--plush-accent: ${meta.accentHex}">
           <div class="portrait-halo"></div>
-          ${portrait ? `<img src="${portrait}" alt="${meta.nameCn}" class="capture-portrait-img" />` : ''}
+          ${portrait ? `<img src="${portrait}" alt="${primaryName}" class="capture-portrait-img" />` : ''}
         </div>
         <div class="capture-card-info">
           <div class="capture-name-row">
             <span class="dex-no">${meta.collectionNo}</span>
-            <h2>${meta.nameCn}</h2>
-            <span class="name-en">${meta.nameEn}</span>
+            <h2>${primaryName}</h2>
+            <span class="name-en">${secondaryName}</span>
           </div>
-          <p class="plush-subtitle">${meta.plushTitle}</p>
+          <p class="plush-subtitle">${plushTitle}</p>
           <div class="capture-meta-tags">
-            <span>${meta.fabricLabel}</span>
-            <span>${meta.weightLabel}</span>
+            <span>${fabricLabel}</span>
+            <span>${weightLabel}</span>
           </div>
-          <p class="capture-voice-quote">“${meta.voiceLine}”</p>
+          <p class="capture-voice-quote">“${voiceLine}”</p>
         </div>
         <div class="capture-progress-row">
-          <span>收藏册收集进度</span>
+          <span>${t('captureProgressLabel')}</span>
           <strong>${result.uniqueCount} / ${result.totalCast}</strong>
         </div>
         <div class="capture-progress-bar">
           <div class="capture-progress-fill" style="width: ${(result.uniqueCount / result.totalCast) * 100}%"></div>
         </div>
-        <div class="capture-dismiss-hint">点击卡片或继续操作即可收起</div>
+        <div class="capture-dismiss-hint">${t('captureDismissHint')}</div>
       </div>
     `;
     this.cardEl.hidden = false;
@@ -155,18 +165,24 @@ export class CollectionUI {
   }
 
   private renderGrid(): void {
+    const isZh = getLocale() === 'zh';
     const snap = this.store.getSnapshot();
     const pct = Math.round((snap.uniqueCount / snap.totalCast) * 100);
-    this.summaryEl.innerHTML = `
-      <span>已解锁 <strong>${snap.uniqueCount} / ${snap.totalCast}</strong> (${pct}%)</span>
-      <span>累计捕获 <strong>${snap.totalCatches}</strong> 次</span>
-    `;
+    this.summaryEl.innerHTML = t('collectionSummaryHtml', {
+      unique: snap.uniqueCount,
+      total: snap.totalCast,
+      pct,
+      catches: snap.totalCatches,
+    });
 
     this.gridEl.innerHTML = '';
     for (const meta of FLUFFYLAND_CAST) {
       const entry = snap.entries[meta.id];
       const unlocked = Boolean(entry);
       const portrait = this.portraits.get(meta.id) ?? '';
+      const displayName = isZh ? meta.nameCn : meta.nameEn;
+      const fabricLabel = isZh ? meta.fabricLabel : meta.fabricLabelEn;
+      const voiceLine = isZh ? meta.voiceLine : meta.voiceLineEn;
 
       const tile = document.createElement('button');
       tile.type = 'button';
@@ -180,26 +196,26 @@ export class CollectionUI {
           ${
             unlocked
               ? `<span class="dex-tile-count">×${entry.count}</span>`
-              : '<span class="dex-tile-lock">未捕获</span>'
+              : `<span class="dex-tile-lock">${t('dexLocked')}</span>`
           }
         </div>
         <div class="dex-tile-img-wrap">
           ${
             portrait
-              ? `<img src="${portrait}" alt="${unlocked ? meta.nameCn : '未知玩偶'}" class="dex-tile-img ${unlocked ? '' : 'silhouette'}" />`
+              ? `<img src="${portrait}" alt="${unlocked ? displayName : t('dexUnknownAlt')}" class="dex-tile-img ${unlocked ? '' : 'silhouette'}" />`
               : ''
           }
         </div>
-        <div class="dex-tile-name">${unlocked ? meta.nameCn : '???'}</div>
-        <div class="dex-tile-sub">${unlocked ? meta.fabricLabel : '橱窗中捕获即可解锁'}</div>
+        <div class="dex-tile-name">${unlocked ? displayName : '???'}</div>
+        <div class="dex-tile-sub">${unlocked ? fabricLabel : t('dexLockedHint')}</div>
       `;
 
       if (unlocked) {
-        tile.title = `点击重播 ${meta.nameCn} 捕获语音与庆祝音效`;
+        tile.title = t('dexReplayTitle', { name: displayName });
         tile.addEventListener('click', () => {
           this.audio.unlock();
           this.audio.playCaptureFanfare(meta.rarity);
-          this.audio.speakCapture(meta.voiceLine);
+          this.audio.speakCapture(voiceLine);
         });
       }
 

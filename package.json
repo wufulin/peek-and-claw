@@ -3,7 +3,29 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "宝可梦传说 · 裸眼3D夹娃娃机 — Glasses-free 3D Pokémon Legends claw machine powered by webcam head tracking and off-axis projection",
+  "license": "MIT",
+  "description": "Fluffyland (Peek & Claw) — Glasses-free 3D arcade claw machine in the browser powered by 100% local webcam head tracking, off-axis projection, and 120Hz Rapier3D physics",
+  "homepage": "https://github.com/wufulin/peek-and-claw",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wufulin/peek-and-claw.git"
+  },
+  "bugs": {
+    "url": "https://github.com/wufulin/peek-and-claw/issues"
+  },
+  "keywords": [
+    "threejs",
+    "webgl",
+    "off-axis-projection",
+    "head-tracking",
+    "glasses-free-3d",
+    "mediapipe",
+    "rapier3d",
+    "physics",
+    "claw-machine",
+    "browser-game",
+    "typescript"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

@@ -15,11 +15,15 @@ export interface FluffylandPlushMeta {
   nameCn: string;
   nameEn: string;
   plushTitle: string;
+  plushTitleEn: string;
   rarity: PlushRarity;
   fabricLabel: string;
+  fabricLabelEn: string;
   accentHex: string;
   weightLabel: string;
+  weightLabelEn: string;
   voiceLine: string;
+  voiceLineEn: string;
 }
 
 export interface FluffylandPlushInstance {
@@ -1655,11 +1659,15 @@ export const FLUFFYLAND_CAST: FluffylandPlushMeta[] = [
     nameCn: '蜂蜜小熊',
     nameEn: 'Honey Bear',
     plushTitle: '绒绒屋 · 红围巾蜜糖短毛绒小熊',
+    plushTitleEn: 'Fluffyland · Red-Scarf Honey Velour Bear',
     rarity: 'common',
     fabricLabel: '短毛绒 · 针织围巾',
+    fabricLabelEn: 'Short Velour · Knit Scarf',
     accentHex: '#e6b24c',
     weightLabel: '轻盈 · 240g',
+    weightLabelEn: 'Light · 240g',
     voiceLine: '蜂蜜小熊围着红围巾，摇摇晃晃跟你回家啦！',
+    voiceLineEn: 'Honey Bear is waddling home with its cozy red scarf!',
   },
   {
     id: 'cream_bunny',
@@ -1667,11 +1675,15 @@ export const FLUFFYLAND_CAST: FluffylandPlushMeta[] = [
     nameCn: '奶油垂耳兔',
     nameEn: 'Cream Lop Bunny',
     plushTitle: '绒绒屋 · 羊羔绒蝴蝶结垂耳兔',
+    plushTitleEn: 'Fluffyland · Sherpa Ribbon Lop Bunny',
     rarity: 'common',
     fabricLabel: '羊羔绒 · 缎面蝴蝶结',
+    fabricLabelEn: 'Sherpa Fleece · Satin Bow',
     accentHex: '#eb8ca4',
     weightLabel: '轻盈 · 230g',
+    weightLabelEn: 'Light · 230g',
     voiceLine: '软乎乎的奶油垂耳兔，蹭蹭你的掌心！',
+    voiceLineEn: 'Fluffy Cream Lop Bunny hops straight into your hands!',
   },
   {
     id: 'peach_shiba',
@@ -1679,11 +1691,15 @@ export const FLUFFYLAND_CAST: FluffylandPlushMeta[] = [
     nameCn: '蜜桃柴犬',
     nameEn: 'Peach Shiba',
     plushTitle: '绒绒屋 · 格纹方巾小豆眉柴犬',
+    plushTitleEn: 'Fluffyland · Plaid Bandana Peach Shiba',
     rarity: 'common',
     fabricLabel: '蜜桃绒 · 格纹棉布',
+    fabricLabelEn: 'Peach Plush · Plaid Cotton',
     accentHex: '#df8c52',
     weightLabel: '适中 · 250g',
+    weightLabelEn: 'Medium · 250g',
     voiceLine: '蜜桃柴犬甩着甜甜圈尾巴，汪呜一声入袋！',
+    voiceLineEn: 'Peach Shiba wags its curly tail — woof, prize secured!',
   },
   {
     id: 'berry_cat',
@@ -1691,11 +1707,15 @@ export const FLUFFYLAND_CAST: FluffylandPlushMeta[] = [
     nameCn: '草莓三花猫',
     nameEn: 'Berry Calico Cat',
     plushTitle: '绒绒屋 · 铜铃铛项圈奶糖三花猫',
+    plushTitleEn: 'Fluffyland · Brass-Bell Berry Calico Cat',
     rarity: 'common',
     fabricLabel: '奶绒布 · 铜铃铛',
+    fabricLabelEn: 'Minky Fleece · Brass Bell',
     accentHex: '#d95b68',
     weightLabel: '轻巧 · 220g',
+    weightLabelEn: 'Featherweight · 220g',
     voiceLine: '叮铃铃～草莓三花猫带着小铜铃跳进怀里！',
+    voiceLineEn: 'Jingle jingle! Berry Calico Cat leaps right into the chute!',
   },
   {
     id: 'seasalt_penguin',
@@ -1703,11 +1723,15 @@ export const FLUFFYLAND_CAST: FluffylandPlushMeta[] = [
     nameCn: '海盐企鹅',
     nameEn: 'Seasalt Penguin',
     plushTitle: '绒绒屋 · 薄荷围脖胖嘟嘟海盐企鹅',
+    plushTitleEn: 'Fluffyland · Mint-Snood Chubby Penguin',
     rarity: 'common',
     fabricLabel: '短毛绒 · 针织围脖',
+    fabricLabelEn: 'Soft Velour · Mint Snood',
     accentHex: '#6fa2c2',
     weightLabel: '圆润 · 235g',
+    weightLabelEn: 'Plump · 235g',
     voiceLine: '海盐企鹅拍拍小翅膀，冰冰凉凉超治愈！',
+    voiceLineEn: 'Seasalt Penguin flaps its tiny flippers — cool catch!',
   },
   {
     id: 'yuzu_duck',
@@ -1715,11 +1739,15 @@ export const FLUFFYLAND_CAST: FluffylandPlushMeta[] = [
     nameCn: '柚子小鸭',
     nameEn: 'Yuzu Duckling',
     plushTitle: '绒绒屋 · 水手领呆毛柚子小鸭',
+    plushTitleEn: 'Fluffyland · Sailor-Collar Yuzu Duckling',
     rarity: 'common',
     fabricLabel: '水蜜绒 · 格子水手领',
+    fabricLabelEn: 'Peach Minky · Sailor Collar',
     accentHex: '#ebcc54',
     weightLabel: '轻巧 · 215g',
+    weightLabelEn: 'Light · 215g',
     voiceLine: '嘎嘎！柚子小鸭翘着呆毛开心报到啦！',
+    voiceLineEn: 'Quack quack! Yuzu Duckling reporting for cozy duty!',
   },
   {
     id: 'blueberry_redpanda',
@@ -1727,11 +1755,15 @@ export const FLUFFYLAND_CAST: FluffylandPlushMeta[] = [
     nameCn: '蓝莓小熊猫',
     nameEn: 'Blueberry Red Panda',
     plushTitle: '绒绒屋 · 背带裤大尾巴限定小熊猫',
+    plushTitleEn: 'Fluffyland · Overalls Limited Red Panda',
     rarity: 'rare',
     fabricLabel: '短毛绒 · 针织背带裤',
+    fabricLabelEn: 'Plush Velour · Knit Overalls',
     accentHex: '#4f72b0',
     weightLabel: '稀有沉手 · 340g',
+    weightLabelEn: 'Rare Heavy · 340g',
     voiceLine: '哇！穿蓝莓背带裤的稀有小熊猫被你抱走啦！',
+    voiceLineEn: 'Whoa! You landed the rare Blueberry Red Panda in knit overalls!',
   },
   {
     id: 'caramel_capybara',
@@ -1739,11 +1771,15 @@ export const FLUFFYLAND_CAST: FluffylandPlushMeta[] = [
     nameCn: '焦糖水豚',
     nameEn: 'Caramel Capybara',
     plushTitle: '绒绒屋 · 头顶橘子超重佛系羊羔绒水豚',
+    plushTitleEn: 'Fluffyland · Yuzu-Topped Heavyweight Capybara',
     rarity: 'rare',
     fabricLabel: '厚羊羔绒 · 针织橘子',
+    fabricLabelEn: 'Thick Sherpa · Knit Tangerine',
     accentHex: '#b37b52',
     weightLabel: '重量级稀有 · 480g',
+    weightLabelEn: 'Heavyweight Rare · 480g',
     voiceLine: '太稳了！佛系重量级焦糖水豚连橘子一起捕获成功！',
+    voiceLineEn: 'Steady hands! You hauled the heavyweight Caramel Capybara — tangerine and all!',
   },
   {
     id: 'nebula_unicorn',
@@ -1751,11 +1787,15 @@ export const FLUFFYLAND_CAST: FluffylandPlushMeta[] = [
     nameCn: '星云独角兽',
     nameEn: 'Nebula Unicorn',
     plushTitle: '绒绒屋 · 香槟金角星辰星云隐藏款',
+    plushTitleEn: 'Fluffyland · Champagne-Horn Secret Nebula Unicorn',
     rarity: 'legendary',
     fabricLabel: '星云羊羔绒 · 香槟缎角',
+    fabricLabelEn: 'Nebula Sherpa · Champagne Satin',
     accentHex: '#c88ce6',
     weightLabel: '隐藏传说款 · 210g',
+    weightLabelEn: 'Secret Legendary · 210g',
     voiceLine: '奇迹降临！传说隐藏款星云独角兽闪耀收入囊中！',
+    voiceLineEn: 'Jackpot! You captured the legendary Secret Nebula Unicorn!',
   },
 ];
 

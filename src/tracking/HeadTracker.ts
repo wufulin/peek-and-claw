@@ -1,4 +1,5 @@
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+import { t } from '../i18n';
 import type { EyeLandmarks2D, HeadPose, TrackingConfig } from '../types';
 
 export type HeadTrackerStatus =
@@ -76,14 +77,11 @@ export class HeadTracker {
   private async doStart(): Promise<boolean> {
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        this.setStatus(
-          'error',
-          '当前浏览器环境不支持摄像头接口，已切换为降级交互模式'
-        );
+        this.setStatus('error', t('headNoApi'));
         return false;
       }
 
-      this.setStatus('requesting-camera', '正在请求本机前置摄像头权限...');
+      this.setStatus('requesting-camera', t('headRequesting'));
       this.stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'user',
@@ -98,13 +96,13 @@ export class HeadTracker {
       await this.video.play();
 
       if (!this.faceLandmarker) {
-        this.setStatus('loading-model', '正在加载本地 MediaPipe 头部追踪模型...');
+        this.setStatus('loading-model', t('headLoadingModel'));
         const vision = await FilesetResolver.forVisionTasks('/mediapipe/wasm');
         this.faceLandmarker = await this.createLandmarker(vision);
       }
 
       this.lastVideoTime = -1;
-      this.setStatus('running', '本机前置摄像头追踪已就绪');
+      this.setStatus('running', t('headReady'));
       return true;
     } catch (err) {
       const msg = this.formatError(err);
@@ -145,16 +143,18 @@ export class HeadTracker {
   private formatError(err: unknown): string {
     if (err instanceof DOMException) {
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        return '摄像头权限被拒绝，请在浏览器地址栏允许访问或使用鼠标拖拽模式';
+        return t('headErrDenied');
       }
       if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
-        return '未检测到可用摄像头，已自动切换为降级视角模式';
+        return t('headErrNotFound');
       }
       if (err.name === 'NotReadableError') {
-        return '摄像头正被其他应用占用，请关闭占用后重试';
+        return t('headErrInUse');
       }
     }
-    return `摄像头或追踪模型启动失败：${err instanceof Error ? err.message : String(err)}`;
+    return t('headErrGeneric', {
+      msg: err instanceof Error ? err.message : String(err),
+    });
   }
 
   /**

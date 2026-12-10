@@ -1,6 +1,16 @@
 import './styles/main.css';
 import * as THREE from 'three';
 import {
+  applyDocumentLocaleMeta,
+  getLocale,
+  setLocale,
+  subscribeLocale,
+  t,
+  toggleLocale,
+  type Locale,
+  type MessageKey,
+} from './i18n';
+import {
   ArcadeAudioEngine,
   type AudioSettings,
   type BgmTrackId,
@@ -119,6 +129,9 @@ interface PeekClawDebugApi {
   getAudioSettings: () => AudioSettings;
   setHudCollapsed: (opts: { top?: boolean; bottom?: boolean }) => void;
   getHudState: () => { topCollapsed: boolean; bottomCollapsed: boolean };
+  setLocale: (locale: Locale) => void;
+  getLocale: () => Locale;
+  dismissOnboarding: () => void;
   // Phase 5A Timed Race & Live Rival Bay hooks
   openRaceLobby: () => void;
   closeRaceLobby: () => void;
@@ -149,15 +162,18 @@ declare global {
   }
 }
 
-const PHASE_LABELS: Record<ClawPhase, string> = {
-  IDLE: '待机对准',
-  LOWERING: '下爪中',
-  GRABBING: '合爪抓取',
-  LIFTING: '提升中',
-  RETURNING: '送往捕获口',
-  RELEASING: '开爪释放',
-  SCORING: '捕获成功!',
-};
+function getPhaseLabel(phase: ClawPhase): string {
+  const keyMap: Record<ClawPhase, MessageKey> = {
+    IDLE: 'phaseIDLE',
+    LOWERING: 'phaseLOWERING',
+    GRABBING: 'phaseGRABBING',
+    LIFTING: 'phaseLIFTING',
+    RETURNING: 'phaseRETURNING',
+    RELEASING: 'phaseRELEASING',
+    SCORING: 'phaseSCORING',
+  };
+  return t(keyMap[phase]);
+}
 
 class SlidingJitterMeter {
   private readonly maxSamples: number;
@@ -272,6 +288,48 @@ function bootstrap(): void {
   const topHudMiniDex = document.getElementById(
     'top-hud-mini-dex'
   ) as HTMLElement;
+  const toggleLangBtn = document.getElementById(
+    'btn-toggle-lang'
+  ) as HTMLButtonElement | null;
+  const onboardLangBtn = document.getElementById(
+    'btn-onboard-lang'
+  ) as HTMLButtonElement | null;
+  const openGuideBtn = document.getElementById(
+    'btn-open-guide'
+  ) as HTMLButtonElement | null;
+  const onboardingModalEl = document.getElementById(
+    'onboarding-modal'
+  ) as HTMLElement | null;
+  const onboardCameraBtn = document.getElementById(
+    'btn-onboard-camera'
+  ) as HTMLButtonElement | null;
+  const onboardMouseBtn = document.getElementById(
+    'btn-onboard-mouse'
+  ) as HTMLButtonElement | null;
+
+  const applyStaticI18n = () => {
+    applyDocumentLocaleMeta();
+    document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
+      const key = el.dataset.i18n as MessageKey | undefined;
+      if (key) el.textContent = t(key);
+    });
+    document.querySelectorAll<HTMLElement>('[data-i18n-html]').forEach((el) => {
+      const key = el.dataset.i18nHtml as MessageKey | undefined;
+      if (key) el.innerHTML = t(key);
+    });
+    document.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach((el) => {
+      const key = el.dataset.i18nTitle as MessageKey | undefined;
+      if (key) el.title = t(key);
+    });
+    document.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach((el) => {
+      const key = el.dataset.i18nAria as MessageKey | undefined;
+      if (key) el.setAttribute('aria-label', t(key));
+    });
+    const switchLabel = getLocale() === 'en' ? '中文' : 'EN';
+    if (toggleLangBtn) toggleLangBtn.textContent = switchLabel;
+    if (onboardLangBtn) onboardLangBtn.textContent = switchLabel;
+  };
+  applyStaticI18n();
 
   // Collapsible HUD persistence (collapsed by default for clean unobstructed 3D cabinet)
   const HUD_STORAGE_KEY = 'peek-and-claw:hud:v1';
@@ -400,14 +458,16 @@ function bootstrap(): void {
 
   const syncCollectionPill = () => {
     const unique = collectionStore.getUniqueCount();
-    capturePill.innerHTML = `🧸 收藏册: <strong class="ok">${unique} / ${FLUFFYLAND_CAST.length}</strong>`;
+    capturePill.innerHTML = `🧸 ${t('collectionPillLabel')}: <strong class="ok">${unique} / ${FLUFFYLAND_CAST.length}</strong>`;
     topHudMiniDex.textContent = `${unique}/${FLUFFYLAND_CAST.length}`;
   };
   collectionStore.subscribe(syncCollectionPill);
   syncCollectionPill();
 
+  let lastClawPhase: ClawPhase = 'IDLE';
   const updateClawHud = (phase: ClawPhase) => {
-    clawStatePill.innerHTML = `爪态: <strong class="${phase === 'SCORING' ? 'ok' : ''}">${PHASE_LABELS[phase]}</strong>`;
+    lastClawPhase = phase;
+    clawStatePill.innerHTML = `${t('clawStateLabel')}: <strong class="${phase === 'SCORING' ? 'ok' : ''}">${getPhaseLabel(phase)}</strong>`;
     dropClawBtn.disabled = phase !== 'IDLE';
     syncCollectionPill();
   };
@@ -438,19 +498,36 @@ function bootstrap(): void {
       }
 
       if (meta) {
-        audioEngine.speakCapture(meta.voiceLine);
+        const voiceLine =
+          getLocale() === 'zh' ? meta.voiceLine : meta.voiceLineEn;
+        audioEngine.speakCapture(voiceLine);
       }
+      const displayName = meta
+        ? getLocale() === 'zh'
+          ? meta.nameCn
+          : meta.nameEn
+        : nameCn;
       collectionUI.showCaptureCard(id, record);
       showGameToast(
-        `🎉 捕获成功！${nameCn} 归你啦！（收藏册 ${record.uniqueCount}/${record.totalCast}）`,
+        t('toastCaptured', {
+          name: displayName,
+          unique: record.uniqueCount,
+          total: record.totalCast,
+        }),
         false
       );
     },
-    onSlip(_id, nameCn) {
+    onSlip(id, nameCn) {
       slipEventCount++;
       audioEngine.playSlipSigh();
       if (!raceController.isRaceInProgress()) {
-        showGameToast(`💨 差一点！${nameCn} 滑脱了，试着歪头再对准 Z 轴！`, true);
+        const meta = FLUFFYLAND_CAST.find((m) => m.id === id);
+        const displayName = meta
+          ? getLocale() === 'zh'
+            ? meta.nameCn
+            : meta.nameEn
+          : nameCn;
+        showGameToast(t('toastSlip', { name: displayName }), true);
       }
     },
     onContactImpulse(kind, impulseMag) {
@@ -549,11 +626,11 @@ function bootstrap(): void {
   const headTracker = new HeadTracker(video, {
     onStatusChange(status, msg) {
       if (status === 'requesting-camera' || status === 'loading-model') {
-        showBanner(msg ?? '正在初始化摄像头追踪...', false);
+        showBanner(msg ?? t('bannerCameraInit'), false);
       } else if (status === 'running') {
         showBanner(null);
       } else if (status === 'error') {
-        showBanner(msg ?? '摄像头不可用，已切换为鼠标拖拽视角', true);
+        showBanner(msg ?? t('bannerCameraFallback'), true);
         if (sourceMode === 'camera') {
           void setSourceMode('drag');
         }
@@ -613,13 +690,90 @@ function bootstrap(): void {
       chip.classList.toggle('active', chip.dataset.source === sourceMode);
     }
     const labels: Record<InputSourceMode, string> = {
-      camera: '前置摄像头',
-      drag: '鼠标拖拽',
-      'dummy-sweep': '假人扫视',
-      'dummy-static': '假人测抖',
+      camera: t('modeCamera'),
+      drag: t('modeDrag'),
+      'dummy-sweep': t('modeDummySweep'),
+      'dummy-static': t('modeDummyStatic'),
     };
-    modePill.innerHTML = `模式: <strong>${labels[sourceMode]}</strong>`;
+    modePill.innerHTML = `${t('modeLabel')}: <strong>${labels[sourceMode]}</strong>`;
   };
+
+  subscribeLocale(() => {
+    applyStaticI18n();
+    syncCollectionPill();
+    updateClawHud(lastClawPhase);
+    updateModeUI();
+  });
+
+  // First-run onboarding modal management
+  const ONBOARD_STORAGE_KEY = 'fluffyland-claw:onboarded:v1';
+  const isOnboardingOpen = (): boolean =>
+    Boolean(onboardingModalEl && !onboardingModalEl.hidden);
+
+  const openOnboarding = () => {
+    if (!onboardingModalEl) return;
+    collectionUI.closeCollection();
+    vinylPlayerUI.close();
+    raceController.closeLobby();
+    onboardingModalEl.hidden = false;
+  };
+
+  const dismissOnboarding = (choice?: 'camera' | 'drag') => {
+    if (onboardingModalEl) {
+      onboardingModalEl.hidden = true;
+    }
+    if (choice) {
+      try {
+        window.localStorage.setItem(ONBOARD_STORAGE_KEY, choice);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  toggleLangBtn?.addEventListener('click', () => {
+    audioEngine.unlock();
+    audioEngine.playUiClick();
+    toggleLocale();
+  });
+
+  onboardLangBtn?.addEventListener('click', () => {
+    audioEngine.unlock();
+    audioEngine.playUiClick();
+    toggleLocale();
+  });
+
+  openGuideBtn?.addEventListener('click', () => {
+    audioEngine.unlock();
+    audioEngine.playUiClick();
+    openOnboarding();
+  });
+
+  onboardCameraBtn?.addEventListener('click', () => {
+    audioEngine.unlock();
+    audioEngine.playUiClick();
+    dismissOnboarding('camera');
+    void setSourceMode('camera');
+  });
+
+  onboardMouseBtn?.addEventListener('click', () => {
+    audioEngine.unlock();
+    audioEngine.playUiClick();
+    dismissOnboarding('drag');
+    void setSourceMode('drag');
+    showGameToast(t('toastMouseReady'), false);
+  });
+
+  onboardingModalEl?.addEventListener('click', (e) => {
+    if (e.target === onboardingModalEl) {
+      audioEngine.unlock();
+      audioEngine.playUiClick();
+      dismissOnboarding('drag');
+      if (sourceMode === 'camera' && headTracker.getStatus() === 'idle') {
+        void setSourceMode('drag');
+      }
+    }
+  });
 
   const setSourceMode = async (mode: InputSourceMode) => {
     sourceMode = mode;
@@ -783,6 +937,13 @@ function bootstrap(): void {
 
     const k = e.key.toLowerCase();
     if (e.key === 'Escape') {
+      if (isOnboardingOpen()) {
+        dismissOnboarding('drag');
+        if (sourceMode === 'camera' && headTracker.getStatus() === 'idle') {
+          void setSourceMode('drag');
+        }
+        return;
+      }
       collectionUI.closeCollection();
       collectionUI.hideCaptureCard();
       vinylPlayerUI.close();
@@ -796,6 +957,7 @@ function bootstrap(): void {
         return;
       }
       if (
+        !isOnboardingOpen() &&
         !collectionUI.isCollectionOpen() &&
         !vinylPlayerUI.isOpen() &&
         !raceModeUI.isBlockingModalOpen()
@@ -995,6 +1157,9 @@ function bootstrap(): void {
       applyHudState();
     },
     getHudState: () => ({ ...hudState }),
+    setLocale: (loc: Locale) => setLocale(loc),
+    getLocale: () => getLocale(),
+    dismissOnboarding: () => dismissOnboarding(),
     // Phase 5A Timed Race & Live Rival Bay hooks
     openRaceLobby: () => raceController.openLobby(),
     closeRaceLobby: () => raceController.closeLobby(),
@@ -1133,6 +1298,7 @@ function bootstrap(): void {
 
     // 6) Step Rapier3D physics & gantry controls (paused for keyboard when modal open)
     const modalBlocking =
+      isOnboardingOpen() ||
       collectionUI.isCollectionOpen() ||
       vinylPlayerUI.isOpen() ||
       raceModeUI.isBlockingModalOpen() ||
@@ -1261,7 +1427,7 @@ function bootstrap(): void {
       const fpsClass = fpsSmoothed >= 55 ? 'ok' : 'warn';
       const jitterClass = filteredJitterPx < 1.0 ? 'ok' : 'warn';
       fpsPill.innerHTML = `FPS: <strong class="${fpsClass}">${fpsSmoothed.toFixed(0)}</strong>`;
-      jitterPill.innerHTML = `抖动: <strong class="${jitterClass}">${filteredJitterPx.toFixed(2)} px</strong>`;
+      jitterPill.innerHTML = `${t('jitterLabel')}: <strong class="${jitterClass}">${filteredJitterPx.toFixed(2)} px</strong>`;
       debugPanel.updateTelemetry(
         latestMetrics,
         physicsWorld.isReady() ? physicsWorld.getGrabTelemetry() : null
@@ -1269,22 +1435,48 @@ function bootstrap(): void {
     }
   };
 
-  if (
-    initialSource &&
-    ['camera', 'drag', 'dummy-sweep', 'dummy-static'].includes(initialSource)
-  ) {
-    void setSourceMode(initialSource);
-  } else {
-    void setSourceMode('camera');
-  }
-
-  // Phase 5B: Auto-open & join room when launched via shared invite URL (?room=PK79)
+  // Phase 5B: Auto-open & join room when launched via shared invite URL (?room=FL79)
   const urlNickname = urlParams.get('name');
   if (urlNickname && urlNickname.trim()) {
     raceController.setMyName(urlNickname.trim(), false);
   }
   const urlRoomCode = urlParams.get('room');
-  if (urlRoomCode && /^[A-Za-z0-9]{4}$/.test(urlRoomCode.trim())) {
+  const hasInviteRoom = Boolean(
+    urlRoomCode && /^[A-Za-z0-9]{4}$/.test(urlRoomCode.trim())
+  );
+  const onboardingParam = urlParams.get('onboarding');
+  let savedOnboardChoice: string | null = null;
+  try {
+    savedOnboardChoice = window.localStorage.getItem(ONBOARD_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  const isAutomated = Boolean(navigator.webdriver);
+  const shouldShowOnboarding =
+    onboardingParam === '1' ||
+    (!initialSource &&
+      !hasInviteRoom &&
+      onboardingParam !== '0' &&
+      !isAutomated &&
+      !savedOnboardChoice);
+
+  if (
+    initialSource &&
+    ['camera', 'drag', 'dummy-sweep', 'dummy-static'].includes(initialSource)
+  ) {
+    void setSourceMode(initialSource);
+  } else if (shouldShowOnboarding) {
+    // Render crisp live 3D plush pile behind the onboarding glass card before asking for webcam
+    sourceMode = 'drag';
+    updateModeUI();
+    openOnboarding();
+  } else if (savedOnboardChoice === 'drag') {
+    void setSourceMode('drag');
+  } else {
+    void setSourceMode('camera');
+  }
+
+  if (hasInviteRoom && urlRoomCode) {
     const cleanCode = urlRoomCode.trim().toUpperCase();
     raceModeUI.setActiveTab('join', cleanCode);
     void raceController.joinOnlineRoom(cleanCode);
