@@ -338,6 +338,12 @@ const EN_MESSAGES = {
   raceErrRivalLeft: 'Rival [{name}] left the room.',
   raceErrCatalogMismatch:
     'Version mismatch detected — please refresh both browsers and retry.',
+  raceErrRoomNotFound:
+    'Room {code} was not found. Double-check the 4-character code and try again.',
+  raceErrRoomFull: 'Room {code} is already full (2 / 2).',
+  raceErrRoomInProgress:
+    'Room {code} already has a match in progress. Try again shortly.',
+  raceErrNeedOpponent: 'Waiting for a friend to join the room before starting.',
   raceFallbackHost: 'Host',
   raceFallbackP1: 'Host P1',
   raceFallbackP2: 'Guest P2',
@@ -668,6 +674,10 @@ const ZH_MESSAGES: Record<MessageKey, string> = {
   raceErrRivalLeft: '对手【{name}】已离开房间',
   raceErrCatalogMismatch:
     '版本不一致（开局布局目录校验不匹配），请双方刷新页面后重试',
+  raceErrRoomNotFound: '未找到房间 {code}，请确认 4 位房间码是否正确',
+  raceErrRoomFull: '房间 {code} 已满员 (2 / 2)',
+  raceErrRoomInProgress: '房间 {code} 比赛进行中，请稍候加入',
+  raceErrNeedOpponent: '等待好友加入房间后即可发车！',
   raceFallbackHost: '房主',
   raceFallbackP1: '房主 P1',
   raceFallbackP2: '挑战者 P2',

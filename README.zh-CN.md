@@ -13,6 +13,8 @@
 
 [English](README.md) · **简体中文**
 
+<h3><a href="https://fluffyland.vercel.app">▶ 立即在线试玩（免登录 · 支持摄像头 / 鼠标）</a></h3>
+
 </div>
 
 ---
@@ -60,15 +62,21 @@ pnpm dev
 
 ---
 
-## 生产环境独立联机部署
+## 生产环境部署（静态前端 + 1v1 联机服务）
 
-单人模式与 AI 竞速为纯静态前端；如需开启 4 位房间码双人在线联机（`/ws-room`）：
+单人模式与 AI 竞速为 100% 纯静态前端，已内置 **Vercel**（`vercel.json`）与 **Cloudflare Pages**（`public/_headers`）开箱配置，自动提供 HTTPS 与摄像头权限头。
+
+如需开启 4 位房间码在线 1v1 联机（`/ws-room`），可将轻量 WebSocket 房间服务直接部署到 **Fly.io**（`fly.toml`）或 **Railway**（`railway.toml`），并在静态前端环境变量中配置 `VITE_ROOM_WS_URL=wss://<你的联机域名>/ws-room`。
+
+也可单机/单容器一键运行前后端：
 
 ```bash
 pnpm build
 pnpm start:online
-# 默认监听 http://0.0.0.0:4173（同端口静态托管 dist/ + /ws-room 双人联机服务）
+# 默认监听 http://0.0.0.0:4173（同端口托管 dist/、/ws-room 联机服务与 /healthz 健康检查）
 ```
+
+完整部署步骤与环境变量说明请见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) 与 `.env.example`。
 
 ---
 

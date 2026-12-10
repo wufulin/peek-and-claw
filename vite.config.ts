@@ -82,8 +82,46 @@ function raceRoomWsPlugin() {
   };
 }
 
+function resolvePublicSiteUrl(): string {
+  const explicit = process.env.VITE_SITE_URL?.trim();
+  if (explicit) return explicit.replace(/\/+$/, '');
+  const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercelProd) return `https://${vercelProd.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
+  const vercelPreview = process.env.VERCEL_URL?.trim();
+  if (vercelPreview) return `https://${vercelPreview.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
+  const cfPages = process.env.CF_PAGES_URL?.trim();
+  if (cfPages) return cfPages.replace(/\/+$/, '');
+  return '';
+}
+
+/**
+ * Rewrites relative OG / Twitter image paths into absolute HTTPS URLs during
+ * production builds when a deployment URL is available (Vercel, Cloudflare Pages,
+ * or explicit VITE_SITE_URL) so X / Discord / Slack link previews always unfurl.
+ */
+function siteMetadataPlugin() {
+  const siteUrl = resolvePublicSiteUrl();
+  return {
+    name: 'peek-claw-site-metadata',
+    transformIndexHtml(html: string) {
+      if (!siteUrl) return html;
+      const absImage = `${siteUrl}/og-preview.png`;
+      let out = html
+        .replace(
+          /<meta property="og:image" content="\/og-preview\.png" \/>/,
+          `<meta property="og:url" content="${siteUrl}/" />\n    <meta property="og:image" content="${absImage}" />`
+        )
+        .replace(
+          /<meta name="twitter:image" content="\/og-preview\.png" \/>/,
+          `<meta name="twitter:image" content="${absImage}" />`
+        );
+      return out;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [mediapipeWasmPlugin(), raceRoomWsPlugin()],
+  plugins: [mediapipeWasmPlugin(), raceRoomWsPlugin(), siteMetadataPlugin()],
   server: {
     port: 5173,
     host: true,

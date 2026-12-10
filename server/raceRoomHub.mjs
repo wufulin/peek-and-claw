@@ -40,11 +40,24 @@ function createEmptyScore() {
 /**
  * Attaches the Peek & Claw 1v1 Online Race WebSocket Hub onto any HTTP server
  * at pathname `/ws-room` without interfering with Vite HMR or other upgrade routes.
+ *
+ * @param {import('node:http').Server} httpServer
+ * @param {{ allowedOrigins?: string[] }} [options]
  */
-export function attachRaceRoomHub(httpServer) {
+export function attachRaceRoomHub(httpServer, options = {}) {
   const wss = new WebSocketServer({ noServer: true });
   const rooms = new Map();
   const socketMeta = new WeakMap();
+  const allowedOrigins = Array.isArray(options.allowedOrigins)
+    ? options.allowedOrigins.map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean)
+    : [];
+
+  function isOriginAllowed(originHeader) {
+    if (allowedOrigins.length === 0 || allowedOrigins.includes('*')) return true;
+    if (!originHeader) return true;
+    const normalized = String(originHeader).trim().replace(/\/+$/, '');
+    return allowedOrigins.includes(normalized);
+  }
 
   function sendJson(ws, payload) {
     if (ws && ws.readyState === 1) {
@@ -325,7 +338,7 @@ export function attachRaceRoomHub(httpServer) {
           lastTickAtMs: Date.now(),
           p1: {
             clientId,
-            nickname: sanitizeName(msg.nickname, '绒绒玩家'),
+            nickname: sanitizeName(msg.nickname, 'Host P1'),
             ws,
             disconnectedAt: 0,
             clawBusy: false,
@@ -366,7 +379,8 @@ export function attachRaceRoomHub(httpServer) {
           sendJson(ws, {
             type: 'ROOM_ERROR',
             code: 'NOT_FOUND',
-            message: `未找到房间 ${code || ''}，请确认 4 位房间码是否正确`,
+            roomCode: code,
+            message: `Room ${code || ''} not found. Please double-check the 4-character code.`,
           });
           return;
         }
@@ -380,7 +394,8 @@ export function attachRaceRoomHub(httpServer) {
           sendJson(ws, {
             type: 'ROOM_ERROR',
             code: 'CATALOG_MISMATCH',
-            message: `版本不一致（物理目录校验 ${peerCatalogHash || '缺失'} ≠ ${room.catalogHash}），请双方刷新至同一版本后重试`,
+            roomCode: code,
+            message: `Version mismatch (catalog ${peerCatalogHash || 'missing'} != ${room.catalogHash}). Please refresh both browsers and retry.`,
           });
           return;
         }
@@ -411,7 +426,8 @@ export function attachRaceRoomHub(httpServer) {
           sendJson(ws, {
             type: 'ROOM_ERROR',
             code: 'ROOM_FULL',
-            message: `房间 ${code} 已满员 (2 / 2)`,
+            roomCode: code,
+            message: `Room ${code} is already full (2 / 2).`,
           });
           return;
         }
@@ -419,7 +435,8 @@ export function attachRaceRoomHub(httpServer) {
           sendJson(ws, {
             type: 'ROOM_ERROR',
             code: 'IN_PROGRESS',
-            message: `房间 ${code} 比赛进行中，请稍候加入`,
+            roomCode: code,
+            message: `Room ${code} already has a match in progress.`,
           });
           return;
         }
@@ -427,7 +444,7 @@ export function attachRaceRoomHub(httpServer) {
         detachSocketFromCurrentRoom(ws);
         room.p2 = {
           clientId,
-          nickname: sanitizeName(msg.nickname, '糖霜选手'),
+          nickname: sanitizeName(msg.nickname, 'Guest P2'),
           ws,
           disconnectedAt: 0,
           clawBusy: false,
@@ -478,7 +495,8 @@ export function attachRaceRoomHub(httpServer) {
           sendJson(ws, {
             type: 'ROOM_ERROR',
             code: 'NEED_OPPONENT',
-            message: '等待好友加入房间后即可发车！',
+            roomCode: room.code,
+            message: 'Waiting for a friend to join the room before starting.',
           });
           return;
         }
@@ -490,7 +508,8 @@ export function attachRaceRoomHub(httpServer) {
           sendJson(ws, {
             type: 'ROOM_ERROR',
             code: 'CATALOG_MISMATCH',
-            message: '房主目录校验异常，请刷新页面后重建房间',
+            roomCode: room.code,
+            message: 'Host catalog mismatch detected. Refresh and recreate the room.',
           });
           return;
         }
@@ -619,6 +638,11 @@ export function attachRaceRoomHub(httpServer) {
     if (pathname !== '/ws-room') {
       return; // Leave Vite HMR and other upgrade routes untouched!
     }
+    if (!isOriginAllowed(req.headers.origin)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     wss.handleUpgrade(req, socket, head, (ws) => {
       wss.emit('connection', ws, req);
     });
@@ -627,6 +651,11 @@ export function attachRaceRoomHub(httpServer) {
   httpServer.on('close', () => {
     clearInterval(intervalId);
     wss.close();
+  });
+
+  wss.getHubStats = () => ({
+    activeRooms: rooms.size,
+    activeConnections: wss.clients.size,
   });
 
   return wss;

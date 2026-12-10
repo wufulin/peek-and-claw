@@ -505,7 +505,20 @@ export class RaceController {
 
   private handleServerMessage(msg: ServerRoomMessage): void {
     if (msg.type === 'ROOM_ERROR') {
-      this.onlineState.errorMessage = msg.message;
+      const code = msg.roomCode || '';
+      if (msg.code === 'NOT_FOUND') {
+        this.onlineState.errorMessage = t('raceErrRoomNotFound', { code });
+      } else if (msg.code === 'ROOM_FULL') {
+        this.onlineState.errorMessage = t('raceErrRoomFull', { code });
+      } else if (msg.code === 'IN_PROGRESS') {
+        this.onlineState.errorMessage = t('raceErrRoomInProgress', { code });
+      } else if (msg.code === 'NEED_OPPONENT') {
+        this.onlineState.errorMessage = t('raceErrNeedOpponent');
+      } else if (msg.code === 'CATALOG_MISMATCH') {
+        this.onlineState.errorMessage = t('raceErrCatalogMismatch');
+      } else {
+        this.onlineState.errorMessage = msg.message;
+      }
       this.emit();
       return;
     }

@@ -14,8 +14,9 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-<!-- GTM TIP: Replace the image above with a 15-20s native GitHub video / GIF of you leaning your head in front of your laptop, and uncomment the Live Demo CTA below once deployed! -->
-<!-- <h3><a href="https://YOUR-LIVE-DEMO-URL">▶ Play Live Demo in Browser (Zero Signup)</a></h3> -->
+<h3><a href="https://fluffyland.vercel.app">▶ Play Live Demo in Browser (Zero Signup · Webcam or Mouse)</a></h3>
+
+<!-- GTM TIP: Replace the preview image above with a 15-20s native GitHub video of you leaning your head in front of your laptop! -->
 
 </div>
 
@@ -66,15 +67,21 @@ Open `http://localhost:5173` in Chrome, Edge, or Safari, click **Enable Webcam**
 
 ---
 
-## Self-Hosting Online 1v1 Multiplayer
+## Deploying to Production (Static Frontend + 1v1 Online Hub)
 
-Single-player and **Solo vs Arcade AI** are 100% static and run on any static host. To enable **4-character room code online 1v1 matches** (`/ws-room`), build and launch the bundled Node server:
+Single-player and **Solo vs Arcade AI** are 100% static and ready for one-click HTTPS deployment on **Vercel** (`vercel.json`) or **Cloudflare Pages** (`public/_headers`).
+
+To enable **4-character room code online 1v1 matches** (`/ws-room`), deploy the lightweight WebSocket hub to **Fly.io** (`fly.toml`) or **Railway** (`railway.toml`), then set `VITE_ROOM_WS_URL=wss://<your-hub-domain>/ws-room` in your static frontend's environment variables.
+
+Or run both locally / on a single host:
 
 ```bash
 pnpm build
 pnpm start:online
-# Serves dist/ and /ws-room on http://0.0.0.0:4173 (configurable via PORT)
+# Serves dist/, /ws-room, and /healthz on http://0.0.0.0:4173 (configurable via PORT)
 ```
+
+See the complete step-by-step guide in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and `.env.example`.
 
 ---
 

@@ -32,7 +32,7 @@ export type ServerRoomMessage =
       p1: RoomPeerInfo | null;
       p2: RoomPeerInfo | null;
     }
-  | { type: 'ROOM_ERROR'; code: string; message: string }
+  | { type: 'ROOM_ERROR'; code: string; message: string; roomCode?: string }
   | {
       type: 'MATCH_START';
       roomCode: string;
@@ -88,11 +88,29 @@ function getOrCreateTabClientId(): string {
   }
 }
 
+function normalizeWsUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') parsed.protocol = 'wss:';
+    else if (parsed.protocol === 'http:') parsed.protocol = 'ws:';
+    if (!parsed.pathname || parsed.pathname === '/') {
+      parsed.pathname = '/ws-room';
+    }
+    return parsed.toString();
+  } catch {
+    return trimmed;
+  }
+}
+
 function resolveDefaultWsUrl(): string {
   const envUrl = (
     import.meta as unknown as { env?: Record<string, string | undefined> }
   ).env?.VITE_ROOM_WS_URL;
-  if (envUrl) return envUrl;
+  if (envUrl && envUrl.trim()) {
+    return normalizeWsUrl(envUrl);
+  }
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${window.location.host}/ws-room`;
 }
