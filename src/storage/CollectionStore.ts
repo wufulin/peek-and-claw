@@ -1,14 +1,14 @@
-import { POKEMON_CAST } from '../scene/PokemonPlushies';
+import { FLUFFYLAND_CAST } from '../scene/FluffylandPlushies';
 
-export interface PokedexEntryRecord {
+export interface CollectionEntryRecord {
   id: string;
   count: number;
   firstCaughtAt: number;
   lastCaughtAt: number;
 }
 
-export interface PokedexState {
-  entries: Record<string, PokedexEntryRecord>;
+export interface CollectionState {
+  entries: Record<string, CollectionEntryRecord>;
   totalCatches: number;
 }
 
@@ -20,25 +20,25 @@ export interface CaptureRecordResult {
   totalCatches: number;
 }
 
-const STORAGE_KEY = 'peek-and-claw:pokedex:v1';
+const STORAGE_KEY = 'fluffyland-claw:collection:v1';
 
 /**
- * Persistent localStorage Pokédex collection store.
- * Tracks unique unlocked Pokémon plushies, catch counts, and timestamps across reloads.
+ * Persistent localStorage Fluffyland plushie collection store.
+ * Tracks unique unlocked original plushies, catch counts, and timestamps across reloads.
  */
-export class PokedexStore {
-  private state: PokedexState;
+export class CollectionStore {
+  private state: CollectionState;
   private readonly listeners = new Set<() => void>();
 
   constructor() {
     this.state = this.load();
   }
 
-  private load(): PokedexState {
+  private load(): CollectionState {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return { entries: {}, totalCatches: 0 };
-      const parsed = JSON.parse(raw) as Partial<PokedexState>;
+      const parsed = JSON.parse(raw) as Partial<CollectionState>;
       return {
         entries: parsed.entries ?? {},
         totalCatches: parsed.totalCatches ?? 0,
@@ -88,12 +88,12 @@ export class PokedexStore {
       isNew,
       count: this.state.entries[id].count,
       uniqueCount: this.getUniqueCount(),
-      totalCast: POKEMON_CAST.length,
+      totalCast: FLUFFYLAND_CAST.length,
       totalCatches: this.state.totalCatches,
     };
   }
 
-  public getEntry(id: string): PokedexEntryRecord | null {
+  public getEntry(id: string): CollectionEntryRecord | null {
     return this.state.entries[id] ?? null;
   }
 
@@ -106,7 +106,7 @@ export class PokedexStore {
   }
 
   public getSnapshot(): {
-    entries: Record<string, PokedexEntryRecord>;
+    entries: Record<string, CollectionEntryRecord>;
     uniqueCount: number;
     totalCast: number;
     totalCatches: number;
@@ -114,7 +114,7 @@ export class PokedexStore {
     return {
       entries: { ...this.state.entries },
       uniqueCount: this.getUniqueCount(),
-      totalCast: POKEMON_CAST.length,
+      totalCast: FLUFFYLAND_CAST.length,
       totalCatches: this.state.totalCatches,
     };
   }

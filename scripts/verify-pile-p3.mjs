@@ -68,7 +68,7 @@ async function main() {
     );
 
     await page.evaluate(() => {
-      window.__PEEK_CLAW__.setTheme('pokemon');
+      window.__PEEK_CLAW__.setTheme('fluffyland');
       window.__PEEK_CLAW__.setPipVisible(false);
       window.__PEEK_CLAW__.setHudCollapsed({ top: true, bottom: true });
       window.__PEEK_CLAW__.setManualHeadPose(0, 5.0, 56);
@@ -90,15 +90,14 @@ async function main() {
       window.__PEEK_CLAW__.getRenderStats()
     );
 
-    // ==================== P3-B01: Raycasted Surface-Normal Reticle (<= 0.05 cm) ====================
+    // ==================== P3-B01: Pure Naked-Eye Aiming (Zero Reticle Ring & Zero Laser Beam) ====================
     const reticleProbes = [
       [0.0, -18.0],
       [4.5, -14.0],
       [-3.5, -24.0],
       [5.5, -9.5],
     ];
-    let maxReticleErrorCm = 0;
-    let reticleNormalsValid = true;
+    let reticleCompletelyRemoved = true;
     const reticleDetails = [];
 
     for (let idx = 0; idx < reticleProbes.length; idx++) {
@@ -111,34 +110,23 @@ async function main() {
       );
       await page.waitForTimeout(140);
       const sample = await page.evaluate(() => {
-        const snap = window.__PEEK_CLAW__.getClawSnapshot();
         const ret = window.__PEEK_CLAW__.getReticleDebugState();
-        const rn = snap.surfaceNormalBelowClaw ?? { x: 0, y: 1, z: 0 };
-        const rnLen = Math.hypot(rn.x, rn.y, rn.z) || 1;
-        const dot =
-          (ret.normal.x * rn.x + ret.normal.y * rn.y + ret.normal.z * rn.z) / rnLen;
         return {
-          surfY: snap.surfaceYBelowClaw,
-          retY: ret.pos.y,
-          errY: Math.abs(ret.pos.y - snap.surfaceYBelowClaw),
-          visible: ret.visible,
-          normal: ret.normal,
-          normalAlignmentDot: dot,
+          visible: Boolean(ret.visible),
+          guideLineVisible: Boolean(ret.guideLineVisible),
         };
       });
-      if (sample.errY > maxReticleErrorCm) maxReticleErrorCm = sample.errY;
-      if (!sample.visible || sample.normalAlignmentDot < 0.99) {
-        reticleNormalsValid = false;
+      if (sample.visible || sample.guideLineVisible) {
+        reticleCompletelyRemoved = false;
       }
       reticleDetails.push({
         x: rx,
         z: rz,
-        errYCm: Number(sample.errY.toFixed(4)),
-        normalY: Number(sample.normal.y.toFixed(3)),
-        normalAlignmentDot: Number(sample.normalAlignmentDot.toFixed(4)),
+        visible: sample.visible,
+        guideLineVisible: sample.guideLineVisible,
       });
       if (idx === 1) {
-        // Aim reticle over a contrasting non-blue exposed plushie so the normal-aligned cyan+gold ring pops clearly!
+        // Hover the compact metallic coiled-cord claw over a front exposed plushie to visually prove zero reticle/line
         const frontTop = await page.evaluate(() => {
           const exp = window.__PEEK_CLAW__.getExposedPlushies(30);
           return (
@@ -146,9 +134,7 @@ async function main() {
               .filter(
                 (c) =>
                   c.exposure >= 0.8 &&
-                  c.speciesId !== 'piplup' &&
-                  c.speciesId !== 'oshawott' &&
-                  c.speciesId !== 'snorlax' &&
+                  c.speciesId !== 'caramel_capybara' &&
                   c.com.x >= -3.0 &&
                   c.com.x <= 6.5 &&
                   c.com.z >= -17.0 &&
@@ -161,13 +147,13 @@ async function main() {
           await page.evaluate(
             ([x, z]) => {
               window.__PEEK_CLAW__.setClawPosition(x, z);
-              window.__PEEK_CLAW__.setManualHeadPose(x * 0.45, 10.5, 31);
+              window.__PEEK_CLAW__.setManualHeadPose(x * 0.45, 9.5, 31);
             },
             [frontTop.com.x, frontTop.com.z]
           );
           await page.waitForTimeout(220);
         }
-        await page.screenshot({ path: path.join(OUT_DIR, 'p3-reticle-closeup.png') });
+        await page.screenshot({ path: path.join(OUT_DIR, 'p3-claw-no-reticle-closeup.png') });
         await page.evaluate(() => window.__PEEK_CLAW__.setManualHeadPose(0, 5.0, 56));
       }
     }
@@ -385,7 +371,7 @@ async function main() {
             c.com.x <= 8.0 &&
             c.com.z >= -29.5 &&
             c.com.z <= -7.0 &&
-            c.speciesId !== 'snorlax'
+            c.speciesId !== 'caramel_capybara'
         );
         const fresh = reachable.filter((c) => !triedSet.has(c.instanceId));
         return fresh[0] ?? reachable[0] ?? exposed[0];
@@ -459,9 +445,8 @@ async function main() {
 
     const results = {
       'P3-B01': {
-        passed: maxReticleErrorCm <= 0.05 && reticleNormalsValid,
-        maxReticleErrorCm: Number(maxReticleErrorCm.toFixed(4)),
-        reticleNormalsValid,
+        passed: reticleCompletelyRemoved,
+        reticleCompletelyRemoved,
         probes: reticleDetails,
       },
       'P3-B02': {

@@ -14,14 +14,14 @@ import {
   CHUTE_SPAWN_EXCLUSION_MARGIN,
   CHUTE_WALL_HEIGHT,
   makeCollisionGroups,
-  type PokemonSpeciesId,
+  type PlushSpeciesId,
 } from './PhysicsConfig';
 import { getEffectivePlushScale, PLUSH_CATALOG } from './plush/PlushCatalog';
 
 export interface ManagedPlushRecord {
   index: number;
   instanceId: string;
-  speciesId: PokemonSpeciesId;
+  speciesId: PlushSpeciesId;
   nameCn: string;
   body: RAPIER.RigidBody;
   colliders: RAPIER.Collider[];
@@ -30,7 +30,7 @@ export interface ManagedPlushRecord {
   disabledInShaft: boolean;
 }
 
-export interface MewVisibilityMetrics {
+export interface FeaturedVisibilityMetrics {
   found: boolean;
   posZ: number;
   heightRankPercentile: number; // 0 = highest, 1 = lowest
@@ -54,12 +54,12 @@ export interface PileMetrics {
   tiltedOver45Ratio: number;
   touchingTwoOrMoreRatio: number;
   chuteExclusionViolations: number;
-  mew: MewVisibilityMetrics;
+  featured: FeaturedVisibilityMetrics;
 }
 
 export interface ExposedPlushCandidate {
   instanceId: string;
-  speciesId: PokemonSpeciesId;
+  speciesId: PlushSpeciesId;
   nameCn: string;
   com: { x: number; y: number; z: number };
   topY: number;
@@ -196,17 +196,17 @@ export function raycastSurfaceAt(
 }
 
 /**
- * Measures Mew's position, elevation percentile, and line-of-sight visibility from
- * three canonical off-axis viewing poses (center, left peek, right peek).
+ * Measures the featured legendary plushie's (Nebula Unicorn) position, elevation percentile,
+ * and line-of-sight visibility from three canonical off-axis viewing poses (center, left peek, right peek).
  */
-export function measureMewVisibility(
+export function measureFeaturedVisibility(
   world: RAPIER.World,
   records: ManagedPlushRecord[],
   colliderToPlush: Map<number, ManagedPlushRecord>
-): MewVisibilityMetrics {
+): FeaturedVisibilityMetrics {
   const active = records.filter((r) => !r.captured && !r.disabledInShaft);
-  const mew = active.find((r) => r.speciesId === 'mew');
-  if (!mew) {
+  const featured = active.find((r) => r.speciesId === 'nebula_unicorn');
+  if (!featured) {
     return {
       found: false,
       posZ: 0,
@@ -217,18 +217,18 @@ export function measureMewVisibility(
     };
   }
 
-  const mewCom = mew.body.worldCom();
+  const featuredCom = featured.body.worldCom();
   const sortedByY = [...active]
     .map((r) => ({ id: r.instanceId, y: r.body.worldCom().y }))
     .sort((a, b) => b.y - a.y);
-  const rankIdx = sortedByY.findIndex((item) => item.id === mew.instanceId);
+  const rankIdx = sortedByY.findIndex((item) => item.id === featured.instanceId);
   const heightRankPercentile =
     sortedByY.length > 1 ? rankIdx / (sortedByY.length - 1) : 0;
 
-  const spec = PLUSH_CATALOG.mew;
-  const scale = getEffectivePlushScale('mew');
-  const p = mew.body.translation();
-  const r = mew.body.rotation();
+  const spec = PLUSH_CATALOG.nebula_unicorn;
+  const scale = getEffectivePlushScale('nebula_unicorn');
+  const p = featured.body.translation();
+  const r = featured.body.rotation();
   tmpQuat.set(r.x, r.y, r.z, r.w);
 
   const localHead = new THREE.Vector3(
@@ -240,10 +240,10 @@ export function measureMewVisibility(
 
   const targetOffsets: Array<[number, number, number]> = [
     [0, 0, 0],
-    [-0.9, 0.2, 0.3],
-    [0.9, 0.2, 0.3],
-    [0, 0.9, 0.2],
-    [0, -0.7, 0.4],
+    [-0.75, 0.2, 0.25],
+    [0.75, 0.2, 0.25],
+    [0, 0.75, 0.2],
+    [0, -0.6, 0.35],
   ];
 
   // 3 standard viewer poses (center, peek-left, peek-right)
@@ -277,7 +277,7 @@ export function measureMewVisibility(
         unblockedRays++;
       } else {
         const hitOwner = colliderToPlush.get(hit.collider.handle);
-        if (hitOwner && hitOwner.instanceId === mew.instanceId) {
+        if (hitOwner && hitOwner.instanceId === featured.instanceId) {
           unblockedRays++;
         }
       }
@@ -286,7 +286,7 @@ export function measureMewVisibility(
 
   return {
     found: true,
-    posZ: mewCom.z,
+    posZ: featuredCom.z,
     heightRankPercentile,
     unblockedRays,
     totalRays,
@@ -296,7 +296,7 @@ export function measureMewVisibility(
 
 /**
  * Computes full pile health & realism metrics (coverage, height distribution,
- * layer count, tilt entropy, neighbor contact count, penetration, and Mew visibility).
+ * layer count, tilt entropy, neighbor contact count, penetration, and featured visibility).
  */
 export function computePileMetrics(
   world: RAPIER.World,
@@ -445,7 +445,7 @@ export function computePileMetrics(
     allSorted.length > 0 ? allSorted[allSorted.length - 1] : 0;
 
   const maxPenetrationCm = measureMaxPenetrationCm(world, active);
-  const mew = measureMewVisibility(world, records, colliderToPlush);
+  const featured = measureFeaturedVisibility(world, records, colliderToPlush);
 
   return {
     totalCount: records.length,
@@ -467,7 +467,7 @@ export function computePileMetrics(
     touchingTwoOrMoreRatio:
       active.length > 0 ? touchingTwoOrMore / active.length : 0,
     chuteExclusionViolations,
-    mew,
+    featured,
   };
 }
 

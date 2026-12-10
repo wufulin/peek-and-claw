@@ -57,7 +57,7 @@ async function main() {
     );
 
     await page.evaluate(() => {
-      window.__PEEK_CLAW__.setTheme('pokemon');
+      window.__PEEK_CLAW__.setTheme('fluffyland');
       window.__PEEK_CLAW__.setPipVisible(false);
       window.__PEEK_CLAW__.setHudCollapsed({ top: true, bottom: true });
       window.__PEEK_CLAW__.setManualHeadPose(0, 5.0, 54);
@@ -100,14 +100,26 @@ async function main() {
       path: path.join(OUT_DIR, 'p1-head-peek-right.png'),
     });
 
-    // Keyframe 4: Elevated Closer Overview of Pile + Mew Crest + Display Rails
+    // Keyframe 4: Elevated Closer Overview of Pile + Nebula Unicorn Crest + Display Rails
     await page.evaluate(() => window.__PEEK_CLAW__.setManualHeadPose(0, 12.5, 36));
     await page.waitForTimeout(350);
     await page.screenshot({
       path: path.join(OUT_DIR, 'p1-elevated-closeup.png'),
     });
 
-    // Keyframe 5: Tight Macro Chute Close-Up (4cm Acrylic Guard, cobalt rim, PRIZE DROP badge, empty chute)
+    // Keyframe 4B: Macro Plushie PBR Realism & Sleek Metallic Coiled-Cord Claw Close-Up
+    await page.evaluate(() => {
+      window.__PEEK_CLAW__.setClawPosition(0.8, -14.0);
+      window.__PEEK_CLAW__.setManualHeadPose(0.8, 5.5, 50);
+    });
+    await page.waitForTimeout(350);
+    await page.screenshot({
+      path: path.join(OUT_DIR, 'p1-plush-realism-closeup.png'),
+      clip: { x: 320, y: 120, width: 640, height: 500 },
+    });
+    await page.evaluate(() => window.__PEEK_CLAW__.setClawPosition(0, -18.0));
+
+    // Keyframe 5: Tight Macro Chute Close-Up (3.6cm Acrylic Guard, coral rim, PRIZE DROP badge, empty chute)
     await page.evaluate(() => window.__PEEK_CLAW__.setManualHeadPose(-8.0, 7.5, 42));
     await page.waitForTimeout(350);
     await page.screenshot({
@@ -237,10 +249,10 @@ async function main() {
           settledAfterPour &&
           postPourMetrics.chuteExclusionViolations === 0 &&
           postPourMetrics.maxHeightAboveFloorCm <= 11.4 &&
-          postPourMetrics.mew.found &&
-          postPourMetrics.mew.posZ <= -22.0 &&
-          postPourMetrics.mew.unblockedRays >= 2 &&
-          postPourMetrics.mew.occlusionRatio <= 0.6 &&
+          postPourMetrics.featured.found &&
+          postPourMetrics.featured.posZ <= -22.0 &&
+          postPourMetrics.featured.unblockedRays >= 2 &&
+          postPourMetrics.featured.occlusionRatio <= 0.6 &&
           postPourSnap.escapedPlushCount === 0,
         midPourActive: midPourSnap.pouringActive,
         midPourCount: midPourSnap.plushStates.length,
@@ -249,7 +261,7 @@ async function main() {
         postPourTotal: postPourSnap.plushStates.length,
         postPourChuteViolations: postPourMetrics.chuteExclusionViolations,
         postPourMaxHeightCm: Number(postPourMetrics.maxHeightAboveFloorCm.toFixed(2)),
-        postPourMew: postPourMetrics.mew,
+        postPourFeatured: postPourMetrics.featured,
         postPourEscaped: postPourSnap.escapedPlushCount,
       },
       'P1-B05': {

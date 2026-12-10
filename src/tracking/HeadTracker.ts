@@ -13,6 +13,7 @@ export interface HeadTrackerCallbacks {
 }
 
 const AVERAGE_IPD_CM = 6.3;
+const MODEL_LOCAL_URL = '/mediapipe/face_landmarker.task';
 const MODEL_CDN_URL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
@@ -116,32 +117,29 @@ export class HeadTracker {
   private async createLandmarker(
     vision: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>
   ): Promise<FaceLandmarker> {
-    // Try GPU delegate first, gracefully fall back to CPU if WebGL delegate fails
-    try {
-      return await FaceLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath: MODEL_CDN_URL,
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        numFaces: 1,
-        minFaceDetectionConfidence: 0.5,
-        minFacePresenceConfidence: 0.5,
-        minTrackingConfidence: 0.5,
-      });
-    } catch {
-      return await FaceLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath: MODEL_CDN_URL,
-          delegate: 'CPU',
-        },
-        runningMode: 'VIDEO',
-        numFaces: 1,
-        minFaceDetectionConfidence: 0.5,
-        minFacePresenceConfidence: 0.5,
-        minTrackingConfidence: 0.5,
-      });
+    // Prefer locally bundled model (instant load, zero Google CDN stall), fallback to CDN
+    const modelUrls = [MODEL_LOCAL_URL, MODEL_CDN_URL];
+    let lastErr: unknown = null;
+    for (const modelAssetPath of modelUrls) {
+      for (const delegate of ['GPU', 'CPU'] as const) {
+        try {
+          return await FaceLandmarker.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath,
+              delegate,
+            },
+            runningMode: 'VIDEO',
+            numFaces: 1,
+            minFaceDetectionConfidence: 0.5,
+            minFacePresenceConfidence: 0.5,
+            minTrackingConfidence: 0.5,
+          });
+        } catch (err) {
+          lastErr = err;
+        }
+      }
     }
+    throw lastErr ?? new Error('Failed to initialize MediaPipe FaceLandmarker');
   }
 
   private formatError(err: unknown): string {

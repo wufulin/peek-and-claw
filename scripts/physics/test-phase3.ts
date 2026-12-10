@@ -57,7 +57,7 @@ async function main() {
     .filter(
       (c) =>
         c.exposure >= 0.8 &&
-        c.speciesId !== 'snorlax' &&
+        c.speciesId !== 'caramel_capybara' &&
         !(c.com.x < -2.6 && c.com.z > -11.2) &&
         c.com.x >= -7.5 &&
         c.com.x <= 7.5 &&
@@ -158,13 +158,14 @@ async function main() {
         )
         .sort((a, b) => b.topY - a.topY)[0] ?? expSeed[0];
 
-    // Pick a plushie (e.g. Gengar) not supporting the crest to drop cleanly 8 cm onto the crest shoulder
+    // Pick a plushie (e.g. Red Panda or Capybara) not supporting the crest to drop cleanly 8 cm onto the crest shoulder
     const dropRec =
       world
         .getRecordsReadonly()
         .find(
           (r) =>
-            (r.speciesId === 'gengar' || r.speciesId === 'snorlax') &&
+            (r.speciesId === 'blueberry_redpanda' ||
+              r.speciesId === 'caramel_capybara') &&
             r.instanceId !== crest.instanceId
         ) ?? world.getRecordsReadonly()[0];
 
@@ -175,7 +176,7 @@ async function main() {
       initialNeighborPos.set(rec.instanceId, { x: c.x, y: c.y, z: c.z });
     }
 
-    // Reposition dropRec so its lowest point is 8 cm above crest.topY, slightly off-center (+1.1 cm) onto the mound slope
+    // Reposition dropRec so its lowest point is 8 cm above crest.topY, slightly off-center (+0.85 cm) onto the crest shoulder
     const curPos = dropRec.body.translation();
     const curCom = dropRec.body.worldCom();
     const curQ = dropRec.body.rotation();
@@ -189,7 +190,7 @@ async function main() {
     const comOffZ = curCom.z - curPos.z;
     const dropY = Math.min(9.5 - ext.maxY, crest.topY + 8.0 - ext.minY);
     dropRec.body.setTranslation(
-      { x: crest.com.x + 1.1 - comOffX, y: dropY, z: crest.com.z - comOffZ },
+      { x: crest.com.x + 0.85 - comOffX, y: dropY, z: crest.com.z - comOffZ },
       true
     );
     dropRec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -309,7 +310,7 @@ async function main() {
 
   // Perched on top of acrylic chute guard wall: must NEVER false-capture while above floor - 0.6 cm
   world.applyLayout(baseLayout);
-  const perchRec = world.getRecordsReadonly().find((r) => r.speciesId === 'rowlet')!;
+  const perchRec = world.getRecordsReadonly().find((r) => r.speciesId === 'yuzu_duck')!;
   perchRec.body.setTranslation(
     {
       x: guardRightX + 0.15,
@@ -409,8 +410,10 @@ async function main() {
 
   // Also check single-player auto-restock airdrop triggers cleanly when < 24 remain
   world.setAutoRestockEnabled(true);
-  // Capture 18 more cleanly (spaced 0.12s apart) so uncaptured count drops below 24 (60 - 38 = 22 < 24)
-  const extraRecs = world.getRecordsReadonly().slice(20, 38);
+  // Capture enough more cleanly so uncaptured count drops to 22 (< 24 threshold)
+  const totalPlush = world.getRecordsReadonly().length;
+  const needTotalCaptured = Math.max(38, totalPlush - 22);
+  const extraRecs = world.getRecordsReadonly().slice(20, needTotalCaptured);
   for (const rec of extraRecs) {
     const pNow = rec.body.translation();
     const cNow = rec.body.worldCom();

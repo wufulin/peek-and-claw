@@ -57,7 +57,7 @@ export interface ClawStepContacts {
   contactingPlushIds: Set<string>;
 }
 
-// Unscaled visual Catmull-Rom curve points from PokemonThemeCabinet.ts (x outward, y downward)
+// Unscaled visual Catmull-Rom curve points from FluffylandCabinet.ts (x outward, y downward)
 const UNSCALED_CURVE_PTS: ReadonlyArray<[number, number]> = [
   [0.0, -0.02],
   [1.12, -1.05],
@@ -67,23 +67,23 @@ const UNSCALED_CURVE_PTS: ReadonlyArray<[number, number]> = [
 ];
 const UNSCALED_TIP_CENTER: [number, number] = [0.16, -3.95];
 const UNSCALED_TIP_ROT_Z = -0.82;
-const UNSCALED_TIP_RADIUS = 0.18;
-const UNSCALED_TIP_HALF_H = 0.18;
-const UNSCALED_ARM_TUBE_RADIUS = 0.135;
+const UNSCALED_TIP_RADIUS = 0.16;
+const UNSCALED_TIP_HALF_H = 0.17;
+const UNSCALED_ARM_TUBE_RADIUS = 0.105;
 
 /** Prong dynamic body mass (~0.25 of a 2.4-unit common plushie) */
-export const PRONG_BODY_MASS = 0.6;
+export const PRONG_BODY_MASS = 0.56;
 /** Equivalent claw assembly weight for contact-force lowering stop threshold */
-export const CLAW_EQUIV_WEIGHT = 3.2 * 320.0; // 1024 force units
-/** Effective lever arm from hinge pivot to lower rubber tip pad (cm) */
-export const PRONG_TIP_LEVER_ARM_CM = 4.15;
+export const CLAW_EQUIV_WEIGHT = 3.0 * 320.0; // 960 force units
+/** Effective lever arm from hinge pivot to lower rubber tip pad (cm), scaled with CLAW_SCALE */
+export const PRONG_TIP_LEVER_ARM_CM = 3.32 * CLAW_SCALE;
 
 /** Base maximum motor torque at motorMaxForceScale = 1.0, holdRatio = 1.0 (cm-scale units) */
-export const BASE_CLAW_MOTOR_MAX_TORQUE = 2150.0;
-export const CLAW_MOTOR_STIFFNESS = 4800.0;
-export const CLAW_MOTOR_DAMPING = 440.0;
+export const BASE_CLAW_MOTOR_MAX_TORQUE = 1720.0;
+export const CLAW_MOTOR_STIFFNESS = 4200.0;
+export const CLAW_MOTOR_DAMPING = 380.0;
 /** Full vertical distance from hub center to bottom of rubber tip pad at theta = 0 (max reach) */
-export const PRONG_MAX_CLOSED_TIP_REACH = 6.28;
+export const PRONG_MAX_CLOSED_TIP_REACH = 4.92 * CLAW_SCALE;
 
 const SURFACE_CAST_FILTER = makeCollisionGroups(0xffff, CG_PLUSH | CG_STATIC);
 const UP_Y = new THREE.Vector3(0, 1, 0);
@@ -102,8 +102,8 @@ function rotateAroundY(x: number, y: number, z: number, az: number): [number, nu
 
 /**
  * Physical 3-prong UFO catcher mechanism:
- * - KinematicPositionBased Pokeball hub (infinite-inertia anchor driven by gantry + pendulum)
- * - 3 dynamic curved articulated prongs (4 capsule segments + high-friction rubber tip pad)
+ * - KinematicPositionBased mechanical cylindrical hub (infinite-inertia anchor driven by gantry + pendulum)
+ * - 3 dynamic curved articulated prongs (4 capsule segments + high-friction silicone tip pad)
  * - 3 RevoluteImpulseJoints with angle limits [-0.15, +0.70] rad and ForceBased torque-limited motors
  */
 export class ClawRig {
@@ -157,18 +157,18 @@ export class ClawRig {
     this.world = world;
     this.tipFriction = tipFriction;
 
-    // 1) Kinematic Pokeball Hub
+    // 1) Kinematic Mechanical Cylinder Hub
     const hubDesc = RAPIER.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(initialHubPos.x, initialHubPos.y, initialHubPos.z)
       .setRotation(initialHubQuat);
     this.hubBody = world.createRigidBody(hubDesc);
 
-    // Hub collider matches the upper Pokeball bell (y=+0.26, r=0.78*HUB_RADIUS)
+    // Hub collider matches the compact brushed-steel barrel (y=+0.18, r=0.86*HUB_RADIUS)
     // paired with upperNeckUpwardHit stopping so plushies are never depressed >0.4cm
-    // while curved prongs cleanly embrace common plushies, Gengar, and Snorlax at their equator.
-    const hubColRadius = HUB_RADIUS * 0.78;
+    // while curved prongs cleanly embrace common plushies, Red Panda, and Capybara at their equator.
+    const hubColRadius = HUB_RADIUS * 1.0;
     const hubColDesc = RAPIER.ColliderDesc.ball(hubColRadius)
-      .setTranslation(0, 0.26, 0)
+      .setTranslation(0, 0.05, 0)
       .setFriction(0.45)
       .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Average)
       .setRestitution(0.02)
@@ -288,7 +288,7 @@ export class ClawRig {
         }
       }
 
-      // High-friction rubber grip tip pad matching PokemonThemeCabinet.ts:1622-1627
+      // High-friction silicone grip tip pad matching FluffylandCabinet.ts
       const tipPos = rotateAroundY(
         UNSCALED_TIP_CENTER[0] * CLAW_SCALE,
         UNSCALED_TIP_CENTER[1] * CLAW_SCALE,
@@ -529,7 +529,7 @@ export class ClawRig {
       );
       // Inner mechanical stop taper: when closing past -0.015 rad (empty/tiny appendage pinch),
       // gently taper motor torque toward 20% so thin ears/tails are never watermelon-seeded while
-      // real plushies (angle >= 0.02 rad, including slender Mew) still receive 100% closing force.
+      // real plushies (angle >= 0.02 rad, including slender Nebula Unicorn) still receive 100% closing force.
       let prongTorque = this.lastMotorMaxTorque;
       let prongStiff = stiffness;
       let prongTarget = clamped;
@@ -540,7 +540,7 @@ export class ClawRig {
       // Mechanical overload slip-clutch: if a single prong jams into a concave plushie notch
       // (contact force > 1200), yield torque/stiffness for 2 substeps so it releases cleanly
       // instead of firing the rigid body at explosion speeds.
-      if (this.lastProngContactForce[i] > 1200 && clamped < currentAngles[i]) {
+      if (this.lastProngContactForce[i] > 980 && clamped < currentAngles[i]) {
         this.prongClutchCooldown[i] = 2;
       }
       if (this.prongClutchCooldown[i] > 0 && clamped < currentAngles[i]) {
@@ -633,7 +633,7 @@ export class ClawRig {
     const hp = this.hubBody.translation();
     const hr = this.hubBody.rotation();
     const hubHit = this.world.castShape(
-      { x: hp.x, y: hp.y + 0.26, z: hp.z },
+      { x: hp.x, y: hp.y + 0.05, z: hp.z },
       hr,
       { x: 0, y: -1, z: 0 },
       this.hubCastBall,

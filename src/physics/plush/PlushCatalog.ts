@@ -14,7 +14,7 @@ import {
   PLUSH_SCALE,
   PLUSH_SOFT_CCD_PREDICTION,
   SLOPE_HEIGHT,
-  type PokemonSpeciesId,
+  type PlushSpeciesId,
 } from '../PhysicsConfig';
 
 export type PlushColliderPrimitive =
@@ -48,12 +48,12 @@ export type PlushColliderPrimitive =
     };
 
 export interface PlushSpeciesPhysicsSpec {
-  speciesId: PokemonSpeciesId;
+  speciesId: PlushSpeciesId;
   nameCn: string;
   rarity: 'common' | 'rare' | 'legendary';
   /** Relative species size multiplier applied on top of global PLUSH_SCALE */
   baseScale: number;
-  /** Physical mass in arcade units (grams / 100, e.g. Pikachu 240g -> 2.4) */
+  /** Physical mass in arcade units (grams / 100, e.g. Honey Bear 240g -> 2.4) */
   mass: number;
   /** Unscaled approximate waist height (local +Y) */
   waistHeight: number;
@@ -61,7 +61,7 @@ export interface PlushSpeciesPhysicsSpec {
   crownHeight: number;
   /** Unscaled effective body radius */
   bodyRadius: number;
-  /** Unscaled approximate head center (for visibility raychecks like Mew) */
+  /** Unscaled approximate head center (for visibility raychecks like Nebula Unicorn) */
   headCenter: [number, number, number];
   /** Compound collider primitives in unscaled species local space */
   colliders: PlushColliderPrimitive[];
@@ -133,375 +133,310 @@ export function estimatePrimitiveVolume(
   }
 }
 
-export const PLUSH_CATALOG: Record<PokemonSpeciesId, PlushSpeciesPhysicsSpec> = {
-  pikachu: {
-    speciesId: 'pikachu',
-    nameCn: '皮卡丘',
+export const PLUSH_CATALOG: Record<PlushSpeciesId, PlushSpeciesPhysicsSpec> = {
+  honey_bear: {
+    speciesId: 'honey_bear',
+    nameCn: '蜂蜜小熊',
     rarity: 'common',
-    baseScale: 1.04,
+    baseScale: 1.02,
     mass: 2.4,
-    waistHeight: 1.6,
-    crownHeight: 4.35,
-    bodyRadius: 1.5,
-    headCenter: [0, 3.04, 0.14],
+    waistHeight: 1.5,
+    crownHeight: 4.18,
+    bodyRadius: 1.42,
+    headCenter: [0, 2.94, 0.08],
     colliders: [
-      { kind: 'ellipsoid', pos: [0, 1.46, 0.0], radii: [1.5, 1.52, 1.4] },
-      { kind: 'ellipsoid', pos: [0, 3.02, 0.16], radii: [1.43, 1.31, 1.35] },
-      {
-        kind: 'capsule',
-        pos: [-1.18, 4.74, 0.1],
-        halfHeight: 0.76,
-        radius: 0.34,
-        rotEuler: [0.08, 0, 0.48],
-      },
-      {
-        kind: 'capsule',
-        pos: [1.18, 4.74, 0.1],
-        halfHeight: 0.76,
-        radius: 0.34,
-        rotEuler: [0.08, 0, -0.48],
-      },
-      {
-        kind: 'capsule',
-        pos: [1.14, 2.28, -1.56],
-        halfHeight: 0.96,
-        radius: 0.38,
-        rotEuler: [0, 0.44, -0.34],
-      },
-      { kind: 'ball', pos: [-1.16, 1.78, 0.7], radius: 0.36 },
-      { kind: 'ball', pos: [1.16, 1.78, 0.7], radius: 0.36 },
-      { kind: 'ball', pos: [-0.82, 0.38, 0.96], radius: 0.48 },
-      { kind: 'ball', pos: [0.82, 0.38, 0.96], radius: 0.48 },
+      { kind: 'ellipsoid', pos: [0, 1.38, 0.0], radii: [1.46, 1.42, 1.36] },
+      { kind: 'ellipsoid', pos: [0, 2.94, 0.12], radii: [1.36, 1.24, 1.3] },
+      { kind: 'ball', pos: [0, 2.74, 1.1], radius: 0.52 },
+      { kind: 'ball', pos: [-0.96, 3.88, -0.02], radius: 0.44 },
+      { kind: 'ball', pos: [0.96, 3.88, -0.02], radius: 0.44 },
+      { kind: 'ball', pos: [-1.18, 1.64, 0.62], radius: 0.42 },
+      { kind: 'ball', pos: [1.18, 1.64, 0.62], radius: 0.42 },
+      { kind: 'ball', pos: [-0.78, 0.44, 0.94], radius: 0.48 },
+      { kind: 'ball', pos: [0.78, 0.44, 0.94], radius: 0.48 },
+      { kind: 'ball', pos: [0, 0.78, -1.3], radius: 0.3 },
     ],
   },
-  eevee: {
-    speciesId: 'eevee',
-    nameCn: '伊布',
+  cream_bunny: {
+    speciesId: 'cream_bunny',
+    nameCn: '奶油垂耳兔',
     rarity: 'common',
     baseScale: 1.02,
-    mass: 2.6,
-    waistHeight: 1.6,
-    crownHeight: 4.38,
-    bodyRadius: 1.46,
-    headCenter: [0, 3.16, 0.22],
+    mass: 2.3,
+    waistHeight: 1.48,
+    crownHeight: 4.1,
+    bodyRadius: 1.4,
+    headCenter: [0, 2.9, 0.1],
     colliders: [
-      { kind: 'ellipsoid', pos: [0, 1.38, -0.04], radii: [1.32, 1.34, 1.42] },
-      { kind: 'ball', pos: [0, 2.16, 0.24], radius: 1.26 },
-      { kind: 'ellipsoid', pos: [0, 3.18, 0.22], radii: [1.34, 1.24, 1.26] },
+      { kind: 'ellipsoid', pos: [0, 1.36, 0.0], radii: [1.4, 1.38, 1.34] },
+      { kind: 'ellipsoid', pos: [0, 2.9, 0.1], radii: [1.28, 1.2, 1.22] },
       {
         kind: 'capsule',
-        pos: [-1.26, 4.86, 0.14],
-        halfHeight: 0.84,
-        radius: 0.48,
-        rotEuler: [0, 0.16, 0.48],
+        pos: [-1.24, 2.58, 0.04],
+        halfHeight: 0.58,
+        radius: 0.36,
+        rotEuler: [0.14, -0.16, -0.24],
       },
       {
         kind: 'capsule',
-        pos: [1.26, 4.86, 0.14],
-        halfHeight: 0.84,
-        radius: 0.48,
-        rotEuler: [0, -0.16, -0.48],
+        pos: [1.24, 2.58, 0.04],
+        halfHeight: 0.58,
+        radius: 0.36,
+        rotEuler: [0.14, 0.16, 0.24],
       },
-      {
-        kind: 'capsule',
-        pos: [1.62, 2.18, -0.96],
-        halfHeight: 0.82,
-        radius: 0.68,
-        rotEuler: [-0.18, 0.24, -0.58],
-      },
-      { kind: 'ball', pos: [-0.78, 0.45, 0.94], radius: 0.36 },
-      { kind: 'ball', pos: [0.78, 0.45, 0.94], radius: 0.36 },
+      { kind: 'ball', pos: [-1.1, 1.62, 0.62], radius: 0.36 },
+      { kind: 'ball', pos: [1.1, 1.62, 0.62], radius: 0.36 },
+      { kind: 'ball', pos: [-0.72, 0.4, 0.94], radius: 0.46 },
+      { kind: 'ball', pos: [0.72, 0.4, 0.94], radius: 0.46 },
+      { kind: 'ball', pos: [0, 0.84, -1.34], radius: 0.44 },
     ],
   },
-  rowlet: {
-    speciesId: 'rowlet',
-    nameCn: '木木枭',
+  peach_shiba: {
+    speciesId: 'peach_shiba',
+    nameCn: '蜜桃柴犬',
     rarity: 'common',
-    baseScale: 1.02,
-    mass: 2.8,
-    waistHeight: 1.82,
-    crownHeight: 3.6,
-    bodyRadius: 1.76,
-    headCenter: [0, 2.38, 0.4],
+    baseScale: 1.0,
+    mass: 2.5,
+    waistHeight: 1.5,
+    crownHeight: 4.3,
+    bodyRadius: 1.4,
+    headCenter: [0, 2.94, 0.12],
     colliders: [
-      { kind: 'ellipsoid', pos: [0, 1.84, 0.08], radii: [1.86, 1.79, 1.84] },
+      { kind: 'ellipsoid', pos: [0, 1.36, -0.02], radii: [1.38, 1.38, 1.36] },
+      { kind: 'ellipsoid', pos: [0, 2.94, 0.14], radii: [1.36, 1.22, 1.28] },
+      { kind: 'ball', pos: [0, 2.74, 1.16], radius: 0.52 },
       {
         kind: 'capsule',
-        pos: [0, 2.22, 1.18],
-        halfHeight: 0.56,
-        radius: 0.66,
-        rotEuler: [0, 0, Math.PI * 0.5],
-      },
-      { kind: 'ball', pos: [0, 1.56, 1.48], radius: 0.44 },
-      {
-        kind: 'capsule',
-        pos: [-1.66, 1.78, -0.05],
-        halfHeight: 0.44,
-        radius: 0.5,
-        rotEuler: [0, 0, 0.18],
+        pos: [-0.88, 3.92, 0.08],
+        halfHeight: 0.26,
+        radius: 0.34,
+        rotEuler: [0.08, 0, 0.34],
       },
       {
         kind: 'capsule',
-        pos: [1.66, 1.78, -0.05],
-        halfHeight: 0.44,
-        radius: 0.5,
-        rotEuler: [0, 0, -0.18],
+        pos: [0.88, 3.92, 0.08],
+        halfHeight: 0.26,
+        radius: 0.34,
+        rotEuler: [0.08, 0, -0.34],
       },
-      { kind: 'ball', pos: [-0.62, 0.32, 0.62], radius: 0.36 },
-      { kind: 'ball', pos: [0.62, 0.32, 0.62], radius: 0.36 },
+      { kind: 'ball', pos: [-1.1, 1.62, 0.62], radius: 0.36 },
+      { kind: 'ball', pos: [1.1, 1.62, 0.62], radius: 0.36 },
+      { kind: 'ball', pos: [-0.76, 0.4, 0.94], radius: 0.46 },
+      { kind: 'ball', pos: [0.76, 0.4, 0.94], radius: 0.46 },
+      { kind: 'ball', pos: [0, 1.3, -1.4], radius: 0.52 },
     ],
   },
-  cyndaquil: {
-    speciesId: 'cyndaquil',
-    nameCn: '火球鼠',
+  berry_cat: {
+    speciesId: 'berry_cat',
+    nameCn: '草莓三花猫',
+    rarity: 'common',
+    baseScale: 1.0,
+    mass: 2.2,
+    waistHeight: 1.46,
+    crownHeight: 4.26,
+    bodyRadius: 1.36,
+    headCenter: [0, 2.9, 0.1],
+    colliders: [
+      { kind: 'ellipsoid', pos: [0, 1.34, 0.0], radii: [1.34, 1.34, 1.28] },
+      { kind: 'ellipsoid', pos: [0, 2.9, 0.1], radii: [1.32, 1.2, 1.22] },
+      {
+        kind: 'capsule',
+        pos: [-0.86, 3.88, 0.08],
+        halfHeight: 0.24,
+        radius: 0.32,
+        rotEuler: [0.06, 0, 0.3],
+      },
+      {
+        kind: 'capsule',
+        pos: [0.86, 3.88, 0.08],
+        halfHeight: 0.24,
+        radius: 0.32,
+        rotEuler: [0.06, 0, -0.3],
+      },
+      { kind: 'ball', pos: [-1.06, 1.58, 0.6], radius: 0.34 },
+      { kind: 'ball', pos: [1.06, 1.58, 0.6], radius: 0.34 },
+      { kind: 'ball', pos: [-0.72, 0.4, 0.9], radius: 0.44 },
+      { kind: 'ball', pos: [0.72, 0.4, 0.9], radius: 0.44 },
+      {
+        kind: 'capsule',
+        pos: [0.94, 1.62, -1.2],
+        halfHeight: 0.64,
+        radius: 0.3,
+        rotEuler: [0.38, 0.28, -0.32],
+      },
+      { kind: 'ball', pos: [0.64, 0.92, -1.42], radius: 0.3 },
+    ],
+  },
+  seasalt_penguin: {
+    speciesId: 'seasalt_penguin',
+    nameCn: '海盐企鹅',
     rarity: 'common',
     baseScale: 1.0,
     mass: 2.35,
-    waistHeight: 1.56,
+    waistHeight: 1.66,
     crownHeight: 4.1,
-    bodyRadius: 1.44,
-    headCenter: [0, 2.94, 0.35],
+    bodyRadius: 1.5,
+    headCenter: [0, 2.98, 0.06],
     colliders: [
-      { kind: 'ellipsoid', pos: [0, 1.48, -0.08], radii: [1.38, 1.44, 1.48] },
-      { kind: 'ball', pos: [0, 2.96, 0.24], radius: 1.16 },
+      { kind: 'ellipsoid', pos: [0, 1.72, 0.0], radii: [1.54, 1.74, 1.44] },
+      { kind: 'ellipsoid', pos: [0, 2.98, 0.06], radii: [1.22, 1.12, 1.14] },
+      { kind: 'ball', pos: [0, 2.86, 1.22], radius: 0.34 },
       {
         kind: 'capsule',
-        pos: [0, 2.94, 1.66],
-        halfHeight: 0.52,
-        radius: 0.48,
-        rotEuler: [Math.PI * 0.5 - 0.14, 0, 0],
+        pos: [-1.42, 1.66, 0.14],
+        halfHeight: 0.36,
+        radius: 0.3,
+        rotEuler: [0.08, -0.18, -0.34],
       },
-      { kind: 'ball', pos: [-0.88, 3.63, -1.15], radius: 0.87 },
-      { kind: 'ball', pos: [0.88, 3.63, -1.15], radius: 0.87 },
-      { kind: 'ball', pos: [0, 4.26, -1.17], radius: 0.94 },
-      { kind: 'ball', pos: [-1.14, 1.72, 0.72], radius: 0.34 },
-      { kind: 'ball', pos: [1.14, 1.72, 0.72], radius: 0.34 },
-      { kind: 'ball', pos: [-0.78, 0.38, 0.88], radius: 0.42 },
-      { kind: 'ball', pos: [0.78, 0.38, 0.88], radius: 0.42 },
+      {
+        kind: 'capsule',
+        pos: [1.42, 1.66, 0.14],
+        halfHeight: 0.36,
+        radius: 0.3,
+        rotEuler: [0.08, 0.18, 0.34],
+      },
+      { kind: 'ball', pos: [-0.68, 0.3, 0.82], radius: 0.44 },
+      { kind: 'ball', pos: [0.68, 0.3, 0.82], radius: 0.44 },
+      { kind: 'ball', pos: [0, 0.64, -1.38], radius: 0.32 },
     ],
   },
-  oshawott: {
-    speciesId: 'oshawott',
-    nameCn: '水水獭',
+  yuzu_duck: {
+    speciesId: 'yuzu_duck',
+    nameCn: '柚子小鸭',
     rarity: 'common',
-    baseScale: 1.02,
-    mass: 2.45,
-    waistHeight: 1.52,
-    crownHeight: 4.35,
-    bodyRadius: 1.42,
+    baseScale: 1.0,
+    mass: 2.15,
+    waistHeight: 1.5,
+    crownHeight: 4.24,
+    bodyRadius: 1.48,
+    headCenter: [0, 2.82, 0.1],
+    colliders: [
+      { kind: 'ellipsoid', pos: [0, 1.36, -0.04], radii: [1.54, 1.42, 1.52] },
+      { kind: 'ellipsoid', pos: [0, 2.82, 0.1], radii: [1.26, 1.16, 1.2] },
+      { kind: 'ball', pos: [0.06, 3.96, 0.1], radius: 0.32 },
+      { kind: 'ball', pos: [0, 2.74, 1.32], radius: 0.46 },
+      { kind: 'ball', pos: [-1.42, 1.48, 0.04], radius: 0.44 },
+      { kind: 'ball', pos: [1.42, 1.48, 0.04], radius: 0.44 },
+      { kind: 'ball', pos: [-0.72, 0.28, 0.88], radius: 0.46 },
+      { kind: 'ball', pos: [0.72, 0.28, 0.88], radius: 0.46 },
+      { kind: 'ball', pos: [0, 0.96, -1.52], radius: 0.36 },
+    ],
+  },
+  blueberry_redpanda: {
+    speciesId: 'blueberry_redpanda',
+    nameCn: '蓝莓小熊猫',
+    rarity: 'rare',
+    baseScale: 1.04,
+    mass: 3.35,
+    waistHeight: 1.66,
+    crownHeight: 4.5,
+    bodyRadius: 1.62,
     headCenter: [0, 3.08, 0.12],
     colliders: [
-      { kind: 'ellipsoid', pos: [0, 1.42, 0.04], radii: [1.38, 1.42, 1.4] },
-      { kind: 'ellipsoid', pos: [0, 3.08, 0.12], radii: [1.44, 1.3, 1.34] },
-      { kind: 'ball', pos: [-1.12, 3.82, 0.06], radius: 0.44 },
-      { kind: 'ball', pos: [1.12, 3.82, 0.06], radius: 0.44 },
-      { kind: 'ball', pos: [-1.2, 1.78, 0.65], radius: 0.34 },
-      { kind: 'ball', pos: [1.2, 1.78, 0.65], radius: 0.34 },
-      {
-        kind: 'cuboid',
-        pos: [0, 0.65, -1.42],
-        halfExtents: [0.36, 0.2, 0.72],
-        rotEuler: [0.2, 0, 0],
-      },
-      { kind: 'ball', pos: [-0.76, 0.38, 0.88], radius: 0.44 },
-      { kind: 'ball', pos: [0.76, 0.38, 0.88], radius: 0.44 },
-    ],
-  },
-  piplup: {
-    speciesId: 'piplup',
-    nameCn: '波加曼',
-    rarity: 'common',
-    baseScale: 1.02,
-    mass: 2.4,
-    waistHeight: 1.52,
-    crownHeight: 4.4,
-    bodyRadius: 1.42,
-    headCenter: [0, 3.16, 0.12],
-    colliders: [
-      { kind: 'ellipsoid', pos: [0, 1.44, 0.02], radii: [1.38, 1.42, 1.36] },
-      { kind: 'ball', pos: [0, 3.16, 0.12], radius: 1.32 },
-      { kind: 'ball', pos: [0, 2.9, 1.54], radius: 0.36 },
+      { kind: 'ellipsoid', pos: [0, 1.48, 0.0], radii: [1.54, 1.5, 1.44] },
+      { kind: 'ellipsoid', pos: [0, 3.08, 0.12], radii: [1.5, 1.28, 1.34] },
+      { kind: 'ball', pos: [0, 2.86, 1.16], radius: 0.54 },
+      { kind: 'ball', pos: [-1.04, 4.02, 0.04], radius: 0.48 },
+      { kind: 'ball', pos: [1.04, 4.02, 0.04], radius: 0.48 },
+      { kind: 'ball', pos: [-1.28, 1.76, 0.68], radius: 0.42 },
+      { kind: 'ball', pos: [1.28, 1.76, 0.68], radius: 0.42 },
+      { kind: 'ball', pos: [-0.86, 0.44, 1.04], radius: 0.52 },
+      { kind: 'ball', pos: [0.86, 0.44, 1.04], radius: 0.52 },
       {
         kind: 'capsule',
-        pos: [-1.36, 1.56, 0.36],
-        halfHeight: 0.46,
-        radius: 0.38,
-        rotEuler: [0, 0.38, 0.28],
+        pos: [1.14, 1.26, -1.4],
+        halfHeight: 0.88,
+        radius: 0.46,
+        rotEuler: [0.35, -0.42, -1.02],
       },
-      {
-        kind: 'capsule',
-        pos: [1.36, 1.56, 0.36],
-        halfHeight: 0.46,
-        radius: 0.38,
-        rotEuler: [0, -0.38, -0.28],
-      },
-      { kind: 'ball', pos: [-0.72, 0.36, 0.86], radius: 0.44 },
-      { kind: 'ball', pos: [0.72, 0.36, 0.86], radius: 0.44 },
     ],
   },
-  gengar: {
-    speciesId: 'gengar',
-    nameCn: '耿鬼',
+  caramel_capybara: {
+    speciesId: 'caramel_capybara',
+    nameCn: '焦糖水豚',
     rarity: 'rare',
-    baseScale: 0.94,
-    mass: 3.6,
-    waistHeight: 1.98,
-    crownHeight: 4.15,
-    bodyRadius: 1.98,
-    headCenter: [0, 2.55, 0.25],
+    baseScale: 1.08,
+    mass: 3.9,
+    waistHeight: 1.82,
+    crownHeight: 4.92,
+    bodyRadius: 1.94,
+    headCenter: [0, 3.16, 0.36],
     colliders: [
-      { kind: 'ellipsoid', pos: [0, 2.02, 0.02], radii: [2.1, 1.92, 1.9] },
-      { kind: 'ball', pos: [0, 3.96, -0.04], radius: 0.48 },
-      {
-        kind: 'capsule',
-        pos: [0, 3.04, -1.4],
-        halfHeight: 0.72,
-        radius: 0.44,
-        rotEuler: [-0.55, 0, 0],
-      },
-      {
-        kind: 'capsule',
-        pos: [-1.46, 3.74, 0.05],
-        halfHeight: 0.56,
-        radius: 0.44,
-        rotEuler: [0, 0, 0.45],
-      },
-      {
-        kind: 'capsule',
-        pos: [1.46, 3.74, 0.05],
-        halfHeight: 0.56,
-        radius: 0.44,
-        rotEuler: [0, 0, -0.45],
-      },
-      {
-        kind: 'capsule',
-        pos: [-1.88, 1.96, 0.78],
-        halfHeight: 0.42,
-        radius: 0.38,
-        rotEuler: [-0.82, 0, -0.42],
-      },
-      {
-        kind: 'capsule',
-        pos: [1.88, 1.96, 0.78],
-        halfHeight: 0.42,
-        radius: 0.38,
-        rotEuler: [-0.82, 0, 0.42],
-      },
-      { kind: 'ball', pos: [-0.98, 0.52, 0.85], radius: 0.56 },
-      { kind: 'ball', pos: [0.98, 0.52, 0.85], radius: 0.56 },
+      { kind: 'ellipsoid', pos: [0, 1.66, -0.06], radii: [2.04, 1.8, 1.98] },
+      { kind: 'ellipsoid', pos: [0, 3.16, 0.36], radii: [1.42, 1.18, 1.5] },
+      { kind: 'ellipsoid', pos: [0, 3.02, 1.44], radii: [0.88, 0.68, 0.72] },
+      { kind: 'ball', pos: [0, 4.44, 0.38], radius: 0.5 },
+      { kind: 'ball', pos: [-1.56, 1.76, 0.88], radius: 0.46 },
+      { kind: 'ball', pos: [1.56, 1.76, 0.88], radius: 0.46 },
+      { kind: 'ball', pos: [-1.08, 0.5, 1.24], radius: 0.58 },
+      { kind: 'ball', pos: [1.08, 0.5, 1.24], radius: 0.58 },
     ],
   },
-  snorlax: {
-    speciesId: 'snorlax',
-    nameCn: '卡比兽',
-    rarity: 'rare',
-    baseScale: 0.86,
-    mass: 5.2,
-    waistHeight: 2.08,
-    crownHeight: 5.1,
-    bodyRadius: 2.18,
-    headCenter: [0, 3.82, 0.14],
-    colliders: [
-      { kind: 'ellipsoid', pos: [0, 2.02, 0], radii: [2.38, 2.04, 2.08] },
-      { kind: 'ellipsoid', pos: [0, 3.82, 0.14], radii: [1.56, 1.34, 1.36] },
-      { kind: 'ball', pos: [-1.05, 4.92, 0.08], radius: 0.44 },
-      { kind: 'ball', pos: [1.05, 4.92, 0.08], radius: 0.44 },
-      {
-        kind: 'capsule',
-        pos: [-2.15, 2.55, 0.65],
-        halfHeight: 0.54,
-        radius: 0.55,
-        rotEuler: [-0.5, 0, -0.55],
-      },
-      {
-        kind: 'capsule',
-        pos: [2.15, 2.55, 0.65],
-        halfHeight: 0.54,
-        radius: 0.55,
-        rotEuler: [-0.5, 0, 0.55],
-      },
-      { kind: 'ball', pos: [-1.38, 0.82, 1.72], radius: 0.82 },
-      { kind: 'ball', pos: [1.38, 0.82, 1.72], radius: 0.82 },
-    ],
-  },
-  mew: {
-    speciesId: 'mew',
-    nameCn: '梦幻',
+  nebula_unicorn: {
+    speciesId: 'nebula_unicorn',
+    nameCn: '星云独角兽',
     rarity: 'legendary',
-    baseScale: 1.0,
-    mass: 1.8,
-    waistHeight: 1.78,
-    crownHeight: 4.35,
-    bodyRadius: 1.24,
-    headCenter: [0, 3.24, 0.16],
+    baseScale: 1.02,
+    mass: 3.95,
+    waistHeight: 1.52,
+    crownHeight: 4.65,
+    bodyRadius: 1.36,
+    headCenter: [0, 2.94, 0.14],
     colliders: [
-      { kind: 'ellipsoid', pos: [0, 1.76, 0.02], radii: [1.06, 1.3, 1.02] },
-      { kind: 'ellipsoid', pos: [0, 3.22, 0.2], radii: [1.3, 1.16, 1.2] },
-      { kind: 'ball', pos: [-0.84, 4.18, 0.08], radius: 0.42 },
-      { kind: 'ball', pos: [0.84, 4.18, 0.08], radius: 0.42 },
+      { kind: 'ellipsoid', pos: [0, 1.38, 0.0], radii: [1.32, 1.38, 1.28] },
+      { kind: 'ellipsoid', pos: [0, 2.94, 0.14], radii: [1.24, 1.16, 1.24] },
+      { kind: 'ball', pos: [0, 2.74, 1.12], radius: 0.52 },
       {
         kind: 'capsule',
-        pos: [-0.92, 0.82, 0.66],
-        halfHeight: 0.6,
-        radius: 0.5,
-        rotEuler: [0.35, -0.32, 0.25],
+        pos: [0, 4.18, 0.56],
+        halfHeight: 0.32,
+        radius: 0.2,
+        rotEuler: [0.28, 0, 0],
       },
+      { kind: 'ball', pos: [-0.84, 3.92, 0.08], radius: 0.36 },
+      { kind: 'ball', pos: [0.84, 3.92, 0.08], radius: 0.36 },
       {
         kind: 'capsule',
-        pos: [0.92, 0.82, 0.66],
-        halfHeight: 0.6,
-        radius: 0.5,
-        rotEuler: [0.35, 0.32, -0.25],
+        pos: [0.04, 3.04, -0.88],
+        halfHeight: 0.72,
+        radius: 0.4,
+        rotEuler: [0.18, 0, 0],
       },
+      { kind: 'ball', pos: [-1.18, 1.92, -0.58], radius: 0.4 },
+      { kind: 'ball', pos: [1.18, 1.92, -0.58], radius: 0.4 },
+      { kind: 'ball', pos: [-1.04, 1.64, 0.58], radius: 0.34 },
+      { kind: 'ball', pos: [1.04, 1.64, 0.58], radius: 0.34 },
+      { kind: 'ball', pos: [-0.72, 0.4, 0.92], radius: 0.46 },
+      { kind: 'ball', pos: [0.72, 0.4, 0.92], radius: 0.46 },
       {
         kind: 'capsule',
-        pos: [0.95, 1.48, -1.38],
-        halfHeight: 0.68,
-        radius: 0.24,
-        rotEuler: [-0.65, 0.35, -0.82],
+        pos: [0.64, 1.36, -1.32],
+        halfHeight: 0.64,
+        radius: 0.38,
+        rotEuler: [-0.24, 0.4, -0.66],
       },
-      {
-        kind: 'capsule',
-        pos: [1.85, 2.85, -1.2],
-        halfHeight: 0.8,
-        radius: 0.24,
-        rotEuler: [0.22, 0.15, -0.35],
-      },
-      {
-        kind: 'capsule',
-        pos: [1.62, 4.28, -0.38],
-        halfHeight: 0.68,
-        radius: 0.24,
-        rotEuler: [0.65, 0.12, 0.25],
-      },
-      { kind: 'ball', pos: [2.14, 4.95, 0.34], radius: 0.44 },
     ],
   },
 };
 
-export const SPECIES_ORDER: PokemonSpeciesId[] = [
-  'pikachu',
-  'eevee',
-  'rowlet',
-  'cyndaquil',
-  'oshawott',
-  'piplup',
-  'gengar',
-  'snorlax',
-  'mew',
+export const SPECIES_ORDER: PlushSpeciesId[] = [
+  'honey_bear',
+  'cream_bunny',
+  'peach_shiba',
+  'berry_cat',
+  'seasalt_penguin',
+  'yuzu_duck',
+  'blueberry_redpanda',
+  'caramel_capybara',
+  'nebula_unicorn',
 ];
 
-export function getEffectivePlushScale(speciesId: PokemonSpeciesId): number {
+export function getEffectivePlushScale(speciesId: PlushSpeciesId): number {
   return PLUSH_CATALOG[speciesId].baseScale * PLUSH_SCALE;
 }
 
-/**
- * Returns the volume-weighted local center of the compound collider in scaled world units.
- * Used when spawning plushies at a desired COM position with arbitrary 3D orientation so
- * extremities never intersect walls or floor on creation.
- */
 export function getScaledLocalCenter(
-  speciesId: PokemonSpeciesId
+  speciesId: PlushSpeciesId
 ): [number, number, number] {
   const spec = PLUSH_CATALOG[speciesId];
   const scale = getEffectivePlushScale(speciesId);
@@ -520,10 +455,10 @@ export function getScaledLocalCenter(
   return [wx / totalV, wy / totalV, wz / totalV];
 }
 
-const speciesColliderDescCache = new Map<PokemonSpeciesId, RAPIER.ColliderDesc[]>();
+const speciesColliderDescCache = new Map<PlushSpeciesId, RAPIER.ColliderDesc[]>();
 
 function getOrBuildSpeciesColliderDescs(
-  speciesId: PokemonSpeciesId
+  speciesId: PlushSpeciesId
 ): RAPIER.ColliderDesc[] {
   const cached = speciesColliderDescCache.get(speciesId);
   if (cached) return cached;
@@ -557,7 +492,7 @@ function getOrBuildSpeciesColliderDescs(
         prim.radii[0] * scale,
         prim.radii[1] * scale,
         prim.radii[2] * scale,
-        24
+        16
       );
       desc = RAPIER.ColliderDesc.convexHull(pts);
       if (!desc) {
@@ -606,7 +541,7 @@ function getOrBuildSpeciesColliderDescs(
 
 export function createPlushRigidBody(
   world: RAPIER.World,
-  speciesId: PokemonSpeciesId,
+  speciesId: PlushSpeciesId,
   pos: [number, number, number],
   quat: { x: number; y: number; z: number; w: number } = { x: 0, y: 0, z: 0, w: 1 }
 ): { body: RAPIER.RigidBody; colliders: RAPIER.Collider[] } {
@@ -629,9 +564,6 @@ export function createPlushRigidBody(
   return { body, colliders: created };
 }
 
-/**
- * Deterministic FNV-1a 32-bit hash helper (used for catalogHash and layoutHash).
- */
 export function fnv1aHex(input: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < input.length; i++) {
@@ -643,7 +575,7 @@ export function fnv1aHex(input: string): string {
 
 export const CATALOG_HASH = fnv1aHex(
   JSON.stringify({
-    v: 1,
+    v: 2,
     PLUSH_SCALE,
     CABINET_HALF_W,
     CABINET_DEPTH,
