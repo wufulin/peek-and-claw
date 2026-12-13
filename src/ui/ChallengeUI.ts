@@ -6,6 +6,8 @@ import { getLocale, t } from '../i18n';
 import { plushText } from '../i18n/plush';
 import { FLUFFYLAND_CAST } from '../scene/FluffylandPlushies';
 
+declare const __CARD_REVISION__: string;
+
 function goal(game: Challenge, result: boolean): string {
   if (game.kind === 'race') {
     return t(result ? 'shareScore' : 'challengeRace', { count: game.score, sec: game.seconds });
@@ -147,7 +149,7 @@ export class ChallengeUI {
 
   // Prepare the PNG while the result is visible, before a user gesture invokes Web Share.
   prepare(game: Challenge, caught: string[] = []) {
-    const url = challengeUrl(new URL(location.href), game, getLocale()).href;
+    const url = challengeUrl(new URL(location.href), game, getLocale(), __CARD_REVISION__).href;
     const title = goal(game, true);
     const invite = t('shareInvite');
     const text = `Fluffyland · ${title} ${invite}`;

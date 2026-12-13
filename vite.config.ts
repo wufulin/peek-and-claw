@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import type http from 'node:http';
 import path from 'node:path';
@@ -94,28 +95,26 @@ function resolvePublicSiteUrl(): string {
   return '';
 }
 
-/**
- * Rewrites relative OG / Twitter image paths into absolute HTTPS URLs during
- * production builds when a deployment URL is available (Vercel, Cloudflare Pages,
- * or explicit VITE_SITE_URL) so X / Discord / Slack link previews always unfurl.
- */
-function siteMetadataPlugin() {
+// Cards and their images can be cached independently by social platforms.
+function siteMetadataPlugin(): Plugin {
   const siteUrl = resolvePublicSiteUrl();
+  const source = fs.readFileSync(new URL('./public/og-preview.png', import.meta.url));
+  const revision = createHash('sha256').update(source).digest('hex').slice(0, 12);
+  const fileName = `assets/og-preview-${revision}.png`;
   return {
     name: 'peek-claw-site-metadata',
-    transformIndexHtml(html: string) {
-      if (!siteUrl) return html;
-      const absImage = `${siteUrl}/og-preview.png`;
-      let out = html
-        .replace(
-          /<meta property="og:image" content="\/og-preview\.png" \/>/,
-          `<meta property="og:url" content="${siteUrl}/" />\n    <meta property="og:image" content="${absImage}" />`
-        )
-        .replace(
-          /<meta name="twitter:image" content="\/og-preview\.png" \/>/,
-          `<meta name="twitter:image" content="${absImage}" />`
-        );
-      return out;
+    config() {
+      return { define: { __CARD_REVISION__: JSON.stringify(revision) } };
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName, source });
+    },
+    transformIndexHtml(html, ctx) {
+      if (ctx.server) return html;
+      return {
+        html: html.replaceAll('content="/og-preview.png"', `content="${siteUrl}/${fileName}"`),
+        tags: siteUrl ? [{ tag: 'meta', attrs: { property: 'og:url', content: `${siteUrl}/` } }] : [],
+      };
     },
   };
 }
