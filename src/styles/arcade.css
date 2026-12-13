@@ -191,7 +191,7 @@
   gap: 7px;
   padding: 12px;
 }
-.arcade-menu, .collection-dialog, .challenge-dialog {
+.arcade-menu, .modal-dialog, .challenge-dialog {
   border: 2px solid #fffdf1;
   border-radius: 20px;
   background: linear-gradient(150deg, #fffaf0, #ffe3d3);
@@ -209,7 +209,7 @@
   min-height: 36px;
   padding: 7px 4px;
 }
-.arcade-menu :is(button, a, select), .collection-dialog button, .challenge-dialog :is(button, a) {
+.arcade-menu :is(button, a, select), .modal-dialog button, .challenge-dialog :is(button, a) {
   border: 1px solid #f0bcac;
   border-radius: 12px;
   background: #fffcf6;
@@ -217,8 +217,8 @@
   font: inherit;
   cursor: pointer;
 }
-:is(.arcade-menu, .collection-dialog) :is(button:enabled, a, select):hover {
-  background: #ffefe3;
+:is(.arcade-menu, .modal-dialog) :is(button:enabled, a, select):hover {
+  background-color: #ffefe3;
   border-color: #eb7282;
 }
 .arcade-menu .active, .arcade-menu .active:hover {
@@ -227,7 +227,7 @@
   border-color: #df385d;
   box-shadow: 0 2px #b4244c;
 }
-.arcade-menu select { text-align: center; }
+.arcade-menu select { text-align: center; text-align-last: center; }
 .arcade-menu button:disabled { opacity: .52; cursor: default; }
 .arcade-menu .metric-pill {
   font-size: 11px;
@@ -248,19 +248,9 @@
   font: 500 11px/1.5 system-ui, sans-serif;
 }
 
-/* Collection shares the menu shell and buttons. Keep the close action in view. */
-#collection-modal { padding: 12px; }
-.collection-dialog {
-  max-width: 610px;
-  max-height: calc(100dvh - 28px);
-  padding: clamp(10px, 3vw, 18px);
-  gap: 12px;
-}
-.collection-dialog .modal-header {
-  border-color: #efb7a8;
-  gap: 6px;
-}
-.collection-dialog h2 { color: inherit; font-size: 19px; }
+/* Collection and music use the same header and keep the close button in view. */
+#collection-modal, #vinyl-modal { padding: 12px; }
+.collection-dialog { max-width: 610px; }
 .collection-dialog .modal-sub {
   flex-wrap: wrap;
   gap: 2px 12px;
@@ -268,7 +258,7 @@
   color: #925869;
 }
 .collection-dialog .modal-sub strong { color: #b42d58; }
-#btn-close-collection { flex: 0 0 36px; height: 36px; font-size: 16px; }
+#btn-close-collection, #btn-close-vinyl { flex: 0 0 36px; height: 36px; font-size: 16px; }
 .collection-footer {
   display: flex;
   align-items: center;
@@ -558,7 +548,7 @@
   max-height: 94dvh;
   overflow: auto;
 }
-.onboarding-backdrop, #collection-modal { background: #52243b69; backdrop-filter: blur(4px); }
+.onboarding-backdrop, #collection-modal, #vinyl-modal { background: #52243b69; backdrop-filter: blur(4px); }
 .onboarding-card {
   background: linear-gradient(145deg, #fffcf2, #ffe7d7);
   border: 4px solid #fff;
@@ -580,12 +570,27 @@
   background: linear-gradient(#fc6f8d, #ea385e);
   box-shadow: 0 3px #a6224d;
 }
+/* Use the text color for both the light language menus and the dark tuning panel. */
+@media (forced-colors: none) {
+  .arcade-menu select, .onboarding-card .onboarding-lang-btn, .panel-select {
+    appearance: none;
+    padding-right: 30px;
+    background-image:
+      linear-gradient(45deg, transparent 39%, currentColor 41% 59%, transparent 61%),
+      linear-gradient(-45deg, transparent 39%, currentColor 41% 59%, transparent 61%);
+    background-position: right 17px center, right 12px center;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+  }
+  .arcade-menu select { padding-left: 30px; }
+}
 @media (max-width: 640px), (max-height: 540px) {
   .onboarding-card { gap: 10px; padding: 14px; }
   .onboard-step { flex-direction: row; padding: 8px; gap: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #insert-coin:not(:disabled), .marquee i, .inserting .coin-slot b { animation: none; }
+  #insert-coin:not(:disabled), .marquee i, .inserting .coin-slot b,
+  .vinyl-card.spinning .vinyl-disc, .vinyl-card.spinning .vinyl-eq i { animation: none; }
   .inserting .coin-slot b { display: none; }
 }
 

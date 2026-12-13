@@ -733,14 +733,11 @@ body,
 
 .modal-dialog {
   width: 100%;
-  border-radius: 20px;
-  background: rgba(15, 26, 48, 0.94);
-  border: 1px solid rgba(152, 202, 255, 0.34);
-  box-shadow: 0 24px 64px rgba(6, 14, 30, 0.62);
-  padding: 18px 20px 20px;
+  max-height: calc(100dvh - 28px);
+  padding: clamp(10px, 3vw, 18px);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   animation: modalFade 0.2s ease;
 }
 
@@ -755,17 +752,13 @@ body,
   }
 }
 
-.vinyl-dialog {
-  max-width: 500px;
-}
-
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px;
   padding-bottom: 10px;
-  border-bottom: 1px solid rgba(173, 211, 255, 0.16);
+  border-bottom: 1px solid #efb7a8;
 }
 
 .modal-title-group {
@@ -775,9 +768,8 @@ body,
 }
 
 .modal-title-group h2 {
-  font-size: 16px;
+  font-size: 19px;
   font-weight: 700;
-  color: #fff;
 }
 
 .modal-sub {
@@ -792,24 +784,25 @@ body,
   color: var(--ok);
 }
 
-.modal-ghost-btn {
-  padding: 6px 11px;
-  border-radius: 9px;
-  border: 1px solid rgba(173, 211, 255, 0.26);
-  background: rgba(255, 255, 255, 0.07);
-  color: #dbeaff;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
+/* Music and sound */
+.vinyl-dialog {
+  max-width: 440px;
+  --accent: #e93761;
+  --accent-bright: #b42d58;
+  --text-muted: #815463;
 }
 
-.modal-ghost-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
+.vinyl-dialog .fluffy-dot::after {
+  content: '♫';
 }
 
-/* Blind Vinyl BGM Selector */
-.vinyl-header-icon {
-  font-size: 24px;
+.vinyl-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
 }
 
 .vinyl-track-list {
@@ -821,36 +814,26 @@ body,
 .vinyl-card {
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 10px;
   width: 100%;
-  padding: 11px 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(164, 204, 255, 0.22);
-  background: rgba(255, 255, 255, 0.05);
-  color: #fff;
+  padding: 9px 12px;
   text-align: left;
-  cursor: pointer;
-  transition: transform 0.14s ease, border-color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.vinyl-card:hover {
-  background: rgba(255, 255, 255, 0.1);
-  transform: translateY(-1px);
-}
-
-.vinyl-card.selected {
-  background: linear-gradient(135deg, rgba(36, 68, 122, 0.78), rgba(24, 42, 82, 0.85));
-  border-color: var(--vinyl-accent, #70b5ff);
-  box-shadow: 0 0 18px rgba(82, 162, 255, 0.22);
+.vinyl-dialog .vinyl-card.selected {
+  background: #ffe3e6;
+  border-color: #ed5478;
+  box-shadow: inset 0 0 0 1px #ed5478;
 }
 
 .vinyl-disc {
   position: relative;
-  width: 48px;
-  height: 48px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
-  background: radial-gradient(circle, #181e2a 0% 34%, #0f131b 35% 100%);
-  border: 2px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(125deg, #392237 30%, #674157 50%, #392237 70%);
+  border: 2px solid #50273d;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -881,8 +864,8 @@ body,
   width: 21px;
   height: 21px;
   border-radius: 50%;
-  background: var(--vinyl-accent, #4fa3ff);
-  color: #101828;
+  background: var(--vinyl-accent);
+  color: #482138;
   font-size: 11px;
   font-weight: 800;
   display: flex;
@@ -907,23 +890,21 @@ body,
 }
 
 .vinyl-eq {
-  display: flex;
+  display: none;
   align-items: flex-end;
   gap: 3px;
   height: 18px;
 }
 
-.vinyl-eq i {
-  display: block;
-  width: 3px;
-  height: 5px;
-  border-radius: 2px;
-  background: var(--vinyl-accent, #70b5ff);
-  opacity: 0.4;
+.vinyl-card.spinning .vinyl-eq {
+  display: flex;
 }
 
 .vinyl-card.spinning .vinyl-eq i {
-  opacity: 1;
+  width: 3px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--accent);
   animation: eqBounce 0.7s ease-in-out infinite alternate;
 }
 
@@ -951,51 +932,51 @@ body,
 .vinyl-badge {
   padding: 4px 9px;
   border-radius: 999px;
+  background: #fff9f2;
+  color: var(--accent-bright);
   font-size: 11px;
-  font-weight: 600;
-  background: rgba(255, 255, 255, 0.1);
-  color: #e6f2ff;
+  white-space: nowrap;
 }
 
-.vinyl-card.selected .vinyl-badge {
-  background: var(--vinyl-accent, #4fa3ff);
-  color: #101828;
+.vinyl-play {
+  margin-inline: 10px;
+  border-block: 6px solid transparent;
+  border-left: 9px solid #ed5478;
 }
 
 .vinyl-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1.15fr;
+  gap: 7px;
+}
+
+.vinyl-toolbar button {
+  min-height: 36px;
+  padding: 5px 3px;
 }
 
 .vinyl-sliders {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(173, 211, 255, 0.14);
+  padding-top: 12px;
+  border-top: 1px solid #efb7a8;
+  accent-color: var(--accent);
 }
 
+.vinyl-sliders .slider-meta, .vinyl-sliders .toggle-row {
+  font-size: 13px;
+  color: inherit;
+}
+
+@media (max-width: 400px) {
+  .vinyl-card { gap: 7px; padding: 8px; }
+  .vinyl-card.spinning .vinyl-eq { display: none; }
+  .vinyl-meta strong { font-size: 13px; }
+  .vinyl-toolbar { font-size: 12px; }
+}
 
 /* ==================== PHASE 5A: 1v1 TIMED CABINET RACE ==================== */
-#btn-reveal-styles {
-  padding: 6px 10px;
-  border-radius: 10px;
-  border: 1px solid rgba(130, 190, 255, 0.35);
-  background: rgba(59, 108, 183, 0.85);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: transform 0.12s ease, background 0.15s ease;
-}
-
-#btn-reveal-styles:hover {
-  background: rgba(76, 140, 232, 0.95);
-  transform: translateY(-1px);
-}
-
 .hud-btn[hidden] {
   display: none;
 }

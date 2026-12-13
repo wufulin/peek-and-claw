@@ -32,7 +32,7 @@ Move your head left, right, or closer to your laptop screen — the browser view
 - **120Hz Rapier3D Rigid-Body Physics (Zero Scripted Grabs)** — 92 palm-sized original **Fluffyland** plushies stacked in a real multi-layer pile, brushed-metal 3-prong hinged claw, impulse grip assist, momentum sway, and a real recessed prize chute. Enforced by a static AST gate ([lint-no-scripted-motion.mjs](scripts/physics/lint-no-scripted-motion.mjs)) that forbids scripted velocity/position overrides during gameplay.
 - **1v1 Split-Cabinet Timed Races (AI & Online Room Codes)** — Identical seeded piles for fair matches, buzzer-beater overtime, 4-character invite codes (`?room=XXXX`), 20Hz quantized WebSocket sync with 60FPS quaternion interpolation, and a live Unit 02 neighbor cabinet you can peek into.
 - **Share a challenge** — After a catch or race, save a result card or copy a link to the same starting pile. Friends can chase your plushie or try to beat your score in a timed AI race.
-- **Procedural Web Audio & Blind Vinyl BGM Selector** — 3 synthesized arcade tracks you audition blind before revealing their styles, impulse-scaled cotton/acrylic collision SFX, celebratory fanfares, and a persistent 9-plushie collection cabinet.
+- **Music & sound** — 3 synthesized arcade tracks you audition blind before revealing their styles, impulse-scaled cotton/acrylic collision SFX, celebratory fanfares, and a persistent 9-plushie collection cabinet.
 - **English, 简体中文, 日本語 and 한국어** — Starts in English. Choose a language in the welcome screen or top-right menu to save it on this device. A link with `?lang=en`, `?lang=zh`, `?lang=ja` or `?lang=ko` overrides that preference for the visit.
 
 ---
@@ -63,7 +63,7 @@ In portrait mode the view follows the claw. Move the joystick left to see the pr
 | **Drop button / `Space`** | Drop the physical 3-prong claw |
 | **`V`** | Open 1v1 Split-Cabinet Race Lobby (Solo vs AI or Online Room) |
 | **`P`** | Open 9-plushie Fluffyland Collection Cabinet |
-| **`B`** | Open Blind Vinyl BGM Selector & Audio Mixer |
+| **`B`** | Open Music & sound |
 | **`C`** | Zero-calibrate head tracking to your current posture |
 | **`R`** | Pour a fresh pile while waiting for a solo token |
 | **`H`** | Toggle Off-Axis Projection & Rapier3D Telemetry Panel |
