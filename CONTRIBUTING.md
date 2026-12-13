@@ -9,7 +9,7 @@ pnpm install
 pnpm dev
 ```
 
-Open `http://localhost:5173`. Tip: pass `?source=drag` or `?source=dummy-sweep` if you want to test without activating your webcam, and `?lang=en` / `?lang=zh` to test localization.
+Open `http://localhost:5173`. Tip: pass `?source=drag` or `?source=dummy-sweep` if you want to test without activating your webcam, and `?lang=en`, `?lang=zh`, `?lang=ja` or `?lang=ko` to test localization.
 
 ## Golden Rule: Real Physics Only
 
@@ -26,7 +26,7 @@ pnpm build
 
 ## Localization
 
-All user-facing UI strings live in `src/i18n/index.ts`. If you add new UI copy, please add both English (`EN_MESSAGES`) and Simplified Chinese (`ZH_MESSAGES`) entries so both locales stay complete.
+Add UI copy to `EN_MESSAGES` and `ZH_MESSAGES` in `src/i18n/index.ts`, `JA_MESSAGES` in `src/i18n/ja.ts` and `KO_MESSAGES` in `src/i18n/ko.ts`. Keep interpolation placeholders consistent across languages. For collectible names and voice lines, use `plushText` in `src/i18n/plush.ts`.
 
 ## Pull Request Guidelines
 

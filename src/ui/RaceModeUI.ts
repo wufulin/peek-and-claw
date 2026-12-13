@@ -1,5 +1,6 @@
+import { plushText } from '../i18n/plush';
 import type { ArcadeAudioEngine } from '../audio/ArcadeAudioEngine';
-import { getLocale, subscribeLocale, t } from '../i18n';
+import { subscribeLocale, t } from '../i18n';
 import type { AiDifficulty } from '../race/ArcadeAiRival';
 import {
   RaceController,
@@ -11,7 +12,7 @@ import { FLUFFYLAND_CAST } from '../scene/FluffylandPlushies';
 
 function getItemDisplayName(item: CaughtRaceItem): string {
   const meta = FLUFFYLAND_CAST.find((m) => m.id === item.id);
-  if (meta) return getLocale() === 'zh' ? meta.nameCn : meta.nameEn;
+  if (meta) return plushText(meta).name;
   return item.nameCn;
 }
 

@@ -32,7 +32,7 @@ Move your head left, right, or closer to your laptop screen — the browser view
 - **120Hz Rapier3D Rigid-Body Physics (Zero Scripted Grabs)** — 92 palm-sized original **Fluffyland** plushies stacked in a real multi-layer pile, brushed-metal 3-prong hinged claw, impulse grip assist, momentum sway, and a real recessed prize chute. Enforced by a static AST gate ([lint-no-scripted-motion.mjs](scripts/physics/lint-no-scripted-motion.mjs)) that forbids scripted velocity/position overrides during gameplay.
 - **1v1 Split-Cabinet Timed Races (AI & Online Room Codes)** — Identical seeded piles for fair matches, buzzer-beater overtime, 4-character invite codes (`?room=XXXX`), 20Hz quantized WebSocket sync with 60FPS quaternion interpolation, and a live Unit 02 neighbor cabinet you can peek into.
 - **Procedural Web Audio & Blind Vinyl BGM Selector** — 3 synthesized arcade tracks you audition blind before revealing their styles, impulse-scaled cotton/acrylic collision SFX, celebratory fanfares, and a persistent 9-plushie collection cabinet.
-- **Bilingual UI (EN / 中文)** — Auto-detects browser locale (defaults to English outside Chinese locales) with language switching in the top-right menu (`?lang=en` / `?lang=zh`).
+- **English, 简体中文, 日本語 and 한국어** — Starts in English. Choose a language in the welcome screen or top-right menu to save it on this device. A link with `?lang=en`, `?lang=zh`, `?lang=ja` or `?lang=ko` overrides that preference for the visit.
 
 ---
 
@@ -106,7 +106,7 @@ src/
 ├── race/                            # Split-cabinet 1v1 RaceController, AI Rival, 60FPS interpolator
 ├── network/                         # Quantized 20Hz SnapshotCodec + WebSocket RoomTransport
 ├── audio/ArcadeAudioEngine.ts       # Pure Web Audio synth BGM + collision impulse SFX
-├── i18n/index.ts                    # Zero-dependency EN / ZH localization
+├── i18n/index.ts                    # English, Chinese, Japanese and Korean UI
 └── ui/                              # Onboarding, Collection, Blind Vinyl, Debug Telemetry, Race UI
 ```
 

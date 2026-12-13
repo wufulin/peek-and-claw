@@ -63,6 +63,7 @@
   border: 3px solid #ffd69c;
   border-radius: 0 0 .7em .7em;
 }
+.marquee strong, .onboarding-brand { text-transform: uppercase; }
 .marquee strong {
   font-family: 'Arial Rounded MT Bold', 'Avenir Next', system-ui, sans-serif;
   font-weight: 1000;
@@ -155,7 +156,7 @@
 .bezel::before { right: 100%; }
 .bezel::after { left: 100%; transform: scaleX(-1); }
 
-/* Compact bilingual shortcuts and a separate, collapsible tools shelf. */
+/* Compact localized shortcuts and a separate, collapsible tools shelf. */
 .hud-top { top: 12px; left: 12px; right: 12px; }
 .shortcuts { display: flex; gap: 7px; pointer-events: auto; }
 .shortcuts button, #btn-open-race, #btn-toggle-top-hud, #btn-toggle-bottom-hud {
@@ -189,6 +190,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
   padding: 12px;
+}
+.arcade-menu, .collection-dialog {
   border: 2px solid #fffdf1;
   border-radius: 20px;
   background: linear-gradient(150deg, #fffaf0, #ffe3d3);
@@ -198,13 +201,15 @@
 }
 .hud-pills { right: 0; top: calc(100% + 10px); }
 .controls-items { left: 0; bottom: calc(100% + 10px); }
-.arcade-menu button, .arcade-menu a {
+.arcade-menu :is(button, a, select) {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-height: 36px;
   padding: 7px 4px;
+}
+.arcade-menu :is(button, a, select), .collection-dialog button {
   border: 1px solid #f0bcac;
   border-radius: 12px;
   background: #fffcf6;
@@ -212,7 +217,7 @@
   font: inherit;
   cursor: pointer;
 }
-.arcade-menu :is(button:not(:disabled), a):hover {
+:is(.arcade-menu, .collection-dialog) :is(button:enabled, a, select):hover {
   background: #ffefe3;
   border-color: #eb7282;
 }
@@ -222,6 +227,7 @@
   border-color: #df385d;
   box-shadow: 0 2px #b4244c;
 }
+.arcade-menu select { text-align: center; }
 .arcade-menu button:disabled { opacity: .52; cursor: default; }
 .arcade-menu .metric-pill {
   font-size: 11px;
@@ -240,6 +246,96 @@
   border-top: 1px solid #efb7a8;
   text-align: center;
   font: 500 11px/1.5 system-ui, sans-serif;
+}
+
+/* Collection shares the menu shell and buttons. Keep the close action in view. */
+#collection-modal { padding: 12px; }
+.collection-dialog {
+  max-width: 610px;
+  max-height: calc(100dvh - 28px);
+  padding: clamp(10px, 3vw, 18px);
+  gap: 12px;
+}
+.collection-dialog .modal-header {
+  border-color: #efb7a8;
+  gap: 6px;
+}
+.collection-dialog h2 { color: inherit; font-size: 19px; }
+.collection-dialog .modal-sub {
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-weight: 500;
+  color: #925869;
+}
+.collection-dialog .modal-sub strong { color: #b42d58; }
+#btn-close-collection { flex: 0 0 36px; height: 36px; font-size: 16px; }
+.collection-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font: 500 12px/1.4 system-ui, sans-serif;
+  color: #815463;
+}
+#btn-clear-collection {
+  flex-shrink: 0;
+  padding: 9px 12px;
+  font-weight: 700;
+}
+.collection-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 1.6vw, 10px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+}
+.dex-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 7px 5px 10px;
+  transition: transform .15s ease;
+}
+.collection-dialog .dex-tile.locked {
+  background: #fff4eb;
+  color: #925869;
+  border-style: dashed;
+  cursor: default;
+}
+.dex-tile.unlocked.rarity-rare { border-color: #d69fc6; background: #fff6fd; }
+.dex-tile.unlocked.rarity-legendary { border-color: #e9ae47; background: #fff8da; }
+.dex-tile.unlocked:hover { transform: translateY(-2px); }
+.dex-tile-top {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 18px;
+  padding-inline: 3px;
+  font-size: 11px;
+  color: #925869;
+}
+.dex-tile-count {
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: #ffe2e4;
+  color: #a73255;
+}
+.dex-tile-img-wrap {
+  width: min(100%, clamp(52px, 11dvh, 90px));
+  aspect-ratio: 1;
+}
+.dex-tile-img { width: 100%; display: block; filter: drop-shadow(0 4px 4px #9f3a6833); }
+.dex-tile-img.silhouette { filter: brightness(0) invert(38%) sepia(30%) saturate(750%) hue-rotate(290deg) opacity(.32); }
+.dex-tile-name, .dex-tile-sub { text-wrap: balance; }
+.dex-tile-sub { margin-top: 3px; font-size: 11px; font-weight: 500; color: #815463; }
+@media (max-width: 500px) {
+  .collection-dialog { gap: 8px; }
+  .collection-dialog .modal-title-group { gap: 7px; }
+  .collection-dialog .modal-sub, .collection-footer { font-size: 11px; }
+  .dex-tile-name { font-size: 12px; }
+  .dex-tile-sub { font-size: 10px; }
 }
 .camera-pip, .rival-bay-marker { bottom: calc(var(--deck) + 10px); }
 /* Keep the WebGL rival camera visible through the portrait header. */
@@ -444,6 +540,9 @@
   .capture-card-inner { padding: 14px 10px; }
   .capture-card-top span { font-size: 10px; text-wrap: balance; padding-inline: 7px; }
 }
+@media (max-aspect-ratio: .94) and (max-height: 740px) {
+  #stick span, #btn-drop-claw span { bottom: 11%; }
+}
 @media (max-height: 510px) {
   #stick span, #btn-drop-claw span { font-size: 10px; bottom: 8%; }
   .coin-unit { width: 115%; }
@@ -459,7 +558,7 @@
   max-height: 94dvh;
   overflow: auto;
 }
-.onboarding-backdrop { background: #52243b69; backdrop-filter: blur(4px); }
+.onboarding-backdrop, #collection-modal { background: #52243b69; backdrop-filter: blur(4px); }
 .onboarding-card {
   background: linear-gradient(145deg, #fffcf2, #ffe7d7);
   border: 4px solid #fff;

@@ -1,4 +1,5 @@
-import { getLocale, t } from '../i18n';
+import { plushText } from '../i18n/plush';
+import { t } from '../i18n';
 import {
   ClawPhysicsWorld,
   type ClawPhase,
@@ -279,11 +280,7 @@ export class ArcadeAiRival {
 
     this.targetInstanceId = chosen.instanceId;
     const meta = FLUFFYLAND_CAST.find((m) => m.id === chosen.speciesId);
-    const localizedName = meta
-      ? getLocale() === 'zh'
-        ? meta.nameCn
-        : meta.nameEn
-      : chosen.nameCn;
+    const localizedName = meta ? plushText(meta).name : chosen.nameCn;
     this.targetHintNameCn = pick.isLipNudge
       ? t('raceAiNudgeSuffix', { name: localizedName })
       : localizedName;

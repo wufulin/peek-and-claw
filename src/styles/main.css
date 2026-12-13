@@ -668,11 +668,6 @@ body,
   color: #fff;
 }
 
-.capture-name-row .name-en {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
 .plush-subtitle {
   font-size: 12.5px;
   color: #d9ebff;
@@ -773,10 +768,6 @@ body,
   }
 }
 
-.collection-dialog {
-  max-width: 680px;
-}
-
 .vinyl-dialog {
   max-width: 500px;
 }
@@ -814,12 +805,6 @@ body,
   color: var(--ok);
 }
 
-.modal-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .modal-ghost-btn {
   padding: 6px 11px;
   border-radius: 9px;
@@ -833,101 +818,6 @@ body,
 
 .modal-ghost-btn:hover {
   background: rgba(255, 255, 255, 0.15);
-}
-
-.modal-footer-hint {
-  text-align: center;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-
-/* Fluffyland Collection 3x3 grid */
-.collection-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.dex-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 10px 10px 12px;
-  border-radius: 14px;
-  border: 1px solid rgba(164, 204, 255, 0.2);
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-main);
-  cursor: default;
-  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-}
-
-.dex-tile.unlocked {
-  cursor: pointer;
-  background: linear-gradient(165deg, rgba(32, 58, 104, 0.72), rgba(20, 36, 68, 0.8));
-  border-color: rgba(120, 192, 255, 0.45);
-}
-
-.dex-tile.unlocked.rarity-rare {
-  border-color: rgba(196, 152, 255, 0.65);
-}
-
-.dex-tile.unlocked.rarity-legendary {
-  border-color: rgba(255, 216, 102, 0.8);
-  background: linear-gradient(165deg, rgba(66, 36, 98, 0.78), rgba(32, 26, 72, 0.85));
-}
-
-.dex-tile.unlocked:hover {
-  transform: translateY(-2px);
-  border-color: var(--plush-accent, #70b5ff);
-}
-
-.dex-tile-top {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  font-size: 10.5px;
-  color: var(--text-muted);
-}
-
-.dex-tile-count {
-  color: #ffd86b;
-  font-weight: 700;
-}
-
-.dex-tile-lock {
-  color: rgba(173, 196, 228, 0.55);
-}
-
-.dex-tile-img-wrap {
-  width: 82px;
-  height: 82px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 4px 0;
-}
-
-.dex-tile-img {
-  width: 78px;
-  height: 78px;
-  object-fit: contain;
-  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.32));
-}
-
-.dex-tile-img.silhouette {
-  filter: brightness(0) invert(0.82) opacity(0.24);
-}
-
-.dex-tile-name {
-  font-size: 13.5px;
-  font-weight: 700;
-}
-
-.dex-tile-sub {
-  font-size: 10.5px;
-  color: var(--text-muted);
-  margin-top: 2px;
 }
 
 /* Blind Vinyl BGM Selector */
