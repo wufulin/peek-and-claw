@@ -202,8 +202,12 @@ test('the front row settles facing the window and a token drives a full Rapier c
 test('opening challenge links drop room, profile and camera parameters', () => {
   const page = new URL('https://example.org/play/?room=AB12&name=private&source=camera#old');
   const game: Challenge = { kind: 'solo', layout: null, target: 'honey_bear', grip: 'arcade' };
-  const url = challengeUrl(page, game, 'ko');
+  const url = challengeUrl(page, game, 'ko', '0123456789ab');
   assert.equal(url.pathname, '/play/');
+  assert.equal(url.searchParams.get('card'), '0123456789ab');
+  const old = new URL(url);
+  old.searchParams.delete('card');
+  assert.deepEqual(readChallenge(old.searchParams), game);
   assert.equal(url.searchParams.get('lang'), 'ko');
   assert.equal(url.searchParams.get('source'), 'drag');
   assert.doesNotMatch(url.href, /AB12|private|camera|#old|pile=/);
@@ -232,7 +236,7 @@ test('a shared race or refill restores the actual starting pile after different 
     const game: Challenge = animatePour
       ? { kind: 'solo', layout, target: 'cream_bunny', grip: 'casual' }
       : { kind: 'race', layout, laser: true, score: 3, seconds: 30, grip: 'arcade' };
-    const url = challengeUrl(new URL('https://fluffyland.vercel.app/'), game, 'en');
+    const url = challengeUrl(new URL('https://fluffyland.vercel.app/'), game, 'en', '0123456789ab');
     assert.ok(url.href.length < 2048);
     const decoded = readChallenge(url.searchParams);
     assert.ok(decoded?.layout);

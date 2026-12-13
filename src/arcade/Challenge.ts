@@ -65,11 +65,12 @@ function unpack(value: string, seed: number): PileLayout | null {
   return { version: 1, seed, catalogHash: CATALOG_HASH, instances, layoutHash: computeLayoutHash(instances) };
 }
 
-export function challengeUrl(page: URL, game: Challenge, locale: Locale): URL {
+export function challengeUrl(page: URL, game: Challenge, locale: Locale, cardRevision: string): URL {
   // Never forward an existing room, nickname, camera selection or debug flags.
   const url = new URL(page.pathname, page.origin);
   const params = url.searchParams;
   params.set('challenge', game.kind);
+  params.set('card', cardRevision);
   params.set('grip', game.grip);
   params.set('seed', String(game.layout?.seed ?? OPENING_DISPLAY.seed));
   params.set('lang', locale);

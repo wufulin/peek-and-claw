@@ -113,7 +113,7 @@ Before posting on X, Hacker News, or Reddit:
    - Confirm **Play with Mouse / Trackpad** works smoothly if webcam permission is denied.
    - Open two browser windows, press `V`, create a 4-char online room, and verify `UNIT 02` live peeking works over `wss://`.
 2. **Verify Social Link Cards**:
-   - Check `view-source:https://<your-live-url>/` and confirm `og:image` and `twitter:image` point to `https://<your-live-url>/og-preview.png` (absolute HTTPS URL).
+   - Check `view-source:https://<your-live-url>/` and confirm `og:image` and `twitter:image` point to `https://<your-live-url>/assets/og-preview-<hash>.png`. Verify the PNG matches `public/og-preview.png` and the new challenge link uses the same 12-character SHA-256 prefix in `card`. Rebuilding with the previous image restores its previous URLs.
    - Test link unfurling on [opengraph.xyz](https://www.opengraph.xyz/) or by pasting into a private Discord/Slack channel.
 3. **Update GitHub Repo & README**:
    - Set **GitHub Repo → About → Website** to your live HTTPS URL:
