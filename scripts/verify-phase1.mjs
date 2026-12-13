@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { ensureSoloCredit } from './lib/e2e-utils.mjs';
 
 const PORT = 5179;
 const URL = `http://127.0.0.1:${PORT}/?source=dummy-static`;
@@ -127,12 +128,31 @@ async function main() {
     const upM = await capturePose('up', 0, 10, 56);
     const closerM = await capturePose('closer', 0, 0, 34);
 
-    // Quick keyboard gantry movement check
+    // Verify both input paths on the same credit.
+    await ensureSoloCredit(page);
+    const snapshot = () => page.evaluate(() => window.__PEEK_CLAW__.getClawSnapshot());
+    const beforeMove = await snapshot();
     await page.keyboard.down('KeyD');
     await page.keyboard.down('KeyW');
     await page.waitForTimeout(300);
     await page.keyboard.up('KeyD');
     await page.keyboard.up('KeyW');
+    const afterKeys = await snapshot();
+    assert(afterKeys.clawX > beforeMove.clawX && afterKeys.clawZ < beforeMove.clawZ,
+      'Diagonal keyboard input must move the gantry on both axes');
+
+    const stick = await page.locator('#stick').boundingBox();
+    const x = stick.x + stick.width / 2;
+    const y = stick.y + stick.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - stick.width, y);
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    const released = await snapshot();
+    assert(released.clawX < afterKeys.clawX, 'Dragging beyond the stick must keep steering');
+    await page.waitForTimeout(200);
+    assert((await snapshot()).clawX === released.clawX, 'Releasing the stick must stop the gantry');
 
     const report = {
       fps: Number(staticMetrics.fps.toFixed(1)),
@@ -211,9 +231,13 @@ async function main() {
       `Upward peek parallax direction/magnitude wrong: deltaY=${upDeltaY.toFixed(1)}px`
     );
 
-    // Eye leans CLOSER (smaller Z) -> point below screen center projects closer to center (wider perspective scale)
-    const distFromCenterFar = Math.abs(centerM.anchorScreenY - 360);
-    const distFromCenterNear = Math.abs(closerM.anchorScreenY - 360);
+    // Depth projects around the glass centre, which sits above the control deck.
+    const glassCenter = await page.locator('.bezel').evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    });
+    const distFromCenterFar = Math.abs(centerM.anchorScreenY - glassCenter);
+    const distFromCenterNear = Math.abs(closerM.anchorScreenY - glassCenter);
     assert(
       Math.abs(distFromCenterFar - distFromCenterNear) > 10,
       `Z-axis depth scaling had no measurable effect: far=${distFromCenterFar.toFixed(1)}px vs near=${distFromCenterNear.toFixed(1)}px`

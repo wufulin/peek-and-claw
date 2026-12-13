@@ -396,6 +396,8 @@
 }
 @media (max-width: 380px) {
   .tall .welcome { gap: 2px; }
+  .capture-card-inner { padding: 14px 10px; }
+  .capture-card-top span { font-size: 10px; text-wrap: balance; padding-inline: 7px; }
 }
 @media (max-height: 510px) {
   #stick span, #btn-drop-claw span { font-size: 10px; bottom: 8%; }
@@ -406,6 +408,11 @@
   .marquee strong::before, .marquee strong::after { display: none; }
   #btn-open-race { padding-inline: 4px; }
   .shortcuts { gap: 3px; }
+}
+.capture-card-inner {
+  width: min(344px, 94vw);
+  max-height: 94dvh;
+  overflow: auto;
 }
 .onboarding-backdrop { background: #52243b69; backdrop-filter: blur(4px); }
 .onboarding-card {
