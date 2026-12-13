@@ -69,7 +69,7 @@ export class CollectionUI {
     this.renderGrid();
   }
 
-  public showCaptureCard(id: string, result: CaptureRecordResult): void {
+  public showCaptureCard(id: string, result: CaptureRecordResult, share: () => void, completed: boolean): void {
     const meta = FLUFFYLAND_CAST.find((m) => m.id === id);
     if (!meta) return;
 
@@ -111,9 +111,12 @@ export class CollectionUI {
         <div class="capture-progress-bar">
           <div class="capture-progress-fill" style="width: ${(result.uniqueCount / result.totalCast) * 100}%"></div>
         </div>
+        ${completed ? `<strong>${t('challengeWon')}</strong>` : ''}
+        <button class="share-prize">${t('shareResult')}</button>
         <div class="capture-dismiss-hint">${t('captureDismissHint')}</div>
       </div>
     `;
+    this.cardEl.querySelector('button')!.addEventListener('click', share);
     this.cardEl.hidden = false;
 
     if (this.cardDismissTimer !== null) {
@@ -121,7 +124,7 @@ export class CollectionUI {
     }
     this.cardDismissTimer = window.setTimeout(() => {
       this.hideCaptureCard();
-    }, 3800);
+    }, 10000);
   }
 
   public hideCaptureCard(): void {

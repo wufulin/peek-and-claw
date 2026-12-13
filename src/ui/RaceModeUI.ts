@@ -1,3 +1,4 @@
+import type { ChallengeUI } from './ChallengeUI';
 import { plushText } from '../i18n/plush';
 import type { ArcadeAudioEngine } from '../audio/ArcadeAudioEngine';
 import { subscribeLocale, t } from '../i18n';
@@ -53,7 +54,8 @@ export class RaceModeUI {
     resultEl: HTMLElement,
     controller: RaceController,
     audio: ArcadeAudioEngine,
-    portraits: Map<string, string>
+    portraits: Map<string, string>,
+    private readonly challenges: ChallengeUI,
   ) {
     this.lobbyEl = lobbyEl;
     this.hudEl = hudEl;
@@ -693,6 +695,7 @@ export class RaceModeUI {
           : t('raceRematchBtnDefault')
       : t('raceRematchBtnDefault');
 
+    const { message, share } = this.challenges.raceResult(snap, this.controller.getMatchLayout());
     this.resultEl.innerHTML = `
       <div class="pvp-modal result-modal" role="dialog" aria-modal="true" aria-label="${t('raceResultAria')}">
         <div class="victory-banner">
@@ -708,6 +711,7 @@ export class RaceModeUI {
           <div class="match-room-tag">${roomBadge}</div>
         </div>
 
+        ${message ? `<strong class="challenge-feedback">${message}</strong>` : ''}
         <div class="result-columns">
           <div class="result-card ${isWin ? 'winner' : ''}">
             <div class="res-head">
@@ -745,6 +749,7 @@ export class RaceModeUI {
           <button type="button" class="btn-primary-go" id="btn-race-rematch" aria-keyshortcuts="Space" ${snap.online.myRematchReady ? 'disabled' : ''}>
             ${rematchBtnLabel}
           </button>
+          <button type="button" class="race-secondary" id="btn-share-race">${t('shareResult')}</button>
           <button type="button" class="race-secondary" id="btn-race-back-lobby">
             ${t('raceBackLobbyBtn')}
           </button>
@@ -755,6 +760,7 @@ export class RaceModeUI {
       </div>
     `;
 
+    this.resultEl.querySelector('#btn-share-race')!.addEventListener('click', share);
     this.resultEl
       .querySelector('#btn-race-rematch')
       ?.addEventListener('click', () => {

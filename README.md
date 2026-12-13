@@ -2,7 +2,7 @@
 
 <img src="docs/images/arcade.webp" alt="Fluffyland — Glasses-Free 3D Physics Claw Machine" width="840" />
 
-# Fluffyland (Peek & Claw)
+# Fluffyland
 
 **A glasses-free 3D arcade claw machine in your browser — powered by 100% local webcam head tracking, Robert Kooima off-axis projection, and real 120Hz Rapier3D physics.**
 
@@ -31,6 +31,7 @@ Move your head left, right, or closer to your laptop screen — the browser view
 - **Sub-Pixel Stabilization (`< 1 px` Jitter)** — Deadzone + **One-Euro Filter** ([OneEuroFilter.ts](src/tracking/OneEuroFilter.ts)) delivers rock-solid stationary framing while staying snappy during fast head leans.
 - **120Hz Rapier3D Rigid-Body Physics (Zero Scripted Grabs)** — 92 palm-sized original **Fluffyland** plushies stacked in a real multi-layer pile, brushed-metal 3-prong hinged claw, impulse grip assist, momentum sway, and a real recessed prize chute. Enforced by a static AST gate ([lint-no-scripted-motion.mjs](scripts/physics/lint-no-scripted-motion.mjs)) that forbids scripted velocity/position overrides during gameplay.
 - **1v1 Split-Cabinet Timed Races (AI & Online Room Codes)** — Identical seeded piles for fair matches, buzzer-beater overtime, 4-character invite codes (`?room=XXXX`), 20Hz quantized WebSocket sync with 60FPS quaternion interpolation, and a live Unit 02 neighbor cabinet you can peek into.
+- **Share a challenge** — After a catch or race, save a result card or copy a link to the same starting pile. Friends can chase your plushie or try to beat your score in a timed AI race.
 - **Procedural Web Audio & Blind Vinyl BGM Selector** — 3 synthesized arcade tracks you audition blind before revealing their styles, impulse-scaled cotton/acrylic collision SFX, celebratory fanfares, and a persistent 9-plushie collection cabinet.
 - **English, 简体中文, 日本語 and 한국어** — Starts in English. Choose a language in the welcome screen or top-right menu to save it on this device. A link with `?lang=en`, `?lang=zh`, `?lang=ja` or `?lang=ko` overrides that preference for the visit.
 

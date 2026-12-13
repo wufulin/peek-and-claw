@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
+import { challengeUrl, readChallenge, type Challenge } from '../src/arcade/Challenge';
 import { COIN_RULES, CoinPlay, stickInput } from '../src/arcade/CoinPlay';
 import { detectInitialLocale, setLocale, t } from '../src/i18n';
 import { plushText } from '../src/i18n/plush';
@@ -196,4 +197,62 @@ test('the front row settles facing the window and a token drives a full Rapier c
   assert.equal(world.canDrop(), true);
   assert.equal(world.getSnapshot().dropAttemptCount, 1);
   assert.equal(play.paid, false);
+});
+
+test('opening challenge links drop room, profile and camera parameters', () => {
+  const page = new URL('https://example.org/play/?room=AB12&name=private&source=camera#old');
+  const game: Challenge = { kind: 'solo', layout: null, target: 'honey_bear', grip: 'arcade' };
+  const url = challengeUrl(page, game, 'ko');
+  assert.equal(url.pathname, '/play/');
+  assert.equal(url.searchParams.get('lang'), 'ko');
+  assert.equal(url.searchParams.get('source'), 'drag');
+  assert.doesNotMatch(url.href, /AB12|private|camera|#old|pile=/);
+  assert.deepEqual(readChallenge(url.searchParams), game);
+  for (const [key, value] of Object.entries({
+    room: 'ABCD', seed: '39', target: '<script>', grip: 'constructor', challenge: 'unknown',
+  })) {
+    const params = new URLSearchParams(url.searchParams);
+    params.set(key, value);
+    assert.equal(readChallenge(params), null);
+  }
+});
+
+test('a shared race or refill restores the actual starting pile after different play histories', async () => {
+  const host = new ClawPhysicsWorld();
+  const friend = new ClawPhysicsWorld();
+  await host.init(OPENING_DISPLAY.seed, OPENING_DISPLAY.frontRow);
+  await friend.init(OPENING_DISPLAY.seed, OPENING_DISPLAY.frontRow);
+  host.triggerDrop();
+  for (let i = 0; i < 160; i++) host.stepSingleFixedSubstep();
+  for (const animatePour of [false, true]) {
+    host.resetAllPlushies({ seed: 125334, animatePour });
+    if (animatePour) for (let i = 0; i < 380; i++) host.stepSingleFixedSubstep();
+    assert.ok(host.canDrop());
+    const layout = host.getLayout();
+    const game: Challenge = animatePour
+      ? { kind: 'solo', layout, target: 'cream_bunny', grip: 'casual' }
+      : { kind: 'race', layout, laser: true, score: 3, seconds: 30, grip: 'arcade' };
+    const url = challengeUrl(new URL('https://fluffyland.vercel.app/'), game, 'en');
+    assert.ok(url.href.length < 2048);
+    const decoded = readChallenge(url.searchParams);
+    assert.ok(decoded?.layout);
+    assert.deepEqual({ ...decoded, layout }, game);
+    assert.equal(decoded.layout.seed, layout.seed);
+    friend.applyLayout(decoded.layout);
+    assert.equal(friend.getLayoutHash(), layout.layoutHash);
+    assert.ok(friend.canDrop());
+    if (game.kind === 'race') {
+      const pile = url.searchParams.get('pile')!;
+      for (const [key, value] of Object.entries({
+        room: 'ABCD', grip: 'unknown', seconds: '300', laser: '2', score: '-1', catalog: 'bad',
+        seed: '4294967296', pile: 'A'.repeat(pile.length),
+      })) {
+        const params = new URLSearchParams(url.searchParams);
+        params.set(key, value);
+        assert.equal(readChallenge(params), null, key);
+      }
+      url.searchParams.set('pile', pile.slice(1));
+      assert.equal(readChallenge(url.searchParams), null);
+    }
+  }
 });

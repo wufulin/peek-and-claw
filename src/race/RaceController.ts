@@ -18,6 +18,7 @@ import type {
   ClawPhase,
   ClawSimulationSnapshot,
 } from '../physics/ClawPhysicsWorld';
+import type { PileLayout } from '../physics/plush/PileGenerator';
 import { CATALOG_HASH } from '../physics/plush/PlushCatalog';
 import { FLUFFYLAND_CAST, type PlushRarity } from '../scene/FluffylandPlushies';
 import { ArcadeAiRival, type AiDifficulty } from './ArcadeAiRival';
@@ -142,6 +143,7 @@ export class RaceController {
   private laserGuide = false;
   private aiDifficulty: AiDifficulty = 'normal';
   private matchSeed = 790521;
+  private matchLayout!: PileLayout;
 
   private myName = t('raceDefaultPlayerName');
   private rivalName = t('raceAiNormal');
@@ -601,7 +603,8 @@ export class RaceController {
       this.lastStatePacketBytes = 0;
       this.maxStatePacketBytes = 0;
       if (this.playerWorld.isReady()) {
-        this.matchRoster = buildPlushRosterFromLayout(this.playerWorld.getLayout());
+        this.matchLayout = this.playerWorld.getLayout();
+        this.matchRoster = buildPlushRosterFromLayout(this.matchLayout);
         const initialSnap = this.playerWorld.getSnapshot();
         this.interpolator.pushTarget(initialSnap);
         this.lastRivalSnapshot = initialSnap;
@@ -795,22 +798,29 @@ export class RaceController {
 
   // ==================== LOCAL AI MODE (PHASE 5A) ====================
 
-  public startAiRace(customSeed?: number): void {
+  // A rematch can prepare the next pile while the previous result is still on screen.
+  public getMatchLayout(): PileLayout {
+    return this.matchLayout;
+  }
+
+  public startAiRace(start?: number | PileLayout): void {
     if (this.onlineState.roomCode) {
       this.leaveOnlineRoom();
     }
     this.mode = 'ai';
-    this.matchSeed =
-      customSeed ?? Math.floor(100000 + Math.random() * 899999);
+    this.matchSeed = typeof start === 'object'
+      ? start.seed
+      : start ?? Math.floor(100000 + Math.random() * 899999);
     this.rivalName =
       this.aiDifficulty === 'pro' ? t('raceAiPro') : t('raceAiNormal');
     this.resetScoreStates();
 
     this.playerRestockWave = 1;
     this.playerWorld.setAutoRestockEnabled(false);
-    this.playerWorld.resetWithSeed(this.matchSeed);
-    const sharedLayout = this.playerWorld.getLayout();
-    this.aiRival.resetForMatch(this.matchSeed, this.aiDifficulty, sharedLayout);
+    if (typeof start === 'object') this.playerWorld.applyLayout(start);
+    else this.playerWorld.resetWithSeed(this.matchSeed);
+    this.matchLayout = this.playerWorld.getLayout();
+    this.aiRival.resetForMatch(this.matchSeed, this.aiDifficulty, this.matchLayout);
 
     this.remainingSec = this.durationSec;
     this.overtimeRemainingSec = 0;

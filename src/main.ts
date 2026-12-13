@@ -4,6 +4,8 @@ import { CLAW_BOUNDS, OPENING_DISPLAY } from './physics/PhysicsConfig';
 import { cabinetViewport } from './scene/CabinetViewport';
 import { ArcadeDeck } from './scene/ArcadeDeck';
 import { COIN_RULES } from './arcade/CoinPlay';
+import { readChallenge } from './arcade/Challenge';
+import { ChallengeUI } from './ui/ChallengeUI';
 import { ArcadeControls } from './arcade/ArcadeControls';
 import * as THREE from 'three';
 import {
@@ -504,6 +506,7 @@ function bootstrap(): void {
     }
   };
 
+  let openingLayout: PileLayout;
   let soloAttempt = false;
   const physicsWorld = new ClawPhysicsWorld({
     onPhaseChange(phase) {
@@ -538,7 +541,15 @@ function bootstrap(): void {
 
       const plush = meta && plushText(meta);
       if (plush) audioEngine.speakCapture(plush.voiceLine);
-      collectionUI.showCaptureCard(id, record);
+      const layout = physicsWorld.getLayout();
+      const share = challenges.prepare({
+        kind: 'solo', layout: layout === openingLayout ? null : layout,
+        target: id, grip: physicsWorld.getGripPreset(),
+      });
+      const active = challenges.active;
+      const completed = !!active && active.kind !== 'race' && active.target === id;
+      collectionUI.showCaptureCard(id, record, share, completed);
+      if (completed) challenges.active = null;
       celebratePrize();
       showGameToast(
         t('toastCaptured', {
@@ -564,6 +575,7 @@ function bootstrap(): void {
     },
   });
 
+  const challenges = new ChallengeUI(plushPortraits, () => physicsWorld.getGripPreset());
   const raceController = new RaceController(physicsWorld, audioEngine);
   const raceModeUI = new RaceModeUI(
     raceLobbyModalEl,
@@ -571,9 +583,10 @@ function bootstrap(): void {
     raceResultModalEl,
     raceController,
     audioEngine,
-    plushPortraits
+    plushPortraits,
+    challenges
   );
-  void raceController.init();
+  const raceReady = raceController.init();
 
   let pipExplicitlyHidden = true;
   const syncPipVisibility = () => {
@@ -586,7 +599,12 @@ function bootstrap(): void {
     fluffylandCabinet.setLaserGuideEnabled(rSnap.laserGuide);
     syncPipVisibility();
     openRaceBtn.hidden = rSnap.status !== 'IDLE' && rSnap.status !== 'LOBBY';
+    if (rSnap.status === 'IDLE' && challenges.active?.kind === 'race') challenges.active = null;
     if (rSnap.status === 'COUNTDOWN') {
+      challenges.close();
+      if (challenges.active?.kind !== 'race' || challenges.active.layout.seed !== rSnap.matchSeed) {
+        challenges.active = null;
+      }
       collectionUI.hideCaptureCard();
       captureToast.hidden = true;
       hudState.topCollapsed = true;
@@ -602,6 +620,7 @@ function bootstrap(): void {
   syncPipVisibility();
 
   const physicsInitPromise = physicsWorld.init(OPENING_DISPLAY.seed, OPENING_DISPLAY.frontRow).then(() => {
+    openingLayout = physicsWorld.getLayout();
     latestClawSnapshot = physicsWorld.getSnapshot();
     fluffylandCabinet.syncFromPhysics(latestClawSnapshot, 0);
     updateClawHud(latestClawSnapshot.phase);
@@ -870,7 +889,7 @@ function bootstrap(): void {
 
   const controls = new ArcadeControls(
     physicsWorld, raceController, audioEngine, deck,
-    () => isOnboardingOpen() || collectionUI.isCollectionOpen() ||
+    () => challenges.open || isOnboardingOpen() || collectionUI.isCollectionOpen() ||
       vinylPlayerUI.isOpen() ||
       !raceController.canPlayerControlClaw(),
     () => collectionUI.hideCaptureCard()
@@ -881,6 +900,7 @@ function bootstrap(): void {
     audioEngine.unlock();
     audioEngine.playUiClick();
     collectionUI.hideCaptureCard();
+    challenges.active = null;
     physicsWorld.resetAllPlushies({ animatePour: true });
     captureToast.hidden = true;
     updateClawHud('IDLE');
@@ -970,6 +990,8 @@ function bootstrap(): void {
 
   // Keyboard shortcuts & arcade claw controls
   window.addEventListener('keydown', (e) => {
+    if (challenges.open || (e.code === 'Space' &&
+        e.target instanceof HTMLButtonElement && e.target.matches('.share-prize, #btn-share-race'))) return;
     const targetTag = (e.target as HTMLElement | null)?.tagName;
     if (targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT') {
       if (e.key === 'Escape') {
@@ -1076,7 +1098,8 @@ function bootstrap(): void {
   });
 
   const urlParams = new URLSearchParams(window.location.search);
-  const initialSource = urlParams.get('source') as InputSourceMode | null;
+  const challenge = readChallenge(urlParams);
+  const initialSource = challenge ? 'drag' : urlParams.get('source') as InputSourceMode | null;
 
   let latestMetrics: RuntimeMetrics = {
     fps: 60,
@@ -1522,7 +1545,7 @@ function bootstrap(): void {
   }
   const isAutomated = Boolean(navigator.webdriver);
   const shouldShowOnboarding =
-    onboardingParam === '1' ||
+    (!challenge && onboardingParam === '1') ||
     (!initialSource &&
       !hasInviteRoom &&
       onboardingParam !== '0' &&
@@ -1552,7 +1575,21 @@ function bootstrap(): void {
   }
 
   // Wait for Rapier3D physics pre-settle & first sync before painting Frame 1 (no empty-cabinet flash!)
-  void physicsInitPromise.then(() => {
+  void Promise.all([physicsInitPromise, raceReady]).then(() => {
+    if (challenge) {
+      challenges.invite(challenge, () => {
+        audioEngine.unlock();
+        physicsWorld.setGripPreset(challenge.grip);
+        debugPanel.setGripPresetValue(challenge.grip);
+        if (challenge.kind === 'race') {
+          raceController.setDurationSec(challenge.seconds);
+          raceController.setLaserGuide(challenge.laser);
+          raceController.startAiRace(challenge.layout);
+        } else if (challenge.layout) {
+          physicsWorld.applyLayout(challenge.layout);
+        }
+      });
+    }
     lastFrameMs = performance.now();
     requestAnimationFrame(animate);
   });

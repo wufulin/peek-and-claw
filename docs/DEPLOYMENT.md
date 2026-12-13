@@ -1,6 +1,6 @@
 # Deployment Guide
 
-**Fluffyland (Peek & Claw)** is designed so **solo play & Solo vs AI Race are 100% static** (zero backend cost, infinite CDN scale), while **1v1 Online Room Codes** run on a tiny standalone Node WebSocket hub (`/ws-room`).
+**Fluffyland** is designed so **solo play & Solo vs AI Race are 100% static** (zero backend cost, infinite CDN scale), while **1v1 Online Room Codes** run on a tiny standalone Node WebSocket hub (`/ws-room`).
 
 ## Recommended Architecture (Lowest Cost + Highest Reliability)
 

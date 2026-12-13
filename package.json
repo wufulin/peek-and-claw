@@ -8,7 +8,7 @@
     "node": ">=22.18.0"
   },
   "license": "MIT",
-  "description": "Fluffyland (Peek & Claw) — Glasses-free 3D arcade claw machine in the browser powered by 100% local webcam head tracking, off-axis projection, and 120Hz Rapier3D physics",
+  "description": "Fluffyland — Glasses-free 3D arcade claw machine in the browser powered by 100% local webcam head tracking, off-axis projection, and 120Hz Rapier3D physics",
   "homepage": "https://github.com/wufulin/peek-and-claw",
   "repository": {
     "type": "git",

@@ -1,4 +1,4 @@
-# Fluffyland (Peek & Claw) — Overseas GTM Launch Kit
+# Fluffyland — Overseas GTM Launch Kit
 
 > **Live URLs (pre-filled & verified):**
 > - **Live Demo:** `https://fluffyland.vercel.app`
@@ -177,12 +177,12 @@ Full harness & physics tests are open source in the repo: https://github.com/wuf
 ### Title Options (Pick #1 — concise, zero hype, technical clarity)
 1. **(Recommended)** `Show HN: Fluffyland – Glasses-free 3D claw machine in the browser (Off-axis + Rapier3D)`
 2. `Show HN: Glasses-free 3D physics claw machine using local webcam off-axis projection`
-3. `Show HN: Peek & Claw in the browser – Off-axis 3D projection, local MediaPipe, 120Hz Rapier3D`
+3. `Show HN: Fluffyland in the browser – Off-axis 3D projection, local MediaPipe, 120Hz Rapier3D`
 
 ### Maker First Comment (Post immediately after submitting)
 
 ```text
-Hi HN! I built Fluffyland (Peek & Claw), an open-source glasses-free 3D arcade claw machine that runs in the browser using local webcam head tracking, Robert Kooima off-axis projection, and 120Hz Rapier3D rigid-body physics.
+Hi HN! I built Fluffyland, an open-source glasses-free 3D arcade claw machine that runs in the browser using local webcam head tracking, Robert Kooima off-axis projection, and 120Hz Rapier3D rigid-body physics.
 
 Repo (MIT): https://github.com/wufulin/peek-and-claw
 
@@ -279,7 +279,7 @@ I'd love feedback on the depth perception calibration on different monitor sizes
 Submit to: **Three.js Discourse Showcase**, **Codrops Collective**, **JavaScript Weekly**, **Bytes.dev**, **Console.dev**, **TLDR Web Dev**.
 
 ```text
-Title: Fluffyland (Peek & Claw) — Open-Source Glasses-Free 3D Physics Claw Machine
+Title: Fluffyland — Open-Source Glasses-Free 3D Physics Claw Machine
 URL: https://fluffyland.vercel.app
 Repo: https://github.com/wufulin/peek-and-claw
 
