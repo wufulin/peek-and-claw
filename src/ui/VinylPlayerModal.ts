@@ -123,8 +123,8 @@ export class VinylPlayerUI {
       ? t('vinylPauseBtn')
       : t('vinylPlayBtn');
     this.muteToggleBtn.textContent = s.muted
-      ? t('vinylMuteOff')
-      : t('vinylMuteOn');
+      ? t('vinylUnmuteBtn')
+      : t('vinylMuteBtn');
 
     this.bgmVolInput.value = String(s.bgmVolume);
     this.sfxVolInput.value = String(s.sfxVolume);
@@ -140,19 +140,19 @@ export class VinylPlayerUI {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = `vinyl-card ${selected ? 'selected' : ''} ${spinning ? 'spinning' : ''}`;
+      card.setAttribute('aria-pressed', String(selected));
       card.dataset.trackId = track.id;
       card.style.setProperty('--vinyl-accent', track.vinylAccent);
 
       const title = s.stylesRevealed
         ? track.revealedTitle
         : t('vinylBlindTitle', { code: track.blindCode });
-      const revealedSub = track.revealedSubtitle[locale];
       const subtitle = s.stylesRevealed
-        ? `${revealedSub} · ${track.bpm} BPM`
-        : t('vinylBlindSub', { bpm: track.bpm });
+        ? `${track.revealedSubtitle[locale]} · ${track.bpm} BPM`
+        : `${track.bpm} BPM`;
 
       card.innerHTML = `
-        <div class="vinyl-disc">
+        <div class="vinyl-disc" aria-hidden="true">
           <div class="vinyl-grooves"></div>
           <div class="vinyl-label">${track.blindCode}</div>
         </div>
@@ -163,13 +163,9 @@ export class VinylPlayerUI {
         <div class="vinyl-eq" aria-hidden="true">
           <i></i><i></i><i></i><i></i>
         </div>
-        <span class="vinyl-badge">${
-          selected
-            ? spinning
-              ? t('vinylPlayingBadge')
-              : t('vinylSelectedBadge')
-            : t('vinylAuditionBadge')
-        }</span>
+        ${selected
+          ? `<span class="vinyl-badge">${spinning ? t('vinylPlayingBadge') : t('vinylSelectedBadge')}</span>`
+          : '<span class="vinyl-play" aria-hidden="true"></span>'}
       `;
 
       card.addEventListener('click', () => {

@@ -298,62 +298,48 @@
         </div>
       </div>
 
-      <!-- Blind Vinyl BGM Selector Modal (Phase 4) -->
+      <!-- Music and sound -->
       <div class="modal-backdrop" id="vinyl-modal" hidden>
-        <div class="modal-dialog vinyl-dialog">
+        <div class="modal-dialog vinyl-dialog" role="dialog" aria-modal="true" aria-labelledby="vinyl-title">
           <div class="modal-header">
             <div class="modal-title-group">
-              <span class="vinyl-header-icon" aria-hidden="true">💿</span>
-              <div>
-                <h2 data-i18n="vinylHeaderTitle">Blind Vinyl BGM Selector</h2>
-                <div class="modal-sub" data-i18n="vinylHeaderSub">
-                  Pick your favorite procedural arcade soundtrack by ear, then reveal the styles
-                </div>
-              </div>
+              <span class="fluffy-dot" aria-hidden="true"></span>
+              <h2 id="vinyl-title" data-i18n="vinylHeaderTitle">Music &amp; sound</h2>
             </div>
-            <button
-              class="panel-close"
-              id="btn-close-vinyl"
-              data-i18n-aria="collectionCloseAria"
-              aria-label="Close"
-            >
+            <button id="btn-close-vinyl" data-i18n-aria="collectionCloseAria" aria-label="Close">
               ✕
             </button>
           </div>
 
-          <div class="vinyl-track-list" id="vinyl-track-list"></div>
+          <div class="vinyl-body">
+            <div class="vinyl-track-list" id="vinyl-track-list"></div>
 
-          <div class="vinyl-toolbar">
-            <button class="hud-btn" id="btn-reveal-styles" data-i18n="vinylRevealBtn">
-              👁️ Reveal 3 Vinyl Styles
-            </button>
-            <button class="modal-ghost-btn" id="btn-bgm-play-toggle" data-i18n="vinylPauseBtn">
-              ⏸ Pause Music
-            </button>
-            <button class="modal-ghost-btn" id="btn-audio-mute-toggle" data-i18n="vinylMuteOn">
-              🔊 Sound On
-            </button>
-          </div>
+            <div class="vinyl-toolbar">
+              <button id="btn-reveal-styles"></button>
+              <button id="btn-bgm-play-toggle"></button>
+              <button id="btn-audio-mute-toggle"></button>
+            </div>
 
-          <div class="vinyl-sliders">
-            <div class="slider-row">
-              <div class="slider-meta">
-                <span data-i18n="vinylBgmVol">Background Music (BGM)</span>
-                <strong id="val-bgm-vol">42%</strong>
+            <div class="vinyl-sliders">
+              <div class="slider-row">
+                <div class="slider-meta">
+                  <label for="slider-bgm-vol" data-i18n="vinylBgmVol">Music</label>
+                  <strong id="val-bgm-vol">42%</strong>
+                </div>
+                <input type="range" id="slider-bgm-vol" min="0" max="1" step="0.02" value="0.42" />
               </div>
-              <input type="range" id="slider-bgm-vol" min="0" max="1" step="0.02" value="0.42" />
-            </div>
-            <div class="slider-row">
-              <div class="slider-meta">
-                <span data-i18n="vinylSfxVol">Arcade & Physics SFX</span>
-                <strong id="val-sfx-vol">72%</strong>
+              <div class="slider-row">
+                <div class="slider-meta">
+                  <label for="slider-sfx-vol" data-i18n="vinylSfxVol">Effects</label>
+                  <strong id="val-sfx-vol">72%</strong>
+                </div>
+                <input type="range" id="slider-sfx-vol" min="0" max="1" step="0.02" value="0.72" />
               </div>
-              <input type="range" id="slider-sfx-vol" min="0" max="1" step="0.02" value="0.72" />
+              <label class="toggle-row">
+                <input type="checkbox" id="check-voice-enabled" checked />
+                <span data-i18n="vinylVoiceLabel">Plushie voices on catch</span>
+              </label>
             </div>
-            <label class="toggle-row">
-              <input type="checkbox" id="check-voice-enabled" checked />
-              <span data-i18n="vinylVoiceLabel">Play celebration voice line on capture</span>
-            </label>
           </div>
         </div>
       </div>
