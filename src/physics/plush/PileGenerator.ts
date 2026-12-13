@@ -498,7 +498,8 @@ export function generateSettledPile(
   world: RAPIER.World,
   cabinet: CabinetColliderHandles,
   composition: Record<PlushSpeciesId, number> = DEFAULT_PILE_COMPOSITION,
-  seed: number
+  seed: number,
+  frontRow: readonly PlushSpeciesId[] = []
 ): PileGenerationResult {
   const canonicalSpecs = buildCanonicalInstanceSpecs(composition);
   world.timestep = FIXED_DT;
@@ -678,9 +679,12 @@ export function generateSettledPile(
       }
     }
 
+    // Set aside the five positions against the front glass before distributing
+    // the heavier animals. Colour order and facing are initial conditions only.
+    const windowSlots = baseSlots.filter(s => s.z === baseRows.at(-1)).slice(0, frontRow.length);
     // Assign heavy plushies (Caramel Capybara / Blueberry Red Panda) to base-layer front/mid slots (z >= -23)
     const frontSlots = shuffleInPlace(
-      baseSlots.filter((s) => s.frontZone),
+      baseSlots.filter((s) => s.frontZone && !windowSlots.includes(s)),
       rng
     );
     const rearSlots = shuffleInPlace(
@@ -693,9 +697,19 @@ export function generateSettledPile(
       x: number;
       z: number;
       parity: number;
+      facing?: boolean;
     }
     const tier1Drops: ScheduledDrop[] = [];
     const remainingCommon = [...commonSpecs];
+
+    for (const [i, slot] of windowSlots.entries()) {
+      const index = remainingCommon.findIndex(s => s.speciesId === frontRow[i]);
+      if (index < 0) throw new Error(`Missing front-row plush: ${frontRow[i]}`);
+      tier1Drops.push({
+        spec: remainingCommon.splice(index, 1)[0],
+        x: slot.x * 0.96 + 0.24, z: -2.3, parity: slot.parity, facing: true,
+      });
+    }
 
     for (const hSpec of heavySpecs) {
       const slot = frontSlots.pop();
@@ -723,7 +737,11 @@ export function generateSettledPile(
     for (const parity of [0, 1]) {
       const group = tier1Drops.filter((d) => d.parity === parity);
       for (const d of group) {
-        const quat = sampleRecliningQuaternion(rng, 74, 106, false);
+        const quat = d.facing
+          ? new THREE.Quaternion().setFromEuler(
+              new THREE.Euler(-rng() * 0.13, -d.x * 0.018, (rng() - 0.5) * 0.26, 'YXZ')
+            )
+          : sampleRecliningQuaternion(rng, 74, 106, false);
         spawnClean(d.spec, d.x, d.z, quat, false, 0.28);
       }
       stepWorld(14);
@@ -798,7 +816,11 @@ export function generateSettledPile(
         }
 
         batchChosen.push([bestX, bestZ]);
-        const quat = sampleRecliningQuaternion(rng, 80, 100, true);
+        const quat = frontRow.length && bestZ > -22 && rng() < 0.8
+          ? new THREE.Quaternion().setFromEuler(new THREE.Euler(
+              -0.24, (rng() - 0.5) * 0.9, (rng() < 0.5 ? -1 : 1) * (0.86 + rng() * 0.8), 'YXZ'
+            ))
+          : sampleRecliningQuaternion(rng, 80, 100, true);
         spawnClean(spec, bestX, bestZ, quat, true, 0.2);
       }
 

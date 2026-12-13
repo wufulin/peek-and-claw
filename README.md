@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/og-preview.png" alt="Fluffyland — Glasses-Free 3D Physics Claw Machine" width="840" />
+<img src="docs/images/arcade.webp" alt="Fluffyland — Glasses-Free 3D Physics Claw Machine" width="840" />
 
 # Fluffyland (Peek & Claw)
 
@@ -32,7 +32,7 @@ Move your head left, right, or closer to your laptop screen — the browser view
 - **120Hz Rapier3D Rigid-Body Physics (Zero Scripted Grabs)** — 92 palm-sized original **Fluffyland** plushies stacked in a real multi-layer pile, brushed-metal 3-prong hinged claw, impulse grip assist, momentum sway, and a real recessed prize chute. Enforced by a static AST gate ([lint-no-scripted-motion.mjs](scripts/physics/lint-no-scripted-motion.mjs)) that forbids scripted velocity/position overrides during gameplay.
 - **1v1 Split-Cabinet Timed Races (AI & Online Room Codes)** — Identical seeded piles for fair matches, buzzer-beater overtime, 4-character invite codes (`?room=XXXX`), 20Hz quantized WebSocket sync with 60FPS quaternion interpolation, and a live Unit 02 neighbor cabinet you can peek into.
 - **Procedural Web Audio & Blind Vinyl BGM Selector** — 3 synthesized arcade tracks you audition blind before revealing their styles, impulse-scaled cotton/acrylic collision SFX, celebratory fanfares, and a persistent 9-plushie collection cabinet.
-- **Bilingual UI (EN / 中文)** — Auto-detects browser locale (defaults to English outside Chinese locales) with instant one-click switching (`?lang=en` / `?lang=zh`).
+- **Bilingual UI (EN / 中文)** — Auto-detects browser locale (defaults to English outside Chinese locales) with language switching in the top-right menu (`?lang=en` / `?lang=zh`).
 
 ---
 
@@ -43,7 +43,9 @@ pnpm install
 pnpm dev
 ```
 
-Open `http://localhost:5173` in Chrome, Edge, or Safari, click **Enable Webcam** (or **Play with Mouse / Trackpad**), and start grabbing.
+Open `http://localhost:5173` in Chrome, Edge, or Safari, choose **Enable Webcam** or **Play with Touch or Mouse**, then press **Insert coin**. Drag the joystick on the left to aim and press **Drop** on the right.
+
+Solo play starts with 10 free tokens. Each token buys one grab. After 30 seconds the claw drops automatically. When you run out, press **Free tokens** at the coin slot to refill. AI and online races are free. [See the portrait layout](docs/images/arcade-mobile.webp).
 
 > **Note on HTTPS:** Browsers allow webcam access on `localhost` and any `https://` origin. If you deploy to Vercel, Cloudflare Pages, or GitHub Pages, HTTPS is provided automatically.
 
@@ -54,13 +56,13 @@ Open `http://localhost:5173` in Chrome, Edge, or Safari, click **Enable Webcam**
 | Input | Action |
 | :--- | :--- |
 | **Move Head** *(or Mouse Drag + Scroll)* | Peek around & inspect 3D Z-depth inside the glass cabinet |
-| **`WASD` / Arrow Keys** | Move the overhead claw gantry |
-| **`Space`** | Drop the physical 3-prong claw |
+| **Joystick / `WASD` / Arrow Keys** | Aim the claw. Push the stick further to move faster. |
+| **Drop button / `Space`** | Drop the physical 3-prong claw |
 | **`V`** | Open 1v1 Split-Cabinet Race Lobby (Solo vs AI or Online Room) |
 | **`P`** | Open 9-plushie Fluffyland Collection Cabinet |
 | **`B`** | Open Blind Vinyl BGM Selector & Audio Mixer |
 | **`C`** | Zero-calibrate head tracking to your current posture |
-| **`R`** | Refill / pour a fresh plushie pile |
+| **`R`** | Pour a fresh pile while waiting for a solo token |
 | **`H`** | Toggle Off-Axis Projection & Rapier3D Telemetry Panel |
 | **`U`** | Collapse / expand all HUD bars for a pure glass-window view |
 | **`M`** | Mute / unmute audio |
@@ -112,6 +114,7 @@ This project includes deterministic physics gates and browser verification scrip
 
 ```bash
 pnpm typecheck          # Strict TypeScript check
+pnpm test:arcade        # Tokens, timer, joystick and opening-pile physics
 pnpm test:physics       # AST no-scripted-motion lint + Rapier3D unit suites (P1-P3)
 pnpm test:physics:p4    # 1v1 layout hash & quantized sync determinism tests
 pnpm bench:grab         # Multi-seed physical grab success benchmark

@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   assert,
   driveGantryTo,
+  ensureSoloCredit,
   launchHeadlessChrome,
   makeContactSheet,
   startViteServer,
@@ -107,6 +108,7 @@ async function main() {
       path: path.join(OUT_DIR, 'p1-elevated-closeup.png'),
     });
 
+    await ensureSoloCredit(page);
     // Keyframe 4B: Macro Plushie PBR Realism & Sleek Metallic Coiled-Cord Claw Close-Up
     await page.evaluate(() => {
       window.__PEEK_CLAW__.setClawPosition(0.8, -14.0);

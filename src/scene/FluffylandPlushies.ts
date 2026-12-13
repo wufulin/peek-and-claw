@@ -228,7 +228,7 @@ function createEmbroideredNose(
  */
 function buildHoneyBear(): THREE.Group {
   const g = new THREE.Group();
-  const honey = createPlushMaterial(0xeec064, {
+  const honey = createPlushMaterial(0xf2a23f, {
     fabric: 'velboa',
     sheenTint: 0xfff3d4,
   });
@@ -260,7 +260,7 @@ function buildHoneyBear(): THREE.Group {
     }),
     honey
   );
-  body.scale.set(1.04, 1.02, 0.96);
+  body.scale.set(1.0, 1, 0.92);
   body.position.set(0, 1.38, 0);
   g.add(body);
 
@@ -281,7 +281,7 @@ function buildHoneyBear(): THREE.Group {
     }),
     honey
   );
-  head.scale.set(1.06, 0.97, 0.98);
+  head.scale.set(1.14, 1.0, 0.98);
   head.position.set(0, 2.94, 0.08);
   g.add(head);
 
@@ -297,26 +297,27 @@ function buildHoneyBear(): THREE.Group {
   // Round bear ears with warm caramel inner felt
   for (const sign of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 14), honey);
-    ear.scale.set(1.0, 0.96, 0.56);
+    ear.scale.set(1.1, 1.04, 0.74);
     ear.position.set(sign * 0.96, 3.88, -0.02);
     g.add(ear);
 
     const inner = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), caramel);
     inner.scale.set(1.0, 0.94, 0.42);
-    inner.position.set(sign * 0.96, 3.88, 0.16);
+    inner.position.set(sign * 0.99, 3.91, 0.23);
     g.add(inner);
   }
 
   // Glossy glass safety-bead eyes + blush cheeks
   for (const sign of [-1, 1]) {
     const eye = createBeadEye(0.155, 0x161110);
-    eye.position.set(sign * 0.5, 3.16, 1.22);
+    eye.position.set(sign * 0.57, 3.1, 1.24);
     eye.rotation.y = sign * 0.24;
     g.add(eye);
 
     const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), blush);
-    cheek.scale.set(1.12, 0.78, 0.36);
-    cheek.position.set(sign * 0.82, 2.78, 1.06);
+    cheek.rotation.y = sign * 0.55;
+    cheek.scale.set(1.28, 0.68, 0.35);
+    cheek.position.set(sign * 0.86, 2.79, 1.095);
     g.add(cheek);
   }
 
@@ -338,7 +339,7 @@ function buildHoneyBear(): THREE.Group {
 
   // Crimson V-ribbed knitted wool scarf wrapping neck + dangling ends
   const scarfRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.92, 0.24, 12, 24),
+    new THREE.TorusGeometry(1.015, 0.24, 12, 32),
     scarfRed
   );
   scarfRing.rotation.x = Math.PI * 0.52;
@@ -350,7 +351,7 @@ function buildHoneyBear(): THREE.Group {
     scarfRed
   );
   scarfTail1.scale.set(1.15, 1.0, 0.45);
-  scarfTail1.position.set(0.56, 1.66, 1.06);
+  scarfTail1.position.set(0.62, 1.66, 1.23);
   scarfTail1.rotation.set(-0.22, 0.18, 0.18);
   g.add(scarfTail1);
 
@@ -359,7 +360,7 @@ function buildHoneyBear(): THREE.Group {
     scarfRed
   );
   scarfTail2.scale.set(1.1, 1.0, 0.45);
-  scarfTail2.position.set(0.32, 1.72, 1.12);
+  scarfTail2.position.set(0.36, 1.72, 1.3);
   scarfTail2.rotation.set(-0.25, 0.1, -0.14);
   g.add(scarfTail2);
 
@@ -398,15 +399,15 @@ function buildHoneyBear(): THREE.Group {
  */
 function buildCreamBunny(): THREE.Group {
   const g = new THREE.Group();
-  const sherpa = createPlushMaterial(0xf7efe2, {
+  const sherpa = createPlushMaterial(0xfff9f6, {
     fabric: 'sherpa',
     sheenTint: 0xffffff,
   });
-  const earPink = createPlushMaterial(0xf2b7c2, {
+  const earPink = createPlushMaterial(0xfa94ac, {
     fabric: 'velboa',
     sheenTint: 0xffe4e9,
   });
-  const ribbon = createPlushMaterial(0xe97e99, {
+  const ribbon = createPlushMaterial(0xed507c, {
     fabric: 'satin',
     sheenTint: 0xffd4df,
   });
@@ -426,7 +427,7 @@ function buildCreamBunny(): THREE.Group {
     }),
     sherpa
   );
-  body.scale.set(1.02, 1.03, 0.98);
+  body.scale.set(0.98, 1.0, 0.94);
   body.position.set(0, 1.36, 0);
   g.add(body);
 
@@ -438,15 +439,15 @@ function buildCreamBunny(): THREE.Group {
     }),
     sherpa
   );
-  head.scale.set(1.04, 0.98, 1.0);
+  head.scale.set(1.13, 1.02, 1.0);
   head.position.set(0, 2.9, 0.1);
   g.add(head);
 
   // Soft drooping lop-bunny ears framing cheeks (totally unique silhouette!)
   for (const sign of [-1, 1]) {
     const earGrp = new THREE.Group();
-    earGrp.position.set(sign * 1.12, 3.24, 0.0);
-    earGrp.rotation.set(0.14, sign * 0.16, sign * 0.24);
+    earGrp.position.set(sign * 1.07, 3.24, 0.13);
+    earGrp.rotation.set(-0.1, sign * 0.16, sign < 0 ? -0.23 : 0.14);
 
     const earOut = new THREE.Mesh(
       softenPlushGeometry(new THREE.CapsuleGeometry(0.36, 1.15, 8, 14), {
@@ -455,7 +456,7 @@ function buildCreamBunny(): THREE.Group {
       }),
       sherpa
     );
-    earOut.scale.set(0.95, 1.0, 0.52);
+    earOut.scale.set(1.13, 1.07, 0.72);
     earOut.position.set(sign * 0.16, -0.68, 0);
     earGrp.add(earOut);
 
@@ -463,21 +464,22 @@ function buildCreamBunny(): THREE.Group {
       new THREE.CapsuleGeometry(0.22, 0.84, 6, 10),
       earPink
     );
-    earIn.scale.set(0.88, 1.0, 0.35);
-    earIn.position.set(sign * 0.12, -0.7, 0.12);
+    earIn.scale.set(1.06, 1.08, 0.42);
+    earIn.position.set(sign * 0.16, -0.7, 0.21);
     earGrp.add(earIn);
     g.add(earGrp);
   }
 
   for (const sign of [-1, 1]) {
     const eye = createBeadEye(0.155, 0x201516);
-    eye.position.set(sign * 0.48, 3.05, 1.21);
+    eye.position.set(sign * 0.54, 3.02, 1.225);
     eye.rotation.y = sign * 0.24;
     g.add(eye);
 
     const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), blush);
-    cheek.scale.set(1.15, 0.76, 0.35);
-    cheek.position.set(sign * 0.76, 2.74, 1.06);
+    cheek.rotation.y = sign * 0.55;
+    cheek.scale.set(1.26, 0.65, 0.35);
+    cheek.position.set(sign * 0.8, 2.74, 1.115);
     g.add(cheek);
   }
 
@@ -494,13 +496,13 @@ function buildCreamBunny(): THREE.Group {
   // Sakura-pink satin ribbon bowtie at throat
   const bowCenter = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), ribbon);
   bowCenter.scale.set(1.0, 0.88, 0.75);
-  bowCenter.position.set(0, 2.02, 1.14);
+  bowCenter.position.set(0, 2.02, 1.28);
   g.add(bowCenter);
 
   for (const sign of [-1, 1]) {
     const loop = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), ribbon);
-    loop.scale.set(1.18, 0.72, 0.45);
-    loop.position.set(sign * 0.34, 2.04, 1.1);
+    loop.scale.set(1.27, 0.86, 0.55);
+    loop.position.set(sign * 0.36, 2.04, 1.19);
     loop.rotation.set(0.08, -sign * 0.25, -sign * 0.16);
     g.add(loop);
 
@@ -509,7 +511,7 @@ function buildCreamBunny(): THREE.Group {
       ribbon
     );
     streamer.scale.set(1.1, 1.0, 0.35);
-    streamer.position.set(sign * 0.2, 1.72, 1.16);
+    streamer.position.set(sign * 0.2, 1.72, 1.32);
     streamer.rotation.set(-0.2, 0, sign * 0.28);
     g.add(streamer);
   }
@@ -525,6 +527,11 @@ function buildCreamBunny(): THREE.Group {
     foot.position.set(sign * 0.72, 0.38, 0.94);
     foot.rotation.y = sign * 0.2;
     g.add(foot);
+
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 8), earPink);
+    paw.scale.set(1.04, 0.88, 0.45);
+    paw.position.set(sign * 0.81, 0.4, 1.47);
+    g.add(paw);
   }
 
   // Big round fluffy cotton-ball puff tail
@@ -543,7 +550,7 @@ function buildCreamBunny(): THREE.Group {
  */
 function buildPeachShiba(): THREE.Group {
   const g = new THREE.Group();
-  const peach = createPlushMaterial(0xe39456, {
+  const peach = createPlushMaterial(0xed8840, {
     fabric: 'velboa',
     sheenTint: 0xffdeb8,
   });
@@ -551,7 +558,7 @@ function buildPeachShiba(): THREE.Group {
     fabric: 'velboa',
     sheenTint: 0xffffff,
   });
-  const bandana = createPlushMaterial(0x3a5b94, {
+  const bandana = createPlushMaterial(0x316bb7, {
     fabric: 'plaid',
     sheenTint: 0x9ab4e0,
   });
@@ -591,7 +598,7 @@ function buildPeachShiba(): THREE.Group {
     }),
     peach
   );
-  head.scale.set(1.08, 0.95, 0.98);
+  head.scale.set(1.14, 0.99, 0.98);
   head.position.set(0, 2.94, 0.12);
   g.add(head);
 
@@ -635,7 +642,7 @@ function buildPeachShiba(): THREE.Group {
 
   for (const sign of [-1, 1]) {
     const eye = createBeadEye(0.15, 0x161212);
-    eye.position.set(sign * 0.52, 3.12, 1.24);
+    eye.position.set(sign * 0.55, 3.1, 1.255);
     eye.rotation.y = sign * 0.24;
     g.add(eye);
   }
@@ -661,7 +668,7 @@ function buildPeachShiba(): THREE.Group {
 
   const bib = new THREE.Mesh(new THREE.ConeGeometry(0.68, 0.88, 4), bandana);
   bib.scale.set(1.18, 1.0, 0.36);
-  bib.position.set(0, 1.72, 1.06);
+  bib.position.set(0, 1.72, 1.32);
   bib.rotation.set(-0.26, Math.PI * 0.25, Math.PI);
   g.add(bib);
 
@@ -757,19 +764,19 @@ function buildBerryCat(): THREE.Group {
     }),
     milk
   );
-  head.scale.set(1.07, 0.94, 0.98);
+  head.scale.set(1.11, 0.99, 0.98);
   head.position.set(0, 2.9, 0.1);
   g.add(head);
 
   // Calico forehead/brow patches (apricot on left, cocoa on right)
   const leftSpot = new THREE.Mesh(new THREE.SphereGeometry(0.68, 16, 14), apricot);
   leftSpot.scale.set(0.95, 0.85, 0.8);
-  leftSpot.position.set(-0.62, 3.36, 0.34);
+  leftSpot.position.set(-0.64, 3.51, 0.64);
   g.add(leftSpot);
 
   const rightSpot = new THREE.Mesh(new THREE.SphereGeometry(0.56, 16, 14), cocoa);
   rightSpot.scale.set(0.9, 0.8, 0.78);
-  rightSpot.position.set(0.68, 3.44, 0.22);
+  rightSpot.position.set(0.7, 3.53, 0.67);
   g.add(rightSpot);
 
   // Pointed plush cat ears (left apricot, right cocoa!)
@@ -792,7 +799,7 @@ function buildBerryCat(): THREE.Group {
 
   for (const sign of [-1, 1]) {
     const eye = createBeadEye(0.155, 0x1a1514);
-    eye.position.set(sign * 0.48, 3.04, 1.21);
+    eye.position.set(sign * 0.54, 3.03, 1.215);
     eye.rotation.y = sign * 0.22;
     g.add(eye);
 
@@ -820,7 +827,7 @@ function buildBerryCat(): THREE.Group {
 
   // Strawberry-red collar + brushed brass jingle bell
   const collar = new THREE.Mesh(
-    new THREE.TorusGeometry(0.88, 0.15, 10, 22),
+    new THREE.TorusGeometry(0.99, 0.16, 10, 24),
     collarRed
   );
   collar.rotation.x = Math.PI * 0.52;
@@ -828,8 +835,18 @@ function buildBerryCat(): THREE.Group {
   g.add(collar);
 
   const bell = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), getBrassMaterial());
-  bell.position.set(0, 1.9, 1.05);
+  bell.position.set(0, 1.9, 1.25);
   g.add(bell);
+
+  const berry = new THREE.Mesh(new THREE.SphereGeometry(0.245, 14, 10), collarRed);
+  berry.position.set(0, 1.68, 1.33);
+  berry.scale.set(0.94, 1.12, 0.72);
+  g.add(berry);
+  for (const sign of [-1, 1]) {
+    const seed = new THREE.Mesh(new THREE.SphereGeometry(0.037, 6, 5), milk);
+    seed.position.set(sign * 0.09, 1.72, 1.49);
+    g.add(seed);
+  }
 
   for (const sign of [-1, 1]) {
     const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.54, 8, 12), milk);
@@ -842,6 +859,10 @@ function buildBerryCat(): THREE.Group {
     foot.position.set(sign * 0.72, 0.38, 0.9);
     foot.rotation.y = sign * 0.2;
     g.add(foot);
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8), earPink);
+    pad.scale.set(1.14, 0.83, 0.4);
+    pad.position.set(sign * 0.81, 0.34, 1.4);
+    g.add(pad);
   }
 
   // Soft curving calico cat tail
@@ -871,7 +892,7 @@ function buildBerryCat(): THREE.Group {
  */
 function buildSeasaltPenguin(): THREE.Group {
   const g = new THREE.Group();
-  const seaBlue = createPlushMaterial(0x7caac5, {
+  const seaBlue = createPlushMaterial(0x539dd6, {
     fabric: 'velboa',
     sheenTint: 0xd9eefb,
   });
@@ -883,7 +904,7 @@ function buildSeasaltPenguin(): THREE.Group {
     fabric: 'velboa',
     sheenTint: 0xffe4b3,
   });
-  const mintKnit = createPlushMaterial(0x79b8a4, {
+  const mintKnit = createPlushMaterial(0x29b999, {
     fabric: 'knit',
     sheenTint: 0xcff0e5,
   });
@@ -925,26 +946,26 @@ function buildSeasaltPenguin(): THREE.Group {
     }),
     seaBlue
   );
-  head.scale.set(1.04, 0.96, 0.96);
+  head.scale.set(1.1, 1, 0.96);
   head.position.set(0, 2.98, 0.06);
   g.add(head);
 
   for (const sign of [-1, 1]) {
     const faceLobe = new THREE.Mesh(new THREE.SphereGeometry(0.66, 16, 14), cream);
-    faceLobe.scale.set(0.92, 1.02, 0.56);
+    faceLobe.scale.set(1.04, 1.05, 0.68);
     faceLobe.position.set(sign * 0.36, 2.96, 0.72);
     g.add(faceLobe);
   }
 
   for (const sign of [-1, 1]) {
     const eye = createBeadEye(0.15, 0x161418);
-    eye.position.set(sign * 0.46, 3.12, 1.12);
+    eye.position.set(sign * 0.49, 3.06, 1.18);
     eye.rotation.y = sign * 0.22;
     g.add(eye);
 
     const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), blush);
     cheek.scale.set(1.15, 0.75, 0.35);
-    cheek.position.set(sign * 0.74, 2.82, 0.98);
+    cheek.position.set(sign * 0.74, 2.8, 1.06);
     g.add(cheek);
   }
 
@@ -1003,7 +1024,7 @@ function buildSeasaltPenguin(): THREE.Group {
  */
 function buildYuzuDuck(): THREE.Group {
   const g = new THREE.Group();
-  const yuzu = createPlushMaterial(0xf7df7c, {
+  const yuzu = createPlushMaterial(0xffda51, {
     fabric: 'velboa',
     sheenTint: 0xfff8d6,
   });
@@ -1047,7 +1068,7 @@ function buildYuzuDuck(): THREE.Group {
     }),
     yuzu
   );
-  head.scale.set(1.05, 0.96, 1.0);
+  head.scale.set(1.11, 1.0, 1.0);
   head.position.set(0, 2.82, 0.1);
   g.add(head);
 
@@ -1066,13 +1087,13 @@ function buildYuzuDuck(): THREE.Group {
 
   for (const sign of [-1, 1]) {
     const eye = createBeadEye(0.15, 0x171412);
-    eye.position.set(sign * 0.5, 3.02, 1.18);
+    eye.position.set(sign * 0.56, 3.02, 1.22);
     eye.rotation.y = sign * 0.24;
     g.add(eye);
 
     const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), blush);
     cheek.scale.set(1.18, 0.78, 0.35);
-    cheek.position.set(sign * 0.8, 2.74, 1.02);
+    cheek.position.set(sign * 0.85, 2.72, 1.08);
     g.add(cheek);
   }
 
@@ -1089,7 +1110,7 @@ function buildYuzuDuck(): THREE.Group {
 
   // Mint checkered sailor collar + tiny crimson tie
   const collar = new THREE.Mesh(
-    new THREE.TorusGeometry(0.96, 0.22, 10, 24),
+    new THREE.TorusGeometry(1.09, 0.22, 10, 24),
     sailor
   );
   collar.rotation.x = Math.PI * 0.52;
@@ -1102,11 +1123,11 @@ function buildYuzuDuck(): THREE.Group {
   g.add(sailorFlap);
 
   const tieKnot = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), tieRed);
-  tieKnot.position.set(0, 1.88, 1.12);
+  tieKnot.position.set(0, 1.88, 1.39);
   g.add(tieKnot);
   const tieEnd = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.52, 6), tieRed);
   tieEnd.scale.set(1.0, 1.0, 0.45);
-  tieEnd.position.set(0, 1.56, 1.16);
+  tieEnd.position.set(0, 1.56, 1.45);
   tieEnd.rotation.set(-0.22, 0, Math.PI);
   g.add(tieEnd);
 
@@ -1143,7 +1164,7 @@ function buildYuzuDuck(): THREE.Group {
  */
 function buildBlueberryRedPanda(): THREE.Group {
   const g = new THREE.Group();
-  const cinnamon = createPlushMaterial(0xc6623a, {
+  const cinnamon = createPlushMaterial(0xd75533, {
     fabric: 'velboa',
     sheenTint: 0xf7b89c,
   });
@@ -1155,7 +1176,7 @@ function buildBlueberryRedPanda(): THREE.Group {
     fabric: 'velboa',
     sheenTint: 0x7c6055,
   });
-  const overalls = createPlushMaterial(0x42619c, {
+  const overalls = createPlushMaterial(0x3a59a8, {
     fabric: 'knit',
     sheenTint: 0x99b3e3,
   });
@@ -1181,18 +1202,20 @@ function buildBlueberryRedPanda(): THREE.Group {
 
   // Blueberry-indigo knitted overalls trousers + front chest bib + straps + brass buttons
   const pants = new THREE.Mesh(
-    softenPlushGeometry(new THREE.SphereGeometry(1.52, 24, 16, 0, Math.PI * 2, Math.PI * 0.44, Math.PI * 0.56), {
-      pearBulge: 0.06,
-      seamTuck: 0.015,
+    softenPlushGeometry(new THREE.SphereGeometry(1.54, 28, 22, 0, Math.PI * 2, Math.PI * 0.44, Math.PI * 0.56), {
+      pearBulge: 0.1,
+      seamTuck: 0.016,
+      flattenBottom: 0.05,
+      plumpSeed: 13.4,
     }),
     overalls
   );
-  pants.scale.set(1.06, 1.03, 0.98);
+  pants.scale.set(1.08, 1.04, 1.01);
   pants.position.set(0, 1.46, 0);
   g.add(pants);
 
   const bib = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.82, 0.32), overalls);
-  bib.position.set(0, 1.74, 1.24);
+  bib.position.set(0, 1.8, 1.46);
   bib.rotation.x = -0.14;
   g.add(bib);
 
@@ -1211,7 +1234,7 @@ function buildBlueberryRedPanda(): THREE.Group {
       getBrassMaterial()
     );
     btn.rotation.x = Math.PI * 0.5;
-    btn.position.set(sign * 0.42, 1.98, 1.4);
+    btn.position.set(sign * 0.42, 1.98, 1.62);
     g.add(btn);
   }
 
@@ -1223,7 +1246,7 @@ function buildBlueberryRedPanda(): THREE.Group {
     }),
     cinnamon
   );
-  head.scale.set(1.1, 0.94, 0.98);
+  head.scale.set(1.15, 0.98, 0.98);
   head.position.set(0, 3.08, 0.12);
   g.add(head);
 
@@ -1326,7 +1349,7 @@ function buildBlueberryRedPanda(): THREE.Group {
  */
 function buildCaramelCapybara(): THREE.Group {
   const g = new THREE.Group();
-  const mocha = createPlushMaterial(0xa47452, {
+  const mocha = createPlushMaterial(0xad6a42, {
     fabric: 'sherpa',
     sheenTint: 0xe6c8ae,
   });
@@ -1338,7 +1361,7 @@ function buildCaramelCapybara(): THREE.Group {
     fabric: 'velboa',
     sheenTint: 0x917362,
   });
-  const tangerine = createPlushMaterial(0xf0852a, {
+  const tangerine = createPlushMaterial(0xff761d, {
     fabric: 'knit',
     sheenTint: 0xffcfa0,
   });
@@ -1372,7 +1395,7 @@ function buildCaramelCapybara(): THREE.Group {
     }),
     mocha
   );
-  head.scale.set(1.06, 0.88, 1.12);
+  head.scale.set(1.09, 0.93, 1.12);
   head.position.set(0, 3.16, 0.36);
   g.add(head);
 
@@ -1473,7 +1496,7 @@ function buildCaramelCapybara(): THREE.Group {
  */
 function buildNebulaUnicorn(): THREE.Group {
   const g = new THREE.Group();
-  const roseSherpa = createPlushMaterial(0xf3c7d8, {
+  const roseSherpa = createPlushMaterial(0xeaa6df, {
     fabric: 'sherpa',
     sheenTint: 0xfff0f6,
   });
@@ -1481,11 +1504,11 @@ function buildNebulaUnicorn(): THREE.Group {
     fabric: 'velboa',
     sheenTint: 0xffffff,
   });
-  const lilacMane = createPlushMaterial(0xcab6ee, {
+  const lilacMane = createPlushMaterial(0xb58afa, {
     fabric: 'velboa',
     sheenTint: 0xf1e8ff,
   });
-  const mintMane = createPlushMaterial(0xa8e0d0, {
+  const mintMane = createPlushMaterial(0x7ce5de, {
     fabric: 'velboa',
     sheenTint: 0xe3fff6,
   });
@@ -1526,7 +1549,7 @@ function buildNebulaUnicorn(): THREE.Group {
     }),
     roseSherpa
   );
-  head.scale.set(1.02, 0.96, 1.02);
+  head.scale.set(1.095, 1.0, 1.02);
   head.position.set(0, 2.94, 0.14);
   g.add(head);
 
@@ -1588,7 +1611,7 @@ function buildNebulaUnicorn(): THREE.Group {
   // Glossy espresso-violet glass safety-bead eyes + gentle blush
   for (const sign of [-1, 1]) {
     const eye = createBeadEye(0.155, 0x24162d);
-    eye.position.set(sign * 0.5, 3.12, 1.2);
+    eye.position.set(sign * 0.55, 3.09, 1.24);
     eye.rotation.y = sign * 0.24;
     g.add(eye);
 

@@ -1,4 +1,9 @@
 import './styles/main.css';
+import './styles/arcade.css';
+import { OPENING_DISPLAY } from './physics/PhysicsConfig';
+import { ArcadeDeck } from './scene/ArcadeDeck';
+import { COIN_RULES } from './arcade/CoinPlay';
+import { ArcadeControls } from './arcade/ArcadeControls';
 import * as THREE from 'three';
 import {
   applyDocumentLocaleMeta,
@@ -80,6 +85,7 @@ interface PeekClawDebugApi {
   isPhysicsReady: () => boolean;
   setClawPosition: (x: number, z: number) => void;
   setGantryInput: (ix: number, iz: number) => void;
+  insertCoin: () => boolean;
   dropClaw: () => boolean;
   resetPlushies: (opts?: { animatePour?: boolean; seed?: number }) => void;
   getClawSnapshot: () => ClawSimulationSnapshot | null;
@@ -247,7 +253,6 @@ function bootstrap(): void {
   const jitterPill = document.getElementById('jitter-pill') as HTMLElement;
   const modePill = document.getElementById('mode-pill') as HTMLElement;
 
-  const dropClawBtn = document.getElementById('btn-drop-claw') as HTMLButtonElement;
   const resetPlushBtn = document.getElementById(
     'btn-reset-plush'
   ) as HTMLButtonElement;
@@ -311,7 +316,7 @@ function bootstrap(): void {
     applyDocumentLocaleMeta();
     document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
       const key = el.dataset.i18n as MessageKey | undefined;
-      if (key) el.textContent = t(key);
+      if (key) el.textContent = t(key, key === 'onboardSubtitle' ? { seconds: COIN_RULES.seconds } : undefined);
     });
     document.querySelectorAll<HTMLElement>('[data-i18n-html]').forEach((el) => {
       const key = el.dataset.i18nHtml as MessageKey | undefined;
@@ -387,8 +392,8 @@ function bootstrap(): void {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.95;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.08;
   // Disable autoReset so multi-pass Race Mode (main viewport + PiP monitor) accumulates true total draw calls
   renderer.info.autoReset = false;
   let lastFrameRenderStats = { calls: 0, triangles: 0, lines: 0, points: 0 };
@@ -397,11 +402,18 @@ function bootstrap(): void {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcce2f8);
   const arcadeEnv = createArcadeEnvironment(renderer);
+  const deck = new ArcadeDeck(arcadeEnv);
   scene.environment = arcadeEnv;
-  scene.environmentIntensity = 0.56;
+  scene.environmentIntensity = 0.42;
 
   // Render crisp 3D studio portraits for all 9 original Fluffyland plushies
   const plushPortraits = renderFluffylandPortraits(renderer, arcadeEnv);
+  const cast = document.getElementById('arcade-cast')!;
+  for (const id of ['seasalt_penguin', 'honey_bear', 'cream_bunny']) {
+    const portrait = new Image();
+    portrait.src = plushPortraits.get(id)!;
+    cast.append(portrait);
+  }
   const collectionUI = new CollectionUI(
     captureCardEl,
     collectionModalEl,
@@ -458,7 +470,6 @@ function bootstrap(): void {
 
   const syncCollectionPill = () => {
     const unique = collectionStore.getUniqueCount();
-    capturePill.innerHTML = `🧸 ${t('collectionPillLabel')}: <strong class="ok">${unique} / ${FLUFFYLAND_CAST.length}</strong>`;
     topHudMiniDex.textContent = `${unique}/${FLUFFYLAND_CAST.length}`;
   };
   collectionStore.subscribe(syncCollectionPill);
@@ -468,14 +479,39 @@ function bootstrap(): void {
   const updateClawHud = (phase: ClawPhase) => {
     lastClawPhase = phase;
     clawStatePill.innerHTML = `${t('clawStateLabel')}: <strong class="${phase === 'SCORING' ? 'ok' : ''}">${getPhaseLabel(phase)}</strong>`;
-    dropClawBtn.disabled = phase !== 'IDLE';
     syncCollectionPill();
   };
 
+  const bezel = document.querySelector('.bezel')!;
+  const celebratePrize = () => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    bezel.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.55)' },
+      { filter: 'brightness(1)' }], { duration: 440, iterations: 3 });
+    for (let i = -3; i <= 3; i++) {
+      const star = document.createElement('span');
+      star.className = 'prize-star';
+      star.textContent = '★';
+      bezel.append(star);
+      const top = 4 + (3 - Math.abs(i)) * 1.5;
+      const burst = star.animate([
+        { transform: 'scale(0)' },
+        { transform: `translate(${i * 1.4}em, -${top}em) rotate(${i * 45}deg)`, opacity: 1, offset: 0.55 },
+        { transform: `translate(${i * 1.8}em, -${top - 2}em) scale(.5)`, opacity: 0 },
+      ], { duration: 900, easing: 'ease-out' });
+      burst.onfinish = () => star.remove();
+    }
+  };
+
+  let soloAttempt = false;
   const physicsWorld = new ClawPhysicsWorld({
     onPhaseChange(phase) {
       updateClawHud(phase);
+      if (phase === 'IDLE' && soloAttempt) {
+        soloAttempt = false;
+        if (!raceController.isRaceInProgress()) showGameToast(t('tryAgain'), true);
+      }
       if (phase === 'LOWERING') {
+        soloAttempt = !raceController.isRaceInProgress();
         audioEngine.setGantryMoving(false);
         audioEngine.playClawDrop();
       } else if (phase === 'GRABBING') {
@@ -487,6 +523,7 @@ function bootstrap(): void {
       }
     },
     onCapture(id, nameCn) {
+      soloAttempt = false;
       const record = collectionStore.recordCapture(id);
       const meta = FLUFFYLAND_CAST.find((m) => m.id === id);
       updateClawHud('SCORING');
@@ -508,6 +545,7 @@ function bootstrap(): void {
           : meta.nameEn
         : nameCn;
       collectionUI.showCaptureCard(id, record);
+      celebratePrize();
       showGameToast(
         t('toastCaptured', {
           name: displayName,
@@ -518,6 +556,7 @@ function bootstrap(): void {
       );
     },
     onSlip(id, nameCn) {
+      soloAttempt = false;
       slipEventCount++;
       audioEngine.playSlipSigh();
       if (!raceController.isRaceInProgress()) {
@@ -546,7 +585,7 @@ function bootstrap(): void {
   );
   void raceController.init();
 
-  let pipExplicitlyHidden = false;
+  let pipExplicitlyHidden = true;
   const syncPipVisibility = () => {
     const hideForRace = raceController.isRaceInProgress();
     cameraPip.style.display =
@@ -566,7 +605,13 @@ function bootstrap(): void {
     }
   });
 
-  const physicsInitPromise = physicsWorld.init().then(() => {
+  document.getElementById('btn-preview')!.addEventListener('click', () => {
+    pipExplicitlyHidden = !pipExplicitlyHidden;
+    syncPipVisibility();
+  });
+  syncPipVisibility();
+
+  const physicsInitPromise = physicsWorld.init(OPENING_DISPLAY.seed, OPENING_DISPLAY.frontRow).then(() => {
     latestClawSnapshot = physicsWorld.getSnapshot();
     fluffylandCabinet.syncFromPhysics(latestClawSnapshot, 0);
     updateClawHud(latestClawSnapshot.phase);
@@ -608,7 +653,7 @@ function bootstrap(): void {
 
   // Drag fallback state
   const dragPose = { x: 0, y: 0, z: config.defaultEyeZCm };
-  let isDragging = false;
+  let dragPointer: number | undefined;
   let lastPointer = { x: 0, y: 0 };
 
   const keys = new Set<string>();
@@ -833,25 +878,24 @@ function bootstrap(): void {
     audioEngine.toggleMute();
   });
 
-  const triggerDropSafe = (): boolean => {
-    if (!raceController.canPlayerControlClaw()) return false;
-    collectionUI.hideCaptureCard();
-    return physicsWorld.triggerDrop();
-  };
+  const controls = new ArcadeControls(
+    physicsWorld, raceController, audioEngine, deck,
+    () => isOnboardingOpen() || collectionUI.isCollectionOpen() ||
+      vinylPlayerUI.isOpen() ||
+      !raceController.canPlayerControlClaw(),
+    () => collectionUI.hideCaptureCard()
+  );
 
-  dropClawBtn.addEventListener('click', () => {
-    audioEngine.unlock();
-    triggerDropSafe();
-  });
-
-  resetPlushBtn.addEventListener('click', () => {
+  const refillPile = () => {
+    if (!controls.canReset()) return;
     audioEngine.unlock();
     audioEngine.playUiClick();
     collectionUI.hideCaptureCard();
     physicsWorld.resetAllPlushies({ animatePour: true });
     captureToast.hidden = true;
     updateClawHud('IDLE');
-  });
+  };
+  resetPlushBtn.addEventListener('click', refillPile);
 
   document.getElementById('btn-calibrate')?.addEventListener('click', calibrateNow);
   retryCameraBtn.addEventListener('click', () => void setSourceMode('camera'));
@@ -895,26 +939,33 @@ function bootstrap(): void {
 
   // Mouse/touch drag fallback + wheel Z zoom
   canvas.addEventListener('pointerdown', (e) => {
-    if (sourceMode !== 'drag') return;
-    isDragging = true;
+    if (sourceMode !== 'drag' || dragPointer !== undefined) return;
+    dragPointer = e.pointerId;
     lastPointer = { x: e.clientX, y: e.clientY };
     canvas.classList.add('dragging');
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (!isDragging || sourceMode !== 'drag') return;
+    if (e.pointerId !== dragPointer || sourceMode !== 'drag') return;
     const dx = e.clientX - lastPointer.x;
     const dy = e.clientY - lastPointer.y;
     lastPointer = { x: e.clientX, y: e.clientY };
     dragPose.x = Math.max(-26, Math.min(26, dragPose.x + dx * 0.08));
     dragPose.y = Math.max(-16, Math.min(16, dragPose.y - dy * 0.08));
   });
-  const endDrag = () => {
-    isDragging = false;
+  const endDrag = (e?: PointerEvent) => {
+    if (e && e.pointerId !== dragPointer) return;
+    dragPointer = undefined;
     canvas.classList.remove('dragging');
   };
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('lostpointercapture', endDrag);
+  window.addEventListener('blur', () => {
+    endDrag();
+    keys.clear();
+    syntheticGantryInput = { x: 0, z: 0 };
+  });
   canvas.addEventListener(
     'wheel',
     (e) => {
@@ -952,21 +1003,16 @@ function bootstrap(): void {
     }
     if (e.code === 'Space') {
       e.preventDefault();
+      if (e.repeat) return;
       if (raceController.getSnapshot().status === 'FINISHED') {
         raceController.triggerRematch();
         return;
       }
-      if (
-        !isOnboardingOpen() &&
-        !collectionUI.isCollectionOpen() &&
-        !vinylPlayerUI.isOpen() &&
-        !raceModeUI.isBlockingModalOpen()
-      ) {
-        triggerDropSafe();
-      }
+      controls.dropClaw();
       return;
     }
-    keys.add(k);
+    if (e.repeat) return;
+    if (controls.canMove()) keys.add(k);
     if (k === 'c') calibrateNow();
     if (k === 'h') togglePanel();
     if (k === 'v') {
@@ -994,28 +1040,37 @@ function bootstrap(): void {
     if (k === 'u') {
       toggleAllHud();
     }
-    if (k === 'r' && !raceController.isRaceInProgress()) {
-      collectionUI.hideCaptureCard();
-      physicsWorld.resetAllPlushies({ animatePour: true });
-      captureToast.hidden = true;
-      updateClawHud('IDLE');
-    }
+    if (k === 'r') refillPile();
   });
   window.addEventListener('keyup', (e) => {
     keys.delete(e.key.toLowerCase());
   });
 
+  let glassHeight: number;
+  let deckHeight: number;
   const onResize = () => {
     const w = window.innerWidth;
     const h = Math.max(1, window.innerHeight);
     renderer.setSize(w, h);
-    camera.setScreenDimensions(config.screenHeightCm, w / h);
-    rawCompareCamera.setScreenDimensions(config.screenHeightCm, w / h);
+    deckHeight = Math.round(Math.min(h * 0.22, w * 0.44, Math.max(116, h * 0.205)));
+    const frameWidth = fluffylandCabinet.dims.mainWidth + 2;
+    glassHeight = Math.max(1, Math.min(h - deckHeight, Math.floor(w * config.screenHeightCm / frameWidth)));
+    const cabinetWidth = Math.round(glassHeight * frameWidth / config.screenHeightCm);
+    const style = document.documentElement.style;
+    style.setProperty('--bay', cabinetWidth + 'px');
+    style.setProperty('--glass', glassHeight + 'px');
+    style.setProperty('--deck', deckHeight + 'px');
+    style.setProperty('--sky', (h - glassHeight - deckHeight) + 'px');
+    document.body.classList.toggle('tall', h - glassHeight - deckHeight > 140);
+    deck.resize(cabinetWidth, deckHeight);
+    camera.setScreenDimensions(config.screenHeightCm, w / glassHeight);
+    rawCompareCamera.setScreenDimensions(config.screenHeightCm, w / glassHeight);
     glassReflection.resize(camera.screenWidth, camera.screenHeight);
     filteredJitterMeter.reset();
     rawJitterMeter.reset();
   };
   window.addEventListener('resize', onResize);
+  onResize();
 
   const urlParams = new URLSearchParams(window.location.search);
   const initialSource = urlParams.get('source') as InputSourceMode | null;
@@ -1086,12 +1141,13 @@ function bootstrap(): void {
     getConfig: () => ({ ...config }),
     isPhysicsReady: () => physicsWorld.isReady(),
     setClawPosition(x: number, z: number) {
-      physicsWorld.setClawPosition(x, z);
+      if (controls.canMove()) physicsWorld.setClawPosition(x, z);
     },
     setGantryInput(ix: number, iz: number) {
-      syntheticGantryInput = { x: ix, z: iz };
+      if (controls.canMove()) syntheticGantryInput = { x: ix, z: iz };
     },
-    dropClaw: triggerDropSafe,
+    insertCoin: () => controls.insertCoin(),
+    dropClaw: () => controls.dropClaw(),
     resetPlushies: (opts?: { animatePour?: boolean; seed?: number }) => {
       collectionUI.hideCaptureCard();
       physicsWorld.resetAllPlushies(opts);
@@ -1283,12 +1339,12 @@ function bootstrap(): void {
     const anchorFiltered = camera.projectToScreenPx(
       activeCabinet.jitterAnchor,
       vw,
-      vh
+      glassHeight
     );
     const anchorRaw = rawCompareCamera.projectToScreenPx(
       activeCabinet.jitterAnchor,
       vw,
-      vh
+      glassHeight
     );
     const filteredJitterPx = filteredJitterMeter.push(
       anchorFiltered.x,
@@ -1297,22 +1353,21 @@ function bootstrap(): void {
     const rawJitterPx = rawJitterMeter.push(anchorRaw.x, anchorRaw.y);
 
     // 6) Step Rapier3D physics & gantry controls (paused for keyboard when modal open)
-    const modalBlocking =
-      isOnboardingOpen() ||
-      collectionUI.isCollectionOpen() ||
-      vinylPlayerUI.isOpen() ||
-      raceModeUI.isBlockingModalOpen() ||
-      !raceController.canPlayerControlClaw();
-    const kbMoveX = modalBlocking
-      ? 0
-      : (keys.has('d') || keys.has('arrowright') ? 1 : 0) -
-        (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-    const kbMoveZ = modalBlocking
-      ? 0
-      : (keys.has('s') || keys.has('arrowdown') ? 1 : 0) -
-        (keys.has('w') || keys.has('arrowup') ? 1 : 0);
-    const moveX = modalBlocking ? 0 : kbMoveX !== 0 ? kbMoveX : syntheticGantryInput.x;
-    const moveZ = modalBlocking ? 0 : kbMoveZ !== 0 ? kbMoveZ : syntheticGantryInput.z;
+    const stick = controls.step(nowMs, lastClawPhase === 'IDLE' ? '' : getPhaseLabel(lastClawPhase));
+    const enabled = controls.canMove();
+    resetPlushBtn.disabled = !controls.canReset();
+    if (!enabled) {
+      keys.clear();
+      syntheticGantryInput.x = syntheticGantryInput.z = 0;
+    }
+    const kbMoveX = Number(keys.has('d') || keys.has('arrowright')) -
+      Number(keys.has('a') || keys.has('arrowleft'));
+    const kbMoveZ = Number(keys.has('s') || keys.has('arrowdown')) -
+      Number(keys.has('w') || keys.has('arrowup'));
+    const divisor = Math.max(1, Math.hypot(kbMoveX, kbMoveZ));
+    const { x: moveX, z: moveZ } = stick.x || stick.z ? stick
+      : kbMoveX || kbMoveZ ? { x: kbMoveX / divisor, z: kbMoveZ / divisor }
+      : syntheticGantryInput;
     const isMoving = moveX !== 0 || moveZ !== 0;
 
     if (physicsWorld.isReady()) {
@@ -1349,7 +1404,7 @@ function bootstrap(): void {
       config.showGlassReflection
     );
     renderer.info.reset();
-    renderer.setViewport(0, 0, vw, vh);
+    renderer.setViewport(0, deckHeight, vw, glassHeight);
     renderer.setScissorTest(false);
     renderer.render(scene, camera);
 
@@ -1380,6 +1435,7 @@ function bootstrap(): void {
       renderer.shadowMap.autoUpdate = prevShadowAuto;
       glassReflection.group.visible = prevGlassVis;
     }
+    deck.render(renderer, dtSec, elapsedSec, moveX, moveZ, enabled);
     lastFrameRenderStats = {
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
@@ -1402,7 +1458,7 @@ function bootstrap(): void {
       filteredJitterPx,
       rawJitterPx,
       anchorScreenX: anchorFiltered.x,
-      anchorScreenY: anchorFiltered.y,
+      anchorScreenY: anchorFiltered.y + vh - glassHeight - deckHeight,
       rawPose: {
         x: clampedRawX,
         y: clampedRawY,

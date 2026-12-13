@@ -1,14 +1,12 @@
 import * as THREE from 'three';
-import { createGlassCornerDecalTexture } from './PlushMaterials';
 
 /**
- * Front-glass specular reflection plane + subtle Japanese arcade corner emblem
+ * Front-glass specular reflection plane
  * pinned strictly at z = 0 to anchor the monitor as a real display glass pane.
  */
 export class GlassReflection {
   public readonly group = new THREE.Group();
   private readonly sheenMesh: THREE.Mesh;
-  private readonly cornerDecal: THREE.Mesh;
   private readonly sheenUniforms: {
     uEyeOffset: { value: THREE.Vector2 };
     uOpacity: { value: number };
@@ -17,7 +15,7 @@ export class GlassReflection {
   constructor(width: number, height: number) {
     this.sheenUniforms = {
       uEyeOffset: { value: new THREE.Vector2(0, 0) },
-      uOpacity: { value: 0.34 },
+      uOpacity: { value: 0.115 },
     };
 
     const material = new THREE.ShaderMaterial({
@@ -69,22 +67,6 @@ export class GlassReflection {
     this.sheenMesh.position.set(0, 0, -0.05);
     this.sheenMesh.renderOrder = 20;
     this.group.add(this.sheenMesh);
-
-    // Subtle frosted arcade unit sticker pinned inside upper-right main bay glass (z = -0.04),
-    // cleanly clear below the top-right HUD pills in every viewing angle
-    const decalTex = createGlassCornerDecalTexture();
-    this.cornerDecal = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.8, 1.32),
-      new THREE.MeshBasicMaterial({
-        map: decalTex,
-        transparent: true,
-        opacity: 0.66,
-        depthWrite: false,
-      })
-    );
-    this.cornerDecal.position.set(10.0, 7.25, -0.04);
-    this.cornerDecal.renderOrder = 21;
-    this.group.add(this.cornerDecal);
   }
 
   resize(width: number, height: number): void {

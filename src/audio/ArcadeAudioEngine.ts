@@ -581,6 +581,14 @@ export class ArcadeAudioEngine {
     this.playSynthNote(1160, now + 0.02, 0.05, 'sine', 0.08, 5200, this.sfxGain);
   }
 
+  public playCoin(): void {
+    if (!this.ctx || !this.sfxGain || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    this.playSynthNote(1800, now, 0.12, 'triangle', 0.1, 6000, this.sfxGain);
+    this.playSynthNote(2460, now + 0.075, 0.22, 'sine', 0.14, 7000, this.sfxGain);
+    this.playSynthNote(380, now + 0.16, 0.07, 'triangle', 0.18, 1200, this.sfxGain);
+  }
+
   public playClawDrop(): void {
     if (!this.ctx || !this.sfxGain || this.settings.muted) return;
     const now = this.ctx.currentTime;

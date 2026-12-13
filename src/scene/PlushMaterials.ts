@@ -139,8 +139,8 @@ export function getPlushFabricTextures(kind: PlushFabricKind): FabricTextureBund
       const angle = (rand() - 0.5) * 0.95 + Math.sin(y0 * 0.025) * 0.35 + Math.PI * 0.5;
       const len = 5 + rand() * 9;
       const bright = rand() > 0.45;
-      const shade = bright ? 248 + Math.floor(rand() * 7) : 208 + Math.floor(rand() * 24);
-      aCtx.strokeStyle = `rgba(${shade},${shade - 2},${shade - 5},0.34)`;
+      const shade = bright ? 248 + Math.floor(rand() * 7) : 162 + Math.floor(rand() * 44);
+      aCtx.strokeStyle = `rgba(${shade},${shade - 2},${shade - 5},0.54)`;
       aCtx.lineWidth = 1.15;
       const x1 = x0 + Math.cos(angle) * len;
       const y1 = y0 + Math.sin(angle) * len;
@@ -297,9 +297,9 @@ export function getPlushFabricTextures(kind: PlushFabricKind): FabricTextureBund
 
   const repeat =
     kind === 'velboa'
-      ? 3.5
+      ? 1.25
       : kind === 'sherpa'
-        ? 3.0
+        ? 1.45
         : kind === 'knit'
           ? 2.5
           : kind === 'plaid'
@@ -481,12 +481,12 @@ export function createPlushMaterial(
       : fabric === 'knit'
         ? 0.85
         : fabric === 'velboa'
-          ? 0.65
+          ? 0.88
           : fabric === 'plaid'
             ? 0.45
             : 0.25);
 
-  return new THREE.MeshPhysicalMaterial({
+  const material = new THREE.MeshPhysicalMaterial({
     color: baseColor,
     map: bundle.map,
     normalMap: bundle.normalMap,
@@ -497,13 +497,27 @@ export function createPlushMaterial(
     sheen: fabric === 'satin' ? 0.65 : 1.0,
     sheenRoughness: fabric === 'sherpa' ? 0.78 : fabric === 'satin' ? 0.35 : 0.68,
     sheenColor,
-    envMapIntensity: fabric === 'satin' ? 0.72 : 0.42,
+    envMapIntensity: fabric === 'satin' ? 0.64 : 0.24,
     emissive:
       options.emissive !== undefined
         ? new THREE.Color(options.emissive)
         : new THREE.Color(0x000000),
     emissiveIntensity: options.emissiveIntensity ?? 0,
   });
+
+  if (fabric === 'sherpa' || fabric === 'velboa') {
+    // Backlit fibres at grazing angles, broken up by the same combed nap as the
+    // surface. Use view-space normals so instancing and head tracking both work.
+    material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `float fuzz = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
+         outgoingLight += fuzz * (0.09 + 0.24 * diffuseColor.rgb) * vec3(1., .87, .78);
+         #include <opaque_fragment>`
+      );
+    };
+  }
+  return material;
 }
 
 /**
@@ -539,6 +553,7 @@ export function getTushTagTexture(): THREE.CanvasTexture {
  */
 export function createBeadEye(radius = 0.165, beadHex = 0x161212): THREE.Group {
   const g = new THREE.Group();
+  radius *= 1.17;
 
   // Subtle recessed dark-thread socket rim around the glass bead
   const rimMat = new THREE.MeshStandardMaterial({
@@ -557,18 +572,21 @@ export function createBeadEye(radius = 0.165, beadHex = 0x161212): THREE.Group {
     metalness: 0.04,
     clearcoat: 1.0,
     clearcoatRoughness: 0.03,
-    envMapIntensity: 1.5,
+    envMapIntensity: 0.55,
   });
   const bead = new THREE.Mesh(new THREE.SphereGeometry(radius, 18, 14), beadMat);
   bead.scale.set(0.96, 1.04, 0.68);
   g.add(bead);
 
   // Delicate natural pin-point softbox catchlight
-  const glintMat = new THREE.MeshBasicMaterial({ color: 0xfffdf8 });
-  const glint = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.24, 8, 8), glintMat);
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xfffdf8, toneMapped: false });
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.275, 8, 8), glintMat);
   glint.scale.set(1.0, 1.0, 0.45);
   glint.position.set(-radius * 0.28, radius * 0.28, radius * 0.6);
-  g.add(glint);
+  const bounce = glint.clone();
+  bounce.scale.multiplyScalar(0.48);
+  bounce.position.set(radius * 0.32, -radius * 0.32, radius * 0.62);
+  g.add(glint, bounce);
 
   return g;
 }
@@ -787,52 +805,6 @@ export function createChuteBadgeTexture(): THREE.CanvasTexture {
   ctx.font =
     '600 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   ctx.fillText('取物口 · 带我回家!', 134, 128);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/**
- * Original Fluffyland minimalist etched glass corner decal pinned at z = 0.
- */
-export function createGlassCornerDecalTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 140;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 512, 140);
-
-  ctx.strokeStyle = 'rgba(255, 250, 240, 0.85)';
-  ctx.fillStyle = 'rgba(38, 46, 62, 0.36)';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.roundRect(8, 12, 496, 116, 18);
-  ctx.fill();
-  ctx.stroke();
-
-  // Original sparkle-star glyph
-  ctx.save();
-  ctx.translate(62, 70);
-  ctx.fillStyle = 'rgba(255, 245, 200, 0.92)';
-  ctx.beginPath();
-  for (let i = 0; i < 8; i++) {
-    const r = i % 2 === 0 ? 24 : 9;
-    const a = (i * Math.PI) / 4;
-    if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-    else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
-  ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('UNIT 01 · FLUFFYLAND', 108, 66);
-
-  ctx.fillStyle = 'rgba(255, 238, 180, 0.94)';
-  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('绒绒屋 · ORIGINAL PLUSH ARCADE', 110, 102);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
