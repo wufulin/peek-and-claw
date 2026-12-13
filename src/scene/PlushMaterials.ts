@@ -74,7 +74,7 @@ function heightfieldToNormalCanvas(
  * Generates high-resolution (512x512) seamless procedural plush/fabric PBR maps:
  * - map (subtle micro-fiber tonal variation so dyed cloth never looks like flat plastic)
  * - normalMap (real tangent-space fiber tufts, lamb-wool curls, knit ribs, or woven twill)
- * - roughnessMap (strictly matte 0.88..1.00 — eliminates any vinyl/plastic specular glare!)
+ * - roughnessMap (matte fleece and knits, a softer gloss for satin)
  */
 export function getPlushFabricTextures(kind: PlushFabricKind): FabricTextureBundle {
   const existing = fabricCache.get(kind);
@@ -137,7 +137,7 @@ export function getPlushFabricTextures(kind: PlushFabricKind): FabricTextureBund
       const x0 = rand() * size;
       const y0 = rand() * size;
       const angle = (rand() - 0.5) * 0.95 + Math.sin(y0 * 0.025) * 0.35 + Math.PI * 0.5;
-      const len = 5 + rand() * 9;
+      const len = 7 + rand() * 10;
       const bright = rand() > 0.45;
       const shade = bright ? 248 + Math.floor(rand() * 7) : 162 + Math.floor(rand() * 44);
       aCtx.strokeStyle = `rgba(${shade},${shade - 2},${shade - 5},0.54)`;
@@ -149,8 +149,9 @@ export function getPlushFabricTextures(kind: PlushFabricKind): FabricTextureBund
       aCtx.lineTo(x1, y1);
       aCtx.stroke();
 
-      const hDelta = (rand() - 0.46) * 0.36;
-      const steps = 6;
+      // Sample at pixel intervals so fine tufts keep a continuous nap.
+      const hDelta = (rand() - 0.46) * 0.23;
+      const steps = Math.ceil(len);
       for (let s = 0; s <= steps; s++) {
         const t = s / steps;
         const px = Math.floor(x0 + (x1 - x0) * t);
@@ -218,8 +219,9 @@ export function getPlushFabricTextures(kind: PlushFabricKind): FabricTextureBund
     }
   } else if (kind === 'knit') {
     // Authentic V-ribbed knitted wool scarf / sweater fabric
-    const cols = 32;
-    const rows = 40;
+    // Keep the loops legible on the narrow circumference of a scarf.
+    const cols = 40;
+    const rows = 10;
     const cw = size / cols;
     const ch = size / rows;
     for (let y = 0; y < size; y++) {
@@ -230,14 +232,14 @@ export function getPlushFabricTextures(kind: PlushFabricKind): FabricTextureBund
         const stitchY = (v + vShape * 0.45) % 1.0;
         const rib = Math.sin(u * Math.PI);
         const loop = Math.sin(stitchY * Math.PI);
-        const yarn = 0.5 + (rib * 0.34 + loop * 0.24 - 0.26);
+        const yarn = 0.18 + rib * 0.34 + loop * 0.42;
         height[y * size + x] = Math.max(0, Math.min(1, yarn));
       }
     }
     const img = aCtx.createImageData(size, size);
     for (let i = 0; i < size * size; i++) {
       const hVal = height[i];
-      const shade = Math.round(196 + hVal * 56 + (rand() - 0.5) * 8);
+      const shade = Math.round(182 + hVal * 80 + (rand() - 0.5) * 8);
       const clamped = Math.max(175, Math.min(255, shade));
       img.data[i * 4] = clamped;
       img.data[i * 4 + 1] = Math.max(172, clamped - 2);
@@ -279,7 +281,7 @@ export function getPlushFabricTextures(kind: PlushFabricKind): FabricTextureBund
         height[y * size + x] = 0.5 + Math.sin(y * 1.4) * 0.08;
       }
     }
-    rCtx.fillStyle = 'rgb(148,148,148)';
+    rCtx.fillStyle = 'rgb(174,174,174)';
     rCtx.fillRect(0, 0, size, size);
   }
 
@@ -295,16 +297,7 @@ export function getPlushFabricTextures(kind: PlushFabricKind): FabricTextureBund
             : 0.55;
   const normalCanvas = heightfieldToNormalCanvas(height, size, normalStrength);
 
-  const repeat =
-    kind === 'velboa'
-      ? 1.25
-      : kind === 'sherpa'
-        ? 1.45
-        : kind === 'knit'
-          ? 2.5
-          : kind === 'plaid'
-            ? 2.0
-            : 2.0;
+  const repeat = kind === 'velboa' ? 1.25 : kind === 'sherpa' ? 1.45 : kind === 'satin' ? 2 : 1;
 
   const map = new THREE.CanvasTexture(albedoCanvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -511,8 +504,8 @@ export function createPlushMaterial(
     material.onBeforeCompile = shader => {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
-        `float fuzz = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
-         outgoingLight += fuzz * (0.09 + 0.24 * diffuseColor.rgb) * vec3(1., .87, .78);
+        `float grazing = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+         outgoingLight += grazing * grazing * (0.065 + 0.22 * diffuseColor.rgb) * vec3(1., .89, .8);
          #include <opaque_fragment>`
       );
     };
@@ -553,7 +546,7 @@ export function getTushTagTexture(): THREE.CanvasTexture {
  */
 export function createBeadEye(radius = 0.165, beadHex = 0x161212): THREE.Group {
   const g = new THREE.Group();
-  radius *= 1.17;
+  radius *= 1.2;
 
   // Subtle recessed dark-thread socket rim around the glass bead
   const rimMat = new THREE.MeshStandardMaterial({
@@ -568,20 +561,28 @@ export function createBeadEye(radius = 0.165, beadHex = 0x161212): THREE.Group {
   // Domed polished resin/glass safety-bead eye
   const beadMat = new THREE.MeshPhysicalMaterial({
     color: beadHex,
-    roughness: 0.04,
-    metalness: 0.04,
+    roughness: 0.14,
+    metalness: 0.0,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
+    clearcoatRoughness: 0.09,
     envMapIntensity: 0.55,
   });
+  // Warm bounce at the base of the dark resin, opposite the white catchlight.
+  beadMat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `outgoingLight += vec3(.062, .021, .009) * smoothstep(.08, .76, -normal.y);
+       #include <opaque_fragment>`
+    );
+  };
   const bead = new THREE.Mesh(new THREE.SphereGeometry(radius, 18, 14), beadMat);
   bead.scale.set(0.96, 1.04, 0.68);
   g.add(bead);
 
   // Delicate natural pin-point softbox catchlight
   const glintMat = new THREE.MeshBasicMaterial({ color: 0xfffdf8, toneMapped: false });
-  const glint = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.275, 8, 8), glintMat);
-  glint.scale.set(1.0, 1.0, 0.45);
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.288, 8, 6), glintMat);
+  glint.scale.set(1.0, 1.12, 0.45);
   glint.position.set(-radius * 0.28, radius * 0.28, radius * 0.6);
   const bounce = glint.clone();
   bounce.scale.multiplyScalar(0.48);

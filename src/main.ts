@@ -1,6 +1,7 @@
 import './styles/main.css';
 import './styles/arcade.css';
-import { OPENING_DISPLAY } from './physics/PhysicsConfig';
+import { CLAW_BOUNDS, OPENING_DISPLAY } from './physics/PhysicsConfig';
+import { cabinetViewport } from './scene/CabinetViewport';
 import { ArcadeDeck } from './scene/ArcadeDeck';
 import { COIN_RULES } from './arcade/CoinPlay';
 import { ArcadeControls } from './arcade/ArcadeControls';
@@ -425,7 +426,7 @@ function bootstrap(): void {
 
   const syncAudioButtons = () => {
     const s = audioEngine.getSettings();
-    quickMuteBtn.textContent = s.muted ? '🔇' : '🔊';
+    quickMuteBtn.textContent = t(s.muted ? 'unmuteSound' : 'muteSound');
   };
   audioEngine.subscribe(syncAudioButtons);
   syncAudioButtons();
@@ -690,6 +691,7 @@ function bootstrap(): void {
     pipPlaceholder
   );
 
+  const jitterAnchor = new THREE.Vector3();
   const filteredJitterMeter = new SlidingJitterMeter(60);
   const rawJitterMeter = new SlidingJitterMeter(60);
 
@@ -732,7 +734,9 @@ function bootstrap(): void {
 
   const updateModeUI = () => {
     for (const chip of modeChips) {
-      chip.classList.toggle('active', chip.dataset.source === sourceMode);
+      const active = chip.dataset.source === sourceMode;
+      chip.classList.toggle('active', active);
+      chip.setAttribute('aria-pressed', String(active));
     }
     const labels: Record<InputSourceMode, string> = {
       camera: t('modeCamera'),
@@ -745,6 +749,7 @@ function bootstrap(): void {
 
   subscribeLocale(() => {
     applyStaticI18n();
+    syncAudioButtons();
     syncCollectionPill();
     updateClawHud(lastClawPhase);
     updateModeUI();
@@ -919,6 +924,7 @@ function bootstrap(): void {
     audioEngine.unlock();
     audioEngine.playUiClick();
     hudState.topCollapsed = !hudState.topCollapsed;
+    if (!hudState.topCollapsed && window.innerWidth < 660) hudState.bottomCollapsed = true;
     applyHudState();
   });
 
@@ -926,6 +932,7 @@ function bootstrap(): void {
     audioEngine.unlock();
     audioEngine.playUiClick();
     hudState.bottomCollapsed = !hudState.bottomCollapsed;
+    if (!hudState.bottomCollapsed && window.innerWidth < 660) hudState.topCollapsed = true;
     applyHudState();
   });
 
@@ -1046,22 +1053,27 @@ function bootstrap(): void {
     keys.delete(e.key.toLowerCase());
   });
 
+  let racing = raceController.isRaceInProgress();
+  let travel = 0;
   let glassHeight: number;
   let deckHeight: number;
   const onResize = () => {
     const w = window.innerWidth;
     const h = Math.max(1, window.innerHeight);
     renderer.setSize(w, h);
-    deckHeight = Math.round(Math.min(h * 0.22, w * 0.44, Math.max(116, h * 0.205)));
-    const frameWidth = fluffylandCabinet.dims.mainWidth + 2;
-    glassHeight = Math.max(1, Math.min(h - deckHeight, Math.floor(w * config.screenHeightCm / frameWidth)));
-    const cabinetWidth = Math.round(glassHeight * frameWidth / config.screenHeightCm);
+    const viewport = cabinetViewport(
+      w, h, fluffylandCabinet.dims.mainWidth + 2, config.screenHeightCm, racing
+    );
+    deckHeight = viewport.deck;
+    glassHeight = viewport.glass;
+    const cabinetWidth = viewport.bay;
+    travel = viewport.travel;
     const style = document.documentElement.style;
     style.setProperty('--bay', cabinetWidth + 'px');
     style.setProperty('--glass', glassHeight + 'px');
     style.setProperty('--deck', deckHeight + 'px');
-    style.setProperty('--sky', (h - glassHeight - deckHeight) + 'px');
-    document.body.classList.toggle('tall', h - glassHeight - deckHeight > 140);
+    style.setProperty('--sky', viewport.sky + 'px');
+    document.body.classList.toggle('tall', viewport.portrait);
     deck.resize(cabinetWidth, deckHeight);
     camera.setScreenDimensions(config.screenHeightCm, w / glassHeight);
     rawCompareCamera.setScreenDimensions(config.screenHeightCm, w / glassHeight);
@@ -1071,6 +1083,12 @@ function bootstrap(): void {
   };
   window.addEventListener('resize', onResize);
   onResize();
+  raceController.subscribe(() => {
+    if (racing !== raceController.isRaceInProgress()) {
+      racing = raceController.isRaceInProgress();
+      onResize();
+    }
+  });
 
   const urlParams = new URLSearchParams(window.location.search);
   const initialSource = urlParams.get('source') as InputSourceMode | null;
@@ -1329,20 +1347,30 @@ function bootstrap(): void {
     );
 
     // 4) Update off-axis projection matrices
-    camera.updateOffAxis(stabilized.x, stabilized.y, stabilized.z);
-    rawCompareCamera.updateOffAxis(clampedRawX, clampedRawY, clampedRawZ);
+    // A portrait window follows the gantry. Keep room for the open prongs when
+    // the viewer leans, including the far corners of the pile.
+    const centerX = travel * (latestClawSnapshot?.clawX ?? 0) / CLAW_BOUNDS.maxX;
+    const eyeLimit = travel > 0 ? camera.screenWidth * 0.32 : config.maxOffsetXCm;
+    const eyeX = THREE.MathUtils.clamp(stabilized.x, -eyeLimit, eyeLimit);
+    const rawX = THREE.MathUtils.clamp(clampedRawX, -eyeLimit, eyeLimit);
+    camera.updateOffAxis(eyeX, stabilized.y, stabilized.z, centerX);
+    rawCompareCamera.updateOffAxis(rawX, clampedRawY, clampedRawZ, centerX);
+    glassReflection.group.position.x = centerX;
 
     // 5) Compute screen-space jitter metrics
     const activeCabinet = getActiveCabinet();
     const vw = window.innerWidth;
     const vh = Math.max(1, window.innerHeight);
+    // Measure tracking jitter relative to the moving window, excluding gantry travel.
+    jitterAnchor.copy(activeCabinet.jitterAnchor);
+    jitterAnchor.x += centerX;
     const anchorFiltered = camera.projectToScreenPx(
-      activeCabinet.jitterAnchor,
+      jitterAnchor,
       vw,
       glassHeight
     );
     const anchorRaw = rawCompareCamera.projectToScreenPx(
-      activeCabinet.jitterAnchor,
+      jitterAnchor,
       vw,
       glassHeight
     );
@@ -1399,7 +1427,7 @@ function bootstrap(): void {
 
     // 7) Update glass reflection & render main Off-Axis viewport + optional Live 3D Rival Monitor inset
     glassReflection.update(
-      stabilized.x,
+      eyeX,
       stabilized.y,
       config.showGlassReflection
     );

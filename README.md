@@ -45,7 +45,9 @@ pnpm dev
 
 Open `http://localhost:5173` in Chrome, Edge, or Safari, choose **Enable Webcam** or **Play with Touch or Mouse**, then press **Insert coin**. Drag the joystick on the left to aim and press **Drop** on the right.
 
-Solo play starts with 10 free tokens. Each token buys one grab. After 30 seconds the claw drops automatically. When you run out, press **Free tokens** at the coin slot to refill. AI and online races are free. [See the portrait layout](docs/images/arcade-mobile.webp).
+Solo play starts with 10 free tokens. Each token buys one grab. After 30 seconds the claw drops automatically. When you run out, press **Free tokens** at the coin slot to refill. AI and online races are free.
+
+In portrait mode the view follows the claw. Move the joystick left to see the prize chute. During a race the opponent’s view appears above the cabinet. [See the portrait layout](docs/images/arcade-mobile.webp).
 
 > **Note on HTTPS:** Browsers allow webcam access on `localhost` and any `https://` origin. If you deploy to Vercel, Cloudflare Pages, or GitHub Pages, HTTPS is provided automatically.
 

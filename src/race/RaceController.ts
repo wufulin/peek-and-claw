@@ -504,6 +504,9 @@ export class RaceController {
   }
 
   private handleServerMessage(msg: ServerRoomMessage): void {
+    // A room update can arrive after leaving the lobby to start a local race.
+    if (this.mode !== 'online') return;
+
     if (msg.type === 'ROOM_ERROR') {
       const code = msg.roomCode || '';
       if (msg.code === 'NOT_FOUND') {

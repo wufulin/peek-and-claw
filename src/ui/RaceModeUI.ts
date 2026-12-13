@@ -40,7 +40,6 @@ export class RaceModeUI {
 
   private activeTab: LobbyTab = 'create';
   private draftJoinCode = '';
-  private copySuccessToast = false;
   private lastLobbyStructKey = '';
   private lastResultKey = '';
   private hudMounted = false;
@@ -186,17 +185,12 @@ export class RaceModeUI {
   private computeLobbyStructKey(snap: RaceSnapshot): string {
     return [
       this.activeTab,
-      this.copySuccessToast ? '1' : '0',
       snap.mode,
       snap.durationSec,
-      snap.laserGuide ? '1' : '0',
       snap.aiDifficulty,
-      snap.me.name,
-      snap.rival.name,
       snap.online.roomCode ?? '',
       snap.online.mySlot ?? '',
-      snap.online.p1Name ?? '',
-      snap.online.p2Name ?? '',
+      snap.online.mySlot === 'p1' ? snap.online.p2Name : snap.online.p1Name,
       snap.online.p1Connected ? '1' : '0',
       snap.online.p2Connected ? '1' : '0',
       snap.online.errorMessage ?? '',
@@ -260,320 +254,136 @@ export class RaceModeUI {
   }
 
   private updateLobbyPingOnly(snap: RaceSnapshot): void {
-    const pingEl = this.lobbyEl.querySelector('#lobby-ping-badge');
-    if (pingEl && snap.online.roomCode) {
-      const pingStr =
-        snap.online.pingMs > 0 ? ` · ${snap.online.pingMs}ms` : '';
-      if (snap.online.p1Connected && snap.online.p2Connected) {
-        pingEl.textContent = t('racePairedStatus', { ping: pingStr });
-      } else {
-        pingEl.textContent = t('raceRoomReadyStatus', { ping: pingStr });
-      }
-    }
+    const status = this.lobbyEl.querySelector<HTMLElement>('#lobby-ping-badge');
+    if (status && snap.online.pingMs > 0) status.title = `${snap.online.pingMs} ms`;
   }
 
   private renderLobby(snap: RaceSnapshot): void {
-    // Sync tab if joined as guest via URL link
-    if (snap.online.mySlot === 'p2' && this.activeTab === 'create') {
-      this.activeTab = 'join';
-    }
-
+    const { roomCode, mySlot, p1Name, p2Name, p1Connected, p2Connected, errorMessage } = snap.online;
+    if (mySlot === 'p2' && this.activeTab === 'create') this.activeTab = 'join';
     const isCreate = this.activeTab === 'create';
     const isJoin = this.activeTab === 'join';
     const isAi = this.activeTab === 'ai';
+    const guest = isJoin && mySlot === 'p2' && Boolean(roomCode);
+    const paired = Boolean(roomCode) && p1Connected && p2Connected;
+    const retry = isCreate && !roomCode && Boolean(errorMessage);
 
-    const roomCode = snap.online.roomCode ?? '----';
-    const pingSuffix =
-      snap.online.pingMs > 0 ? ` · ${snap.online.pingMs}ms` : '';
-    const bothPaired =
-      Boolean(snap.online.roomCode) &&
-      snap.online.p1Connected &&
-      snap.online.p2Connected;
-    const joinedAsGuest =
-      Boolean(snap.online.roomCode) && snap.online.mySlot === 'p2';
-    const canEditRules =
-      isAi || !snap.online.roomCode || snap.online.mySlot === 'p1';
-
-    let heroSectionHtml = '';
-    if (isCreate) {
-      heroSectionHtml = `
-        <div class="room-code-card">
-          <div class="room-code-left">
-            <div class="room-code-label">
-              <span>${t('raceHostCodeHint')}</span>
-              <span class="status-pill-ok" id="lobby-ping-badge">${
-                bothPaired
-                  ? t('racePairedStatus', { ping: pingSuffix })
-                  : t('raceRoomReadyStatus', { ping: pingSuffix })
-              }</span>
-            </div>
-            <div class="racer-name-row">
-              <div class="code-digits">
-                ${roomCode
-                  .padEnd(4, '-')
-                  .slice(0, 4)
-                  .split('')
-                  .map((ch) => `<div class="code-box">${ch}</div>`)
-                  .join('')}
-              </div>
-              <div class="nickname-inline-box">
-                <label for="input-racer-name">${t('raceMyNameLabel')}</label>
-                <input
-                  type="text"
-                  id="input-racer-name"
-                  class="racer-name-input"
-                  maxlength="12"
-                  value="${this.escapeHtml(snap.me.name)}"
-                />
-              </div>
-            </div>
-          </div>
-          <div class="room-code-actions">
-            <button type="button" class="btn-copy-link" id="btn-copy-invite-link">
-              ${this.copySuccessToast ? t('raceCopiedLink') : t('raceCopyLink')}
-            </button>
-            <button type="button" class="btn-sub-ghost" id="btn-regen-code" ${bothPaired ? 'disabled' : ''}>
-              ${t('raceRegenCode')}
-            </button>
-          </div>
-        </div>
-      `;
-    } else if (isJoin) {
-      const shownCode = joinedAsGuest
-        ? snap.online.roomCode ?? ''
-        : this.draftJoinCode;
-      heroSectionHtml = `
-        <div class="room-code-card ${joinedAsGuest ? 'paired-border' : ''}">
-          <div class="room-code-left">
-            <div class="room-code-label">
-              <span>${joinedAsGuest ? t('raceJoinPairedHint') : t('raceJoinInputHint')}</span>
-              <span class="${joinedAsGuest ? 'status-pill-ok' : 'status-pill-warn'}" id="lobby-ping-badge">
-                ${joinedAsGuest ? t('raceJoinPairedBadge', { ping: pingSuffix }) : t('raceJoinAutoBadge')}
-              </span>
-            </div>
-            <div class="racer-name-row">
-              <input
-                type="text"
-                id="input-join-code"
-                class="join-code-input ${joinedAsGuest ? 'locked' : ''}"
-                maxlength="4"
-                placeholder="FL79"
-                value="${this.escapeHtml(shownCode)}"
-                ${joinedAsGuest ? 'readonly' : ''}
-              />
-              <div class="nickname-inline-box">
-                <label for="input-racer-name">${t('raceMyNameLabel')}</label>
-                <input
-                  type="text"
-                  id="input-racer-name"
-                  class="racer-name-input"
-                  maxlength="12"
-                  value="${this.escapeHtml(snap.me.name)}"
-                />
-              </div>
-            </div>
-          </div>
-          <div class="room-code-actions">
-            ${
-              joinedAsGuest
-                ? `<button type="button" class="btn-sub-ghost" id="btn-leave-room">${t('raceLeaveRoom')}</button>`
-                : `<button type="button" class="btn-copy-link" id="btn-submit-join">${t('raceJoinBtn')}</button>`
-            }
-          </div>
-        </div>
-      `;
-    } else {
-      heroSectionHtml = `
-        <div class="room-code-card">
-          <div class="room-code-left">
-            <div class="room-code-label">
-              <span>${t('raceAiHeaderHint')}</span>
-              <span class="status-pill-ok">${t('raceAiReadyBadge')}</span>
-            </div>
-            <div class="racer-name-row">
-              <input
-                type="text"
-                id="input-racer-name"
-                class="racer-name-input"
-                maxlength="12"
-                value="${this.escapeHtml(snap.me.name)}"
-                placeholder="${t('raceMyNamePlaceholder')}"
-              />
-              <div class="ai-diff-pills">
-                <button type="button" class="rule-pill ${snap.aiDifficulty === 'normal' ? 'on' : ''}" data-diff="normal">
-                  ${t('raceAiNormalPill')}
-                </button>
-                <button type="button" class="rule-pill ${snap.aiDifficulty === 'pro' ? 'on' : ''}" data-diff="pro">
-                  ${t('raceAiProPill')}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    // Compute seat display for Left (P1) and Right (P2)
-    let leftBadge = t('raceSeatP1Me');
-    let leftUnit = t('raceUnit01');
-    let leftName = snap.me.name;
-    let leftMeta = t('raceSeatMeMeta');
-
-    let rightReady = false;
-    let rightBadge = t('raceSeatP2Guest');
-    let rightUnit = t('raceUnit02');
-    let rightName = t('raceSeatWaitingName');
-    let rightMeta = t('raceSeatWaitingMeta');
-
-    if (isAi) {
-      rightReady = true;
-      rightBadge = t('raceSeatP2Ai');
-      rightName =
-        snap.aiDifficulty === 'pro' ? t('raceAiPro') : t('raceAiNormal');
-      rightMeta = t('raceSeatAiMeta');
-    } else if (snap.online.mySlot === 'p2') {
-      leftBadge = t('raceSeatP1Rival');
-      leftUnit = t('raceUnit02');
-      leftName = snap.online.p1Name ?? t('raceFallbackHost');
-      leftMeta = t('raceSeatHostReadyMeta', { sec: snap.durationSec });
-
-      rightReady = true;
-      rightBadge = t('raceSeatP2Me');
-      rightUnit = t('raceUnit01');
-      rightName = snap.me.name;
-      rightMeta = t('raceSeatGuestJoinedMeta', {
-        code: snap.online.roomCode ?? '',
-        ping: pingSuffix,
-      });
-    } else if (bothPaired) {
-      rightReady = true;
-      rightBadge = t('raceSeatP2Rival');
-      rightName = snap.online.p2Name ?? t('raceFallbackP2');
-      rightMeta = t('raceSeatFriendJoinedMeta', { ping: pingSuffix });
-    }
-
-    // Footer CTA
-    let footerHtml = '';
-    if (isAi) {
-      footerHtml = `
-        <button type="button" class="btn-primary-go" id="btn-start-ai-race">
-          ${t('raceCtaStartAi', { sec: snap.durationSec })}
-        </button>
-      `;
-    } else if (snap.online.mySlot === 'p2' && snap.online.roomCode) {
-      footerHtml = `
-        <div class="btn-primary-wait ready-pulse">
-          ${t('raceCtaGuestWait', { host: this.escapeHtml(snap.online.p1Name ?? 'P1') })}
-        </div>
-      `;
-    } else if (bothPaired && snap.online.mySlot === 'p1') {
-      footerHtml = `
-        <button type="button" class="btn-primary-go" id="btn-start-online-race">
-          ${t('raceCtaHostStart', { sec: snap.durationSec })}
-        </button>
-      `;
-    } else if (isJoin) {
-      footerHtml = `
-        <div class="btn-primary-wait">
-          ${t('raceCtaJoinHint')}
-        </div>
-        <button type="button" class="btn-sub-ghost" id="btn-switch-to-ai" style="padding: 13px 16px;">
-          ${t('raceCtaPracticeAi')}
-        </button>
-      `;
-    } else {
-      footerHtml = `
-        <div class="btn-primary-wait">
-          ${t('raceCtaHostWait')}
-        </div>
-        <button type="button" class="btn-sub-ghost" id="btn-switch-to-ai" style="padding: 13px 16px;">
-          ${t('raceCtaPracticeAi')}
-        </button>
-      `;
-    }
-
-    this.lobbyEl.innerHTML = `
-      <div class="pvp-modal" role="dialog" aria-label="${t('raceLobbyAria')}">
-        <div class="pvp-header">
-          <div class="pvp-title-wrap">
-            <div class="fluffy-dot"></div>
-            <div class="pvp-title-text">
-              <h2>${t('raceLobbyTitle')}</h2>
-              <p>${t('raceLobbySub')}</p>
-            </div>
-          </div>
-          <button class="panel-close" id="btn-close-race-lobby" aria-label="${t('raceCloseAria')}">✕</button>
-        </div>
-
-        <div class="pvp-tabs">
-          <button type="button" class="pvp-tab ${isCreate ? 'active' : ''}" data-tab="create">
-            ${t('raceTabCreate')}
-          </button>
-          <button type="button" class="pvp-tab ${isJoin ? 'active' : ''}" data-tab="join">
-            ${t('raceTabJoin')}
-          </button>
-          <button type="button" class="pvp-tab ${isAi ? 'active' : ''}" data-tab="ai">
-            ${t('raceTabAi')}
-          </button>
-        </div>
-
-        ${
-          snap.online.errorMessage && !isAi
-            ? `<div class="room-error-banner">${this.escapeHtml(snap.online.errorMessage)}</div>`
-            : ''
-        }
-
-        ${heroSectionHtml}
-
-        <div class="vs-seats">
-          <div class="seat-card p1">
-            <div class="seat-top">
-              <span class="seat-badge red">${leftBadge}</span>
-              <span class="seat-unit">${leftUnit}</span>
-            </div>
-            <div class="seat-player">${this.escapeHtml(leftName)}</div>
-            <div class="seat-meta"><i class="dot-green"></i> ${this.escapeHtml(leftMeta)}</div>
-          </div>
-
-          <div class="vs-circle">VS</div>
-
-          <div class="seat-card ${rightReady ? 'p2-ready' : 'waiting'}">
-            <div class="seat-top">
-              <span class="seat-badge blue">${rightBadge}</span>
-              <span class="seat-unit">${rightUnit}</span>
-            </div>
-            <div class="seat-player">${this.escapeHtml(rightName)}</div>
-            <div class="seat-meta">
-              <i class="${rightReady ? 'dot-green' : 'dot-amber'}"></i>
-              ${this.escapeHtml(rightMeta)}
-            </div>
-          </div>
-        </div>
-
-        <div class="rules-grid ${!canEditRules ? 'readonly-rules' : ''}">
-          <div class="rule-group">
-            <span class="rule-label">${t('raceRulesDuration')}${!canEditRules ? t('raceRulesHostOnly') : ''}</span>
-            <div class="rule-pills">
-              <button type="button" class="rule-pill ${snap.durationSec === 30 ? 'on' : ''}" data-dur="30" ${!canEditRules ? 'disabled' : ''}>${t('raceDur30')}</button>
-              <button type="button" class="rule-pill ${snap.durationSec === 60 ? 'on' : ''}" data-dur="60" ${!canEditRules ? 'disabled' : ''}>${t('raceDur60')}</button>
-              <button type="button" class="rule-pill ${snap.durationSec === 90 ? 'on' : ''}" data-dur="90" ${!canEditRules ? 'disabled' : ''}>${t('raceDur90')}</button>
-              <button type="button" class="rule-pill ${snap.durationSec === 120 ? 'on' : ''}" data-dur="120" ${!canEditRules ? 'disabled' : ''}>${t('raceDur120')}</button>
-            </div>
-          </div>
-          <div class="rule-group">
-            <span class="rule-label">${t('raceRulesAimLabel')}</span>
-            <div class="rule-pills">
-              <span class="rule-pill on">${t('raceRulesAimValue')}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="pvp-footer">
-          ${footerHtml}
-        </div>
+    const nickname = `
+      <div class="race-field">
+        <label for="input-racer-name">${t('raceMyNameLabel')}</label>
+        <input type="text" id="input-racer-name" class="racer-name-input" maxlength="12"
+          autocomplete="nickname" value="${this.escapeHtml(snap.me.name)}" />
       </div>
     `;
 
+    let fields: string;
+    let action: string;
+    let status = '';
+    if (isCreate) {
+      const digits = (roomCode ?? '----').split('').map(ch =>
+        `<span class="code-box">${this.escapeHtml(ch)}</span>`
+      ).join('');
+      const copyButton = `<button type="button" id="btn-copy-invite-link"
+        class="${paired ? 'race-secondary' : 'btn-primary-go'}" ${!roomCode ? 'disabled' : ''}>
+        ${paired ? t('raceCopyShort') : t('raceCopyLink')}
+      </button>`;
+      fields = `
+        <div class="race-field">
+          <span>${t('raceHostCodeHint')}</span>
+          <div class="room-code-row">
+            <div class="code-digits">${digits}</div>
+            ${paired ? copyButton : `<button type="button" class="race-secondary" id="btn-regen-code"
+              ${!roomCode ? 'disabled' : ''}>${t('raceRegenCode')}</button>`}
+          </div>
+        </div>
+        ${nickname}
+      `;
+      if (retry) {
+        action = `<button type="button" class="btn-primary-go" id="btn-retry-create">${t('raceRetry')}</button>`;
+      } else if (paired) {
+        status = t('racePairedStatus', { rival: p2Name ?? t('raceFallbackP2') });
+        action = `<button type="button" class="btn-primary-go" id="btn-start-online-race">${t('raceStart')}</button>`;
+      } else {
+        status = roomCode ? t('raceSeatWaitingName') : t('raceCreating');
+        action = copyButton;
+      }
+    } else if (isJoin) {
+      const code = guest ? roomCode! : this.draftJoinCode;
+      fields = `
+        ${nickname}
+        <div class="race-field">
+          <label for="input-join-code">${t('raceHostCodeHint')}</label>
+          <input id="input-join-code" type="text" maxlength="4" class="join-code-input"
+            autocapitalize="characters" autocomplete="off" spellcheck="false"
+            placeholder="${t('raceJoinInputHint')}" value="${this.escapeHtml(code)}" ${guest ? 'readonly' : ''} />
+        </div>
+      `;
+      if (guest) {
+        status = t('raceCtaGuestWait', { host: p1Name ?? t('raceFallbackHost') });
+        action = `<button type="button" class="race-secondary" id="btn-leave-room">${t('raceLeaveRoom')}</button>`;
+      } else {
+        action = `<button type="button" class="btn-primary-go" id="btn-submit-join">${t('raceJoinBtn')}</button>`;
+      }
+    } else {
+      fields = `
+        ${nickname}
+        <div class="race-field">
+          <span>${t('raceDifficulty')}</span>
+          <div class="rule-pills">
+            <button type="button" class="rule-pill" aria-pressed="${snap.aiDifficulty === 'normal'}" data-diff="normal">
+              ${t('raceAiNormalPill')}
+            </button>
+            <button type="button" class="rule-pill" aria-pressed="${snap.aiDifficulty === 'pro'}" data-diff="pro">
+              ${t('raceAiProPill')}
+            </button>
+          </div>
+        </div>
+      `;
+      action = `<button type="button" class="btn-primary-go" id="btn-start-ai-race">${t('raceStart')}</button>`;
+    }
+
+    const duration = guest
+      ? `<strong>${t('raceSeconds', { sec: snap.durationSec })}</strong>`
+      : `<div class="rule-pills">
+          ${[30, 60, 90, 120].map(sec => `
+            <button type="button" class="rule-pill" data-dur="${sec}" aria-pressed="${snap.durationSec === sec}">
+              ${t('raceSeconds', { sec })}
+            </button>`).join('')}
+        </div>`;
+
+    this.lobbyEl.innerHTML = `
+      <div class="pvp-modal" role="dialog" aria-modal="true" aria-labelledby="race-lobby-heading">
+        <div class="pvp-header">
+          <div class="race-mascots" aria-hidden="true">
+            <img src="${this.portraits.get('honey_bear')}" alt="" />
+            <img src="${this.portraits.get('cream_bunny')}" alt="" />
+          </div>
+          <div>
+            <h2 id="race-lobby-heading">${t('raceLobbyTitle')}</h2>
+            <p>${t('raceLobbySub')}</p>
+          </div>
+          <button type="button" class="panel-close" id="btn-close-race-lobby" aria-label="${t('raceCloseAria')}">✕</button>
+        </div>
+
+        <div class="pvp-tabs">
+          <button type="button" class="pvp-tab" aria-pressed="${isCreate}" data-tab="create">${t('raceTabCreate')}</button>
+          <button type="button" class="pvp-tab" aria-pressed="${isJoin}" data-tab="join">${t('raceTabJoin')}</button>
+          <button type="button" class="pvp-tab" id="btn-switch-to-ai" aria-pressed="${isAi}" data-tab="ai">${t('raceTabAi')}</button>
+        </div>
+        ${errorMessage && !isAi ? `<div class="room-error-banner" role="alert">${this.escapeHtml(errorMessage)}</div>` : ''}
+        ${fields}
+        ${!isJoin || guest ? `
+          <div class="race-field">
+            <span>${t('raceRulesDuration')}</span>
+            ${duration}
+          </div>` : ''}
+        <div class="pvp-footer">
+          ${status ? `<span role="status" class="room-status ${paired ? 'paired' : ''}" id="lobby-ping-badge">${this.escapeHtml(status)}</span>` : ''}
+          ${action}
+        </div>
+      </div>
+    `;
+    this.updateLobbyPingOnly(snap);
     this.bindLobbyEvents(snap);
   }
 
@@ -592,71 +402,47 @@ export class RaceModeUI {
         if (!nextTab || nextTab === this.activeTab) return;
         this.activeTab = nextTab;
         this.lastLobbyStructKey = '';
+        if (snap.online.roomCode || snap.online.errorMessage) this.controller.leaveOnlineRoom();
         if (nextTab === 'create') {
-          if (!snap.online.roomCode || snap.online.mySlot !== 'p1') {
-            void this.controller.createOnlineRoom();
-          } else {
-            this.renderLobby(this.controller.getSnapshot());
-          }
-        } else if (nextTab === 'join') {
-          if (snap.online.roomCode && snap.online.mySlot === 'p1') {
-            this.controller.leaveOnlineRoom();
-          } else {
-            this.renderLobby(this.controller.getSnapshot());
-          }
+          void this.controller.createOnlineRoom();
         } else {
-          if (snap.online.roomCode) {
-            this.controller.leaveOnlineRoom();
-          } else {
-            this.renderLobby(this.controller.getSnapshot());
-          }
+          this.sync(this.controller.getSnapshot());
         }
       });
     });
 
-    this.lobbyEl
-      .querySelector('#btn-switch-to-ai')
-      ?.addEventListener('click', () => {
-        this.audio.playUiClick();
-        this.activeTab = 'ai';
-        this.lastLobbyStructKey = '';
-        if (snap.online.roomCode) {
-          this.controller.leaveOnlineRoom();
-        } else {
-          this.renderLobby(this.controller.getSnapshot());
-        }
-      });
+    this.lobbyEl.querySelector('#btn-retry-create')?.addEventListener('click', () => {
+      this.audio.playUiClick();
+      void this.controller.createOnlineRoom();
+    });
 
     const nameInput = this.lobbyEl.querySelector(
       '#input-racer-name'
     ) as HTMLInputElement | null;
     nameInput?.addEventListener('change', () => {
       this.controller.setMyName(nameInput.value);
+      nameInput.value = this.controller.getSnapshot().me.name;
     });
 
-    this.lobbyEl
-      .querySelector('#btn-copy-invite-link')
-      ?.addEventListener('click', async () => {
-        this.audio.playUiClick();
-        const code = this.controller.getSnapshot().online.roomCode;
-        if (!code) return;
-        const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${code}`;
-        try {
-          await navigator.clipboard.writeText(inviteUrl);
-        } catch {
-          // fallback ignored in headless
-        }
-        this.copySuccessToast = true;
-        this.lastLobbyStructKey = '';
-        this.renderLobby(this.controller.getSnapshot());
-        window.setTimeout(() => {
-          this.copySuccessToast = false;
-          this.lastLobbyStructKey = '';
-          if (this.controller.getSnapshot().status === 'LOBBY') {
-            this.renderLobby(this.controller.getSnapshot());
-          }
-        }, 2000);
-      });
+    const copyButton = this.lobbyEl.querySelector<HTMLButtonElement>('#btn-copy-invite-link');
+    copyButton?.addEventListener('click', async () => {
+      this.audio.playUiClick();
+      const code = this.controller.getSnapshot().online.roomCode;
+      if (!code) return;
+      const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${code}`;
+      const label = copyButton.textContent;
+      copyButton.disabled = true;
+      try {
+        await navigator.clipboard.writeText(inviteUrl);
+        copyButton.textContent = t('raceCopiedLink');
+      } catch {
+        copyButton.textContent = t('raceCopyFailed');
+      }
+      window.setTimeout(() => {
+        copyButton.textContent = label;
+        copyButton.disabled = false;
+      }, 1800);
+    });
 
     this.lobbyEl
       .querySelector('#btn-regen-code')
@@ -718,15 +504,6 @@ export class RaceModeUI {
       });
     });
 
-    this.lobbyEl.querySelectorAll('[data-laser]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if ((btn as HTMLButtonElement).disabled) return;
-        this.audio.playUiClick();
-        const on = (btn as HTMLElement).dataset.laser === 'on';
-        this.controller.setLaserGuide(on);
-      });
-    });
-
     this.lobbyEl
       .querySelector('#btn-start-ai-race')
       ?.addEventListener('click', () => {
@@ -765,11 +542,13 @@ export class RaceModeUI {
       if (el && el.textContent !== text) el.textContent = text;
     };
 
-    setText('race-me-name', `${snap.me.name}${t('raceHudMeSuffix')}`);
+    setText('race-me-name', t('raceHudMe'));
     setText('race-me-count', String(snap.me.count));
     setText('race-me-pts', t('raceHudPts', { pts: snap.me.rarityScore }));
 
-    setText('race-rival-name', snap.rival.name);
+    setText('race-rival-name', snap.mode === 'ai'
+      ? t(snap.aiDifficulty === 'pro' ? 'raceHudAiPro' : 'raceHudAi')
+      : snap.rival.name);
     setText('race-rival-count', String(snap.rival.count));
     setText('race-rival-pts', t('raceHudPts', { pts: snap.rival.rarityScore }));
 
@@ -871,24 +650,11 @@ export class RaceModeUI {
         ? t('raceHeadlineDraw', { me: snap.me.count, rival: snap.rival.count })
         : t('raceHeadlineLose', { me: snap.me.count, rival: snap.rival.count });
 
-    let reasonSub = isWin
-      ? t('raceReasonWin')
-      : t('raceReasonLose', { rival: this.escapeHtml(snap.rival.name) });
+    let reasonSub = '';
     if (snap.winReason === 'rarity-tiebreak') {
-      reasonSub = t('raceReasonRarity', {
-        count: snap.me.count,
-        winner: winnerSubject,
-        mePts: snap.me.rarityScore,
-        rivalPts: snap.rival.rarityScore,
-      });
+      reasonSub = t('raceReasonRarity', { winner: winnerSubject });
     } else if (snap.winReason === 'speed-tiebreak') {
-      reasonSub = t('raceReasonSpeed', {
-        count: snap.me.count,
-        pts: snap.me.rarityScore,
-        winner: winnerSubject,
-      });
-    } else if (snap.winReason === 'draw') {
-      reasonSub = t('raceReasonDraw');
+      reasonSub = t('raceReasonSpeed', { winner: winnerSubject });
     }
 
     const bannerIconSvg = isWin
@@ -912,24 +678,11 @@ export class RaceModeUI {
           sec: snap.durationSec,
           code: snap.online.roomCode ?? '',
         })
-      : t('raceRoomBadgeAi', {
-          sec: snap.durationSec,
-          seed: snap.matchSeed,
-        });
+      : t('raceRoomBadgeAi', { sec: snap.durationSec });
 
-    const rivalRematchNote = isOnline
-      ? snap.online.rivalRematchReady
-        ? t('raceRematchRivalAsked', { rival: this.escapeHtml(snap.rival.name) })
-        : snap.online.myRematchReady
-          ? t('raceRematchWaiting', { rival: this.escapeHtml(snap.rival.name) })
-          : t('raceRematchIdleOnline')
-      : t('raceRematchIdleAi', { rival: this.escapeHtml(snap.rival.name) });
-
-    const rivalRematchBubbleClass = isOnline
-      ? snap.online.rivalRematchReady
-        ? 'rematch-bubble'
-        : 'rematch-bubble muted'
-      : 'rematch-bubble';
+    const rivalRematchNote = isOnline && snap.online.rivalRematchReady && !snap.online.myRematchReady
+      ? t('raceRematchRivalAsked', { rival: this.escapeHtml(snap.rival.name) })
+      : '';
 
     const rematchBtnLabel = isOnline
       ? snap.online.myRematchReady
@@ -940,15 +693,15 @@ export class RaceModeUI {
       : t('raceRematchBtnDefault');
 
     this.resultEl.innerHTML = `
-      <div class="pvp-modal result-modal" role="dialog" aria-label="${t('raceResultAria')}">
-        <div class="victory-banner ${isWin ? 'win' : isDraw ? 'draw' : 'lose'}">
+      <div class="pvp-modal result-modal" role="dialog" aria-modal="true" aria-label="${t('raceResultAria')}">
+        <div class="victory-banner">
           <div class="victory-left">
             <div class="trophy-orb ${isWin ? 'win' : isDraw ? 'draw' : 'lose'}">
               ${bannerIconSvg}
             </div>
             <div>
               <h2>${headline}</h2>
-              <p>${reasonSub}</p>
+              ${reasonSub ? `<p>${reasonSub}</p>` : ''}
             </div>
           </div>
           <div class="match-room-tag">${roomBadge}</div>
@@ -959,49 +712,42 @@ export class RaceModeUI {
             <div class="res-head">
               <div class="res-player">
                 <strong>${this.escapeHtml(snap.me.name)}${t('raceCardYouTag')} ${isWin ? `<span class="winner-crown-tag">${t('raceWinnerTag')}</span>` : ''}</strong>
-                <span>${t('raceStatsLine', { attempts: snap.me.attempts, count: snap.me.count, rate: meHitRate })}</span>
+                <span>${t('raceStatsLine', { attempts: snap.me.attempts, rate: meHitRate })}</span>
               </div>
               <div class="res-big-score">
-                <strong class="${isWin ? 'winner-score-gold' : 'neutral-score-color'}">${t('raceScoreCount', { count: snap.me.count })}</strong>
+                <strong>${t('raceScoreCount', { count: snap.me.count })}</strong>
                 <span>${t('raceScoreRarity', { pts: snap.me.rarityScore })}</span>
               </div>
             </div>
-            <div class="caught-strip">
-              ${this.renderCaughtStrip(snap.me.caughtItems)}
-            </div>
-            <div class="rematch-bubble gold">
-              ${t('raceSavedCollection', { count: snap.me.count })}
-            </div>
+            <div class="caught-strip">${this.renderCaughtStrip(snap.me.caughtItems)}</div>
+            ${snap.me.count ? `<div class="rematch-bubble">${t('raceSavedCollection')}</div>` : ''}
           </div>
 
           <div class="result-card ${isLose ? 'winner' : ''}">
             <div class="res-head">
               <div class="res-player">
-                <strong>${this.escapeHtml(snap.rival.name)}${t('raceCardRivalTag')} ${isLose ? `<span class="winner-crown-tag">${t('raceWinnerTag')}</span>` : ''}</strong>
-                <span>${t('raceStatsLine', { attempts: snap.rival.attempts, count: snap.rival.count, rate: rivalHitRate })}</span>
+                <strong>${this.escapeHtml(snap.rival.name)}${isOnline ? t('raceCardRivalTag') : ''} ${isLose ? `<span class="winner-crown-tag">${t('raceWinnerTag')}</span>` : ''}</strong>
+                <span>${t('raceStatsLine', { attempts: snap.rival.attempts, rate: rivalHitRate })}</span>
               </div>
               <div class="res-big-score">
-                <strong class="${isLose ? 'winner-score-gold' : 'rival-score-color'}">${t('raceScoreCount', { count: snap.rival.count })}</strong>
+                <strong>${t('raceScoreCount', { count: snap.rival.count })}</strong>
                 <span>${t('raceScoreRarity', { pts: snap.rival.rarityScore })}</span>
               </div>
             </div>
-            <div class="caught-strip">
-              ${this.renderCaughtStrip(snap.rival.caughtItems)}
-            </div>
-            <div class="${rivalRematchBubbleClass}">
-              ${rivalRematchNote}
-            </div>
+            <div class="caught-strip">${this.renderCaughtStrip(snap.rival.caughtItems)}</div>
+            ${rivalRematchNote ? `<div class="rematch-bubble">${rivalRematchNote}</div>` : ''}
           </div>
         </div>
 
+        ${isOnline && snap.online.errorMessage ? `<div class="room-error-banner" role="alert">${this.escapeHtml(snap.online.errorMessage)}</div>` : ''}
         <div class="pvp-footer">
-          <button type="button" class="${snap.online.myRematchReady ? 'btn-primary-wait' : 'btn-primary-go'}" id="btn-race-rematch" ${snap.online.myRematchReady ? 'disabled' : ''}>
+          <button type="button" class="btn-primary-go" id="btn-race-rematch" aria-keyshortcuts="Space" ${snap.online.myRematchReady ? 'disabled' : ''}>
             ${rematchBtnLabel}
           </button>
-          <button type="button" class="btn-sub-ghost" id="btn-race-back-lobby" style="padding: 13px 16px;">
+          <button type="button" class="race-secondary" id="btn-race-back-lobby">
             ${t('raceBackLobbyBtn')}
           </button>
-          <button type="button" class="btn-sub-ghost" id="btn-race-exit-single" style="padding: 13px 16px;">
+          <button type="button" class="race-secondary" id="btn-race-exit-single">
             ${t('raceExitSingleBtn')}
           </button>
         </div>
@@ -1054,9 +800,6 @@ export class RaceModeUI {
       `;
     });
 
-    while (cells.length < 4) {
-      cells.push(`<div class="caught-item empty-slot">${t('raceEmptySlot')}</div>`);
-    }
     return cells.join('');
   }
 
