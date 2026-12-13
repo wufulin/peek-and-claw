@@ -1,4 +1,4 @@
-# Contributing to Fluffyland (Peek & Claw)
+# Contributing to Fluffyland
 
 Thank you for your interest in contributing! Whether you want to tune the off-axis projection, improve the 120Hz Rapier3D claw physics, design a new original plushie, or refine the multiplayer experience, pull requests are welcome.
 

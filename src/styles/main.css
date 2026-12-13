@@ -526,12 +526,11 @@ body,
   width: 344px;
   padding: 18px 20px 16px;
   border-radius: 22px;
-  background: linear-gradient(160deg, rgba(16, 32, 64, 0.94) 0%, rgba(22, 46, 88, 0.94) 100%);
+  background: linear-gradient(150deg, #fffaf0, #ffe3d3);
+  color: #78304c;
   backdrop-filter: blur(18px);
-  border: 2px solid rgba(132, 198, 255, 0.55);
-  box-shadow:
-    0 20px 55px rgba(8, 20, 48, 0.58),
-    0 0 28px rgba(78, 166, 255, 0.25);
+  border: 3px solid #fffdf1;
+  box-shadow: 0 5px #df8d8c, 0 12px 36px #53244059;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -539,20 +538,8 @@ body,
   gap: 10px;
 }
 
-.capture-card.rarity-rare .capture-card-inner {
-  border-color: #c29dff;
-  box-shadow:
-    0 20px 55px rgba(26, 14, 64, 0.62),
-    0 0 36px rgba(176, 122, 255, 0.36);
-}
-
-.capture-card.rarity-legendary .capture-card-inner {
-  background: linear-gradient(155deg, rgba(32, 24, 72, 0.95) 0%, rgba(74, 34, 96, 0.94) 100%);
-  border-color: #ffd966;
-  box-shadow:
-    0 22px 62px rgba(42, 16, 62, 0.65),
-    0 0 42px rgba(255, 214, 94, 0.48);
-}
+.capture-card.rarity-rare .capture-card-inner { border-color: #d2aef8; }
+.capture-card.rarity-legendary .capture-card-inner { border-color: #ffd05c; }
 
 .capture-card-top {
   width: 100%;
@@ -569,19 +556,19 @@ body,
   font-weight: 700;
   letter-spacing: 0.4px;
   background: rgba(94, 174, 255, 0.22);
-  color: #bce0ff;
+  color: #285783;
   border: 1px solid rgba(126, 194, 255, 0.4);
 }
 
 .rarity-pill.rare {
   background: rgba(178, 132, 255, 0.24);
-  color: #e4d1ff;
+  color: #6b3589;
   border-color: rgba(202, 166, 255, 0.5);
 }
 
 .rarity-pill.legendary {
   background: rgba(255, 216, 94, 0.24);
-  color: #ffe89e;
+  color: #904709;
   border-color: rgba(255, 218, 102, 0.65);
 }
 
@@ -599,8 +586,8 @@ body,
   border-radius: 999px;
   font-size: 10.5px;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.12);
-  color: #dcebff;
+  background: #fffcf6;
+  color: #71344f;
 }
 
 .capture-portrait-wrap {
@@ -658,19 +645,19 @@ body,
 .capture-name-row .dex-no {
   font-size: 12px;
   font-weight: 700;
-  color: #ffd86b;
+  color: #be3d61;
   font-variant-numeric: tabular-nums;
 }
 
 .capture-name-row h2 {
   font-size: 22px;
   font-weight: 800;
-  color: #fff;
+  color: inherit;
 }
 
 .plush-subtitle {
   font-size: 12.5px;
-  color: #d9ebff;
+  color: #914464;
 }
 
 .capture-meta-tags {
@@ -683,15 +670,15 @@ body,
   padding: 3px 9px;
   border-radius: 999px;
   font-size: 11px;
-  background: rgba(255, 255, 255, 0.1);
-  color: #e6f2ff;
+  background: #fffcf6;
+  color: #71344f;
 }
 
 .capture-voice-quote {
   margin-top: 4px;
   font-size: 11.5px;
   line-height: 1.45;
-  color: #ffe9a8;
+  color: #873757;
 }
 
 .capture-progress-row {
@@ -699,32 +686,32 @@ body,
   display: flex;
   justify-content: space-between;
   font-size: 11.5px;
-  color: var(--text-muted);
+  color: #863c54;
   margin-top: 4px;
 }
 
 .capture-progress-row strong {
-  color: var(--ok);
+  color: #0c735c;
 }
 
 .capture-progress-bar {
   width: 100%;
   height: 7px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
+  background: #fffcf6;
   overflow: hidden;
 }
 
 .capture-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #4ce3a8, #ffd966);
+  background: linear-gradient(90deg, #f34b77, #ffa86d);
   transition: width 0.35s ease;
 }
 
 .capture-dismiss-hint {
   font-size: 10.5px;
-  color: rgba(186, 210, 240, 0.72);
+  color: #875566;
 }
 
 /* ==================== PHASE 4: MODALS (COLLECTION & VINYL) ==================== */
@@ -1724,8 +1711,6 @@ body,
 @media (max-width: 630px) {
   .result-columns { grid-template-columns: minmax(0, 1fr); }
   .result-card { padding: 10px; }
-  .result-modal .pvp-footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #btn-race-rematch { grid-column: 1 / -1; }
 }
 
 /* ==================== GITHUB STAR & LANGUAGE TOGGLE ==================== */
