@@ -7,7 +7,7 @@
       name="description"
       content="Fluffyland — Glasses-free 3D arcade claw machine in your browser powered by 100% local webcam head tracking, Robert Kooima off-axis projection, and 120Hz Rapier3D rigid-body physics."
     />
-    <meta name="theme-color" content="#101a2e" />
+    <meta name="theme-color" content="#ff7292" />
 
     <!-- Open Graph / Social Preview -->
     <meta property="og:type" content="website" />
@@ -40,41 +40,69 @@
     <div id="app">
       <canvas id="scene-canvas"></canvas>
 
-      <!-- Top status bar -->
-      <header class="hud-top">
-        <div class="brand-badge">
-          <span class="fluffy-dot" aria-hidden="true"></span>
-          <div class="brand-text">
-            <strong data-i18n="brandTitle">FLUFFYLAND</strong>
-            <span data-i18n="brandSubtitle">Glasses-Free 3D · Real Physics Arcade</span>
+      <div class="cabinet-trim" aria-hidden="true">
+        <div class="side-bay left"></div>
+        <div class="side-bay right"></div>
+        <div class="crown">
+          <div class="welcome">
+            <strong data-i18n="cabinetTitle"></strong>
+            <span data-i18n="cabinetTip"></span>
           </div>
+          <div class="cast" id="arcade-cast"></div>
+          <div class="marquee"><i></i><strong>FLUFFYLAND</strong><i></i></div>
         </div>
+        <div class="bezel"></div>
+      </div>
 
+      <section id="arcade-deck" data-i18n-aria="deckLabel">
+        <button id="stick" data-i18n-aria="stickLabel" data-i18n-title="stickHint" disabled>
+          <span data-i18n="stickLabel"></span>
+        </button>
+        <div class="coin-unit">
+          <div class="meter">
+            <span class="credit" data-i18n-title="creditLabel"><b aria-hidden="true">★</b><output id="credits"></output></span>
+            <span id="deck-message" role="status"></span>
+            <time id="seconds"></time>
+          </div>
+          <button id="insert-coin" disabled>
+            <span class="coin-slot" aria-hidden="true"><b>★</b></span>
+            <span id="coin-label"></span>
+          </button>
+        </div>
+        <button id="btn-drop-claw" data-i18n-title="dropClawTitle" disabled>
+          <svg viewBox="0 0 48 38" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M24 2v6M16 9h16v6H16zM16 15 6 24l7 10m19-19 10 9-7 10M24 16v15"/>
+          </svg>
+          <span data-i18n="dropLabel"></span>
+        </button>
+      </section>
+
+      <header class="hud-top">
+        <div class="shortcuts">
+          <button id="capture-pill" data-i18n-aria="collectionPillLabel" data-i18n-title="collectionPillTitle">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="6" r="4"/><circle cx="19" cy="6" r="4"/>
+              <rect x="2" y="4" width="20" height="18" rx="9"/>
+              <circle cx="8" cy="12" r="1.5" fill="white"/><circle cx="16" cy="12" r="1.5" fill="white"/>
+              <ellipse cx="12" cy="16" rx="2" ry="1.5" fill="white"/>
+            </svg>
+            <span data-i18n="collectionPillLabel"></span>
+            <strong id="top-hud-mini-dex">0/9</strong>
+          </button>
+          <button id="btn-open-vinyl" data-i18n-aria="vinylBtn" data-i18n-title="vinylBtnTitle">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5 21 2v14a4 3.5 0 1 1-2.5-3.2V7L10 9v10a4 3.5 0 1 1-2-3z"/>
+            </svg>
+          </button>
+        </div>
         <div class="hud-top-tray collapsed" id="hud-top-tray">
           <div class="hud-pills" id="hud-top-items">
-            <button
-              class="metric-pill clickable"
-              id="capture-pill"
-              data-i18n-title="collectionPillTitle"
-              title="Shortcut P: Open Fluffyland plushie collection"
-            >
-              🧸 Collection: <strong class="ok">0 / 9</strong>
-            </button>
             <div class="metric-pill" id="claw-state-pill">
               Claw: <strong>Loading physics...</strong>
             </div>
             <div class="metric-pill" id="fps-pill">FPS: <strong>--</strong></div>
             <div class="metric-pill" id="jitter-pill">Jitter: <strong>-- px</strong></div>
             <div class="metric-pill" id="mode-pill">View: <strong>Initializing</strong></div>
-            <button
-              class="hud-btn secondary"
-              id="btn-open-vinyl"
-              data-i18n="vinylBtn"
-              data-i18n-title="vinylBtnTitle"
-              title="Shortcut B: Blind Vinyl BGM selector & audio settings"
-            >
-              💿 Music
-            </button>
             <button
               class="hud-btn icon-only"
               id="btn-quick-mute"
@@ -110,6 +138,29 @@
             >
               ❔ Guide
             </button>
+            <button
+              class="hud-fold-btn lang-toggle-btn"
+              id="btn-toggle-lang"
+              data-i18n-title="langToggleTitle"
+              title="Switch language (EN / 中文)"
+            >
+              中文
+            </button>
+            <a
+              class="hud-fold-btn github-star-btn"
+              id="btn-github-link"
+              href="https://github.com/wufulin/peek-and-claw"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n-title="githubStarTitle"
+              title="View source code & star on GitHub"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.69-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.4-5.26 5.68.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+              </svg>
+              <span data-i18n="githubStarLabel">Star on GitHub</span>
+            </a>
+            <button class="hud-btn" id="btn-preview" data-i18n="previewToggle"></button>
           </div>
           <button
             class="hud-btn race-entry-btn"
@@ -118,30 +169,8 @@
             data-i18n-title="raceEntryTitle"
             title="Shortcut V: Open 1v1 split-cabinet timed race lobby"
           >
-            ⚔️ 1v1 Race (V)
+            1v1 Race
           </button>
-          <button
-            class="hud-fold-btn lang-toggle-btn"
-            id="btn-toggle-lang"
-            data-i18n-title="langToggleTitle"
-            title="Switch language (EN / 中文)"
-          >
-            中文
-          </button>
-          <a
-            class="hud-fold-btn github-star-btn"
-            id="btn-github-link"
-            href="https://github.com/wufulin/peek-and-claw"
-            target="_blank"
-            rel="noopener noreferrer"
-            data-i18n-title="githubStarTitle"
-            title="View source code & star on GitHub"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.69-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.4-5.26 5.68.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
-            </svg>
-            <span data-i18n="githubStarLabel">Star on GitHub</span>
-          </a>
           <button
             class="hud-fold-btn"
             id="btn-toggle-top-hud"
@@ -150,7 +179,7 @@
             title="Expand / collapse top toolbar (Shortcut U toggles all)"
           >
             <span class="fold-when-collapsed">
-              <span data-i18n="topFoldTools">☰ Tools</span> · <strong class="ok" id="top-hud-mini-dex">0/9</strong>
+              <span data-i18n="topFoldTools">☰ Menu</span>
             </span>
             <span class="fold-when-expanded" data-i18n="topFoldCollapse">Hide ▸</span>
           </button>
@@ -180,9 +209,9 @@
               <span class="fluffy-dot lg" aria-hidden="true"></span>
               <span class="onboarding-brand">FLUFFYLAND</span>
             </div>
-            <h1 id="onboarding-title" data-i18n="onboardTitle">Move Your Head to Look Inside</h1>
+            <h1 id="onboarding-title" data-i18n="onboardTitle">Pick your first plushie</h1>
             <p class="onboarding-sub" data-i18n="onboardSubtitle">
-              Off-axis 3D projection turns your screen into a real glass arcade window — powered by 120Hz Rapier3D physics with zero scripted grabs.
+              Each token gives you one grab. Aim for up to 30 seconds before the claw drops automatically.
             </p>
           </div>
 
@@ -198,7 +227,7 @@
               <span class="onboard-step-icon">🕹️</span>
               <div>
                 <strong data-i18n="onboardStep2Title">Aim & Drop</strong>
-                <span data-i18n="onboardStep2Desc">WASD / Arrows to position · Space to drop</span>
+                <span data-i18n="onboardStep2Desc">Insert a coin, aim with the stick or arrows, then press Drop or Space</span>
               </div>
             </div>
             <div class="onboard-step">
@@ -225,7 +254,7 @@
               id="btn-onboard-mouse"
               data-i18n="onboardBtnMouse"
             >
-              🖱️ Play with Mouse / Trackpad
+              🖱️ Play with Touch or Mouse
             </button>
           </div>
 
@@ -360,15 +389,6 @@
             <span class="fold-when-expanded" data-i18n="bottomFoldCollapse">◂ Hide</span>
           </button>
           <div class="controls-items" id="hud-bottom-items">
-            <button
-              class="arcade-drop-btn"
-              id="btn-drop-claw"
-              data-i18n="dropClawBtn"
-              data-i18n-title="dropClawTitle"
-              title="Shortcut Space: Drop the physical 3-prong claw"
-            >
-              🔴 Drop Claw (Space)
-            </button>
             <button
               class="mode-chip"
               id="btn-reset-plush"

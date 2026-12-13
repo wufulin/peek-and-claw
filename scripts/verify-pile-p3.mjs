@@ -4,6 +4,7 @@ import { chromium } from 'playwright-core';
 import {
   assert,
   driveGantryTo,
+  ensureSoloCredit,
   findChromeExecutable,
   makeContactSheet,
   startViteServer,
@@ -91,6 +92,7 @@ async function main() {
     );
 
     // ==================== P3-B01: Pure Naked-Eye Aiming (Zero Reticle Ring & Zero Laser Beam) ====================
+    await ensureSoloCredit(page);
     const reticleProbes = [
       [0.0, -18.0],
       [4.5, -14.0],
@@ -212,6 +214,7 @@ async function main() {
     let slipOffsetUsed = slipAttempts[0].offsetX;
 
     for (const attempt of slipAttempts) {
+      await ensureSoloCredit(page);
       slipOffsetUsed = attempt.offsetX;
       const slipSetup = await page.evaluate(({ offsetX, seed }) => {
         window.__PEEK_CLAW__.resetAudioEventCount();

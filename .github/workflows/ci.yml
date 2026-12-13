@@ -31,6 +31,9 @@ jobs:
       - name: TypeScript typecheck
         run: pnpm typecheck
 
+      - name: Arcade controls and opening display
+        run: pnpm test:arcade
+
       - name: Physics AST lint & deterministic suites (P1, P3, P4)
         run: |
           pnpm lint:physics

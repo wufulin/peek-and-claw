@@ -256,11 +256,11 @@ export class FluffylandCabinet implements CabinetController {
 
   private buildLighting(): void {
     // Warm-neutral Japanese boutique showroom illumination so velboa/sherpa/knit textures pop softly!
-    const hemi = new THREE.HemisphereLight(0xfffcf5, 0x8ea4be, 0.56);
+    const hemi = new THREE.HemisphereLight(0xfff0ef, 0xb284ac, 0.48);
     this.root.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff6e9, 1.64);
-    keyLight.position.set(8.5, 21, 9.5);
+    const keyLight = new THREE.DirectionalLight(0xfff1db, 2.05);
+    keyLight.position.set(-9.5, 19, 7);
     keyLight.target.position.set(0, -6.5, -19.5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
@@ -276,17 +276,19 @@ export class FluffylandCabinet implements CabinetController {
     this.root.add(keyLight);
     this.root.add(keyLight.target);
 
-    const leftFill = new THREE.PointLight(0xd4e9ff, 6.2, 46, 1.5);
+    const leftFill = new THREE.PointLight(0xffa9bc, 24, 46, 1.5);
     leftFill.position.set(-11, 5.5, -5);
     this.root.add(leftFill);
 
-    const rightFill = new THREE.PointLight(0xffe9cf, 6.6, 46, 1.5);
+    const rightFill = new THREE.PointLight(0x9adfff, 30, 46, 1.5);
     rightFill.position.set(11, 5.5, -5);
     this.root.add(rightFill);
 
-    const rearRim = new THREE.PointLight(0xffe7b8, 7.6, 26, 1.6);
-    rearRim.position.set(0, 0.6, -27.5);
-    this.root.add(rearRim);
+    const rearRim = new THREE.PointLight(0xffce9a, 45, 34, 1.6);
+    rearRim.position.set(0, 2.6, -23);
+    const rim = new THREE.DirectionalLight(0xffd5dc, 1.35);
+    rim.position.set(4, 6, -8);
+    this.root.add(rearRim, rim);
   }
 
   /**
@@ -383,7 +385,7 @@ export class FluffylandCabinet implements CabinetController {
 
     // 2) Boutique warm-coral / sky-slate trim + gentle rear ramp
     const trimAccentMat = new THREE.MeshPhysicalMaterial({
-      color: 0xd96e68,
+      color: 0xff537b,
       roughness: 0.28,
       metalness: 0.14,
       clearcoat: 0.72,
@@ -407,15 +409,46 @@ export class FluffylandCabinet implements CabinetController {
       'rgba(255, 248, 240, 0.22)',
       0.14,
       ['rgba(176, 212, 238, 0.14)', 'rgba(252, 242, 232, 0.22)'],
-      0.28
+      0.16
     );
+    backMat.color.setHex(0x9dd3ff);
+    // Small enamel stars hang between the backboard and display rail. Their
+    // parallax stays behind the playable gantry, clear of the drop path.
+    const star = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const a = Math.PI * (0.5 + i / 5);
+      const r = i % 2 ? 0.42 : 0.76;
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (i === 0) star.moveTo(x, y);
+      else star.lineTo(x, y);
+    }
+    star.closePath();
+    const starGeo = new THREE.ExtrudeGeometry(star, {
+      depth: 0.13, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 3,
+    });
+    const amber = new THREE.MeshStandardMaterial({
+      color: 0xffd660, emissive: 0xfc9918, emissiveIntensity: 0.4, roughness: 0.35,
+    });
+    for (const side of [-1, 1]) {
+      for (const [x, y, size] of [[11.6, 1.8, 1], [7.4, 0.3, 0.64], [4.6, 2, 0.43]]) {
+        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 5 - y, 6), brassMat);
+        cord.position.set(side * x, (5 + y) / 2, -37.15);
+        const pendant = new THREE.Mesh(starGeo, amber);
+        pendant.scale.setScalar(size);
+        pendant.position.set(side * x, y, -37.15);
+        pendant.rotation.z = side * size * 0.28;
+        this.staticCabinetGroup.add(cord, pendant);
+      }
+    }
     const backPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), backMat);
     backPlane.position.set(0, 0, -d + 0.05);
     this.root.add(backPlane);
 
     // Ceiling & warm-white LED softbox panels
     const ceilingMat = new THREE.MeshStandardMaterial({
-      color: 0xf2ece6,
+      color: 0xffb5c0,
+      emissive: 0x7c373f,
       roughness: 0.65,
       metalness: 0.06,
     });
@@ -423,7 +456,7 @@ export class FluffylandCabinet implements CabinetController {
     ceiling.position.set(0, halfH + 0.4, -d * 0.5);
     this.staticCabinetGroup.add(ceiling);
 
-    const ledMat = new THREE.MeshBasicMaterial({ color: 0xfffdf6 });
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc, toneMapped: false });
     const housingMat = new THREE.MeshStandardMaterial({
       color: 0xdad4cc,
       roughness: 0.42,
@@ -448,7 +481,7 @@ export class FluffylandCabinet implements CabinetController {
       roughness: 0.1,
       metalness: 0.04,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.1,
       clearcoat: 1.0,
     });
     const bezelCreamMat = new THREE.MeshPhysicalMaterial({
@@ -610,7 +643,7 @@ export class FluffylandCabinet implements CabinetController {
       clearcoat: 0.72,
     });
     const capMat = new THREE.MeshPhysicalMaterial({
-      color: 0xd96e68,
+      color: 0xff537b,
       roughness: 0.36,
       clearcoat: 0.55,
     });
@@ -736,6 +769,13 @@ export class FluffylandCabinet implements CabinetController {
       this.staticCabinetGroup.add(cap);
     }
 
+    const chuteLight = new THREE.Mesh(
+      new THREE.BoxGeometry(chuteW, 0.075, 0.23),
+      new THREE.MeshBasicMaterial({ color: 0xffedac, toneMapped: false })
+    );
+    chuteLight.position.set(chuteX, -halfH + chuteH - 0.1, chuteZ + CHUTE_HALF_D);
+    this.staticCabinetGroup.add(chuteLight);
+
     const rightBase = new THREE.Mesh(
       new THREE.BoxGeometry(0.3, 0.24, chuteD + 0.18),
       whiteMat
@@ -772,7 +812,7 @@ export class FluffylandCabinet implements CabinetController {
 
     const badgeTex = createChuteBadgeTexture();
     const badge = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.35, 1.04),
+      new THREE.PlaneGeometry(4.2, 1.3),
       new THREE.MeshBasicMaterial({
         map: badgeTex,
         transparent: true,
@@ -781,7 +821,7 @@ export class FluffylandCabinet implements CabinetController {
     );
     badge.position.set(
       chuteX,
-      -halfH + CHUTE_WALL_HEIGHT - 0.86,
+      -halfH + CHUTE_WALL_HEIGHT - 1.08,
       chuteZ + CHUTE_HALF_D + 0.12
     );
     badge.renderOrder = 10;
@@ -1377,7 +1417,7 @@ export class FluffylandCabinet implements CabinetController {
       envMapIntensity: 1.4,
     });
     const anodizedSlateMat = new THREE.MeshPhysicalMaterial({
-      color: 0x5c728f,
+      color: 0xcb415f,
       roughness: 0.28,
       metalness: 0.42,
       clearcoat: 0.6,

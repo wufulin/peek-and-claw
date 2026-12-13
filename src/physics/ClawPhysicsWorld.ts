@@ -395,11 +395,11 @@ export class ClawPhysicsWorld {
     this.callbacks = callbacks;
   }
 
-  public async init(seed = DEFAULT_PILE_SEED): Promise<void> {
+  public async init(seed = DEFAULT_PILE_SEED, frontRow?: readonly PlushSpeciesId[]): Promise<void> {
     if (this.ready) return;
     await ensureRapierReady();
     this.currentSeed = seed;
-    this.buildWorld(seed);
+    this.buildWorld(seed, frontRow);
     this.ready = true;
   }
 
@@ -407,7 +407,7 @@ export class ClawPhysicsWorld {
     return this.ready;
   }
 
-  private buildWorld(seed: number): void {
+  private buildWorld(seed: number, frontRow?: readonly PlushSpeciesId[]): void {
     this.world = new RAPIER.World({ x: 0, y: GRAVITY_Y, z: 0 });
     this.world.lengthUnit = PHYSICS_LENGTH_UNIT;
     this.world.timestep = FIXED_DT;
@@ -432,14 +432,14 @@ export class ClawPhysicsWorld {
       preset.tipFriction
     );
 
-    this.generateSettledForSeed(seed);
+    this.generateSettledForSeed(seed, frontRow);
     // Warm up query pipeline & sync initial prong angles
     this.world.step(this.eventQueue);
     this.drainContactEventsForAudio();
     this.prongAngles = this.clawRig.readProngAngles();
   }
 
-  private generateSettledForSeed(seed: number): void {
+  private generateSettledForSeed(seed: number, frontRow?: readonly PlushSpeciesId[]): void {
     this.clearPourState();
     this.airdropQueue = [];
     this.gripAssist.clearAll();
@@ -460,7 +460,8 @@ export class ClawPhysicsWorld {
       this.world,
       this.cabinet,
       DEFAULT_PILE_COMPOSITION,
-      seed
+      seed,
+      frontRow
     );
     this.records = gen.records;
     this.currentSeed = seed;
@@ -1453,12 +1454,16 @@ export class ClawPhysicsWorld {
     return highestY;
   }
 
+  public canDrop(): boolean {
+    return this.ready && this.phase === 'IDLE' && !this.pouringActive;
+  }
+
   /**
    * Initiates a fully physical drop: opens prongs via revolute motors, lowers hub with
    * castShape pre-slowdown, and stops purely on real contact support force or floor safety margin.
    */
   public triggerDrop(): boolean {
-    if (!this.ready || this.phase !== 'IDLE' || this.pouringActive) return false;
+    if (!this.canDrop()) return false;
 
     this.dropAttemptCount++;
     this.gantryDrivenInIdle = false;

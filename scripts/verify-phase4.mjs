@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { ensureSoloCredit } from './lib/e2e-utils.mjs';
 
 const PORT = 5182;
 const URL = `http://127.0.0.1:${PORT}/?source=dummy-static`;
@@ -38,6 +39,7 @@ function assert(cond, msg) {
 }
 
 async function driveGantryTo(page, targetX, targetZ, timeoutMs = 6000) {
+  await ensureSoloCredit(page);
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     const done = await page.evaluate(

@@ -157,6 +157,13 @@ export const PILE_SETTLE_MAX_STEPS = 950;
 export const PILE_MAX_P95_HEIGHT_ABOVE_FLOOR = 8.2;
 export const PILE_MAX_ALLOWED_PENETRATION = 0.12;
 export const DEFAULT_PILE_SEED = 654321;
+
+// Only the single-player opening is dressed. Races and restocks keep the
+// original seeded scatter so existing clients still agree on the initial pile.
+export const OPENING_DISPLAY = {
+  seed: 35,
+  frontRow: ['cream_bunny', 'honey_bear', 'seasalt_penguin', 'berry_cat', 'peach_shiba'],
+} as const;
 export const PILE_TEST_SEEDS = [
   11, 4242, 790521, 20261208, 31337, 99991, 123457, 654321,
 ] as const;

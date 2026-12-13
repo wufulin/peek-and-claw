@@ -65,7 +65,21 @@ export async function launchHeadlessChrome(extraArgs = []) {
   });
 }
 
+export async function ensureSoloCredit(page) {
+  await page.waitForFunction(() =>
+    !document.querySelector('#stick').disabled || !document.querySelector('#insert-coin').disabled
+  );
+  if (await page.isEnabled('#stick')) return;
+  // The first click on an empty wallet claims free tokens.
+  if ((await page.textContent('#credits')) === '00') await page.click('#insert-coin');
+  await page.click('#insert-coin');
+  await page.waitForFunction(() => !document.querySelector('#stick').disabled);
+}
+
 export async function driveGantryTo(page, targetX, targetZ, timeoutMs = 6000) {
+  if (await page.evaluate(() => window.__PEEK_CLAW__.getRaceSnapshot().status === 'IDLE')) {
+    await ensureSoloCredit(page);
+  }
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     const done = await page.evaluate(
