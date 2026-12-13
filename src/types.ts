@@ -64,7 +64,8 @@ export interface TrackingConfig {
 
 export const DEFAULT_TRACKING_CONFIG: TrackingConfig = {
   parallaxGain: 1.15,
-  depthGain: 0.75,
+  // Preserve foreground depth travel with the lower fifth reserved for the controls.
+  depthGain: 0.9,
   screenHeightCm: 22,
   defaultEyeZCm: 56,
   cameraFovDeg: 64,

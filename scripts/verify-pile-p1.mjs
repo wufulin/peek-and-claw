@@ -149,6 +149,13 @@ async function main() {
       window.__PEEK_CLAW__.evaluateColliderCoverage()
     );
 
+    // Finish the paid macro shot before testing the between-plays refill.
+    assert(await page.isDisabled('#btn-reset-plush'), 'Paid aim must lock the refill control');
+    await page.click('#btn-drop-claw');
+    await waitForPhase(page, 'GRABBING', 10000);
+    const firstPlay = await waitForPhase(page, 'IDLE', 16000);
+    assert(firstPlay.dropAttemptCount === 1, 'One token must start one physical drop');
+
     // 3) Live Animated Pour on Key 'R' (P1-B04)
     await page.keyboard.press('KeyR');
     await page.waitForTimeout(850);
