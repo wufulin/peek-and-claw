@@ -1,5 +1,6 @@
+import { plushText } from '../i18n/plush';
 import type { ArcadeAudioEngine } from '../audio/ArcadeAudioEngine';
-import { getLocale, subscribeLocale, t } from '../i18n';
+import { subscribeLocale, t } from '../i18n';
 import {
   FLUFFYLAND_CAST,
   type FluffylandPlushMeta,
@@ -72,14 +73,7 @@ export class CollectionUI {
     const meta = FLUFFYLAND_CAST.find((m) => m.id === id);
     if (!meta) return;
 
-    const isZh = getLocale() === 'zh';
-    const primaryName = isZh ? meta.nameCn : meta.nameEn;
-    const secondaryName = isZh ? meta.nameEn : meta.nameCn;
-    const plushTitle = isZh ? meta.plushTitle : meta.plushTitleEn;
-    const fabricLabel = isZh ? meta.fabricLabel : meta.fabricLabelEn;
-    const weightLabel = isZh ? meta.weightLabel : meta.weightLabelEn;
-    const voiceLine = isZh ? meta.voiceLine : meta.voiceLineEn;
-
+    const { name: primaryName, plushTitle, fabricLabel, weightLabel, voiceLine } = plushText(meta);
     const portrait = this.portraits.get(id) ?? '';
     const rarityLabel = getRarityLabel(meta.rarity);
 
@@ -102,7 +96,6 @@ export class CollectionUI {
           <div class="capture-name-row">
             <span class="dex-no">${meta.collectionNo}</span>
             <h2>${primaryName}</h2>
-            <span class="name-en">${secondaryName}</span>
           </div>
           <p class="plush-subtitle">${plushTitle}</p>
           <div class="capture-meta-tags">
@@ -165,7 +158,6 @@ export class CollectionUI {
   }
 
   private renderGrid(): void {
-    const isZh = getLocale() === 'zh';
     const snap = this.store.getSnapshot();
     const pct = Math.round((snap.uniqueCount / snap.totalCast) * 100);
     this.summaryEl.innerHTML = t('collectionSummaryHtml', {
@@ -175,29 +167,25 @@ export class CollectionUI {
       catches: snap.totalCatches,
     });
 
+    this.modalEl.querySelector('.collection-footer span')!.textContent =
+      snap.uniqueCount ? t('collectionFooterHint') : t('dexLockedHint');
+
     this.gridEl.innerHTML = '';
     for (const meta of FLUFFYLAND_CAST) {
       const entry = snap.entries[meta.id];
       const unlocked = Boolean(entry);
       const portrait = this.portraits.get(meta.id) ?? '';
-      const displayName = isZh ? meta.nameCn : meta.nameEn;
-      const fabricLabel = isZh ? meta.fabricLabel : meta.fabricLabelEn;
-      const voiceLine = isZh ? meta.voiceLine : meta.voiceLineEn;
-
+      const { name: displayName, fabricLabel, voiceLine } = plushText(meta);
       const tile = document.createElement('button');
       tile.type = 'button';
       tile.className = `dex-tile ${unlocked ? `unlocked rarity-${meta.rarity}` : 'locked'}`;
+      tile.disabled = !unlocked;
       tile.dataset.plushId = meta.id;
-      tile.style.setProperty('--plush-accent', meta.accentHex);
 
       tile.innerHTML = `
         <div class="dex-tile-top">
           <span class="dex-tile-no">${meta.collectionNo}</span>
-          ${
-            unlocked
-              ? `<span class="dex-tile-count">×${entry.count}</span>`
-              : `<span class="dex-tile-lock">${t('dexLocked')}</span>`
-          }
+          ${unlocked ? `<span class="dex-tile-count">×${entry.count}</span>` : ''}
         </div>
         <div class="dex-tile-img-wrap">
           ${
@@ -206,8 +194,8 @@ export class CollectionUI {
               : ''
           }
         </div>
-        <div class="dex-tile-name">${unlocked ? displayName : '???'}</div>
-        <div class="dex-tile-sub">${unlocked ? fabricLabel : t('dexLockedHint')}</div>
+        <div class="dex-tile-name">${unlocked ? displayName : t('dexLocked')}</div>
+        ${unlocked ? `<div class="dex-tile-sub">${fabricLabel}</div>` : ''}
       `;
 
       if (unlocked) {

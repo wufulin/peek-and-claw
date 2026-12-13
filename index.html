@@ -45,17 +45,17 @@
         <div class="side-bay right"></div>
         <div class="crown">
           <div class="welcome">
-            <strong data-i18n="cabinetTitle"></strong>
+            <strong data-i18n="gameTitle">Peek &amp; Claw</strong>
             <div class="cast" id="arcade-cast"></div>
           </div>
-          <div class="marquee"><i></i><strong>FLUFFYLAND</strong><i></i></div>
+          <div class="marquee"><i></i><strong data-i18n="cabinetTitle">FLUFFYLAND</strong><i></i></div>
         </div>
         <div class="bezel"></div>
       </div>
 
       <section id="arcade-deck" data-i18n-aria="deckLabel">
         <button id="stick" data-i18n-aria="stickLabel" data-i18n-title="stickHint" disabled>
-          <span data-i18n="stickLabel"></span>
+          <span data-i18n="stickLabel">Move</span>
         </button>
         <div class="coin-unit">
           <div class="meter">
@@ -72,7 +72,7 @@
           <svg viewBox="0 0 48 38" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M24 2v6M16 9h16v6H16zM16 15 6 24l7 10m19-19 10 9-7 10M24 16v15"/>
           </svg>
-          <span data-i18n="dropLabel"></span>
+          <span data-i18n="dropLabel">Drop</span>
         </button>
       </section>
 
@@ -137,14 +137,11 @@
             >
               Guide
             </button>
-            <button
-              class="hud-fold-btn lang-toggle-btn"
+            <select
               id="btn-toggle-lang"
               data-i18n-title="langToggleTitle"
-              title="Switch language (EN / 中文)"
-            >
-              中文
-            </button>
+              data-i18n-aria="langToggleTitle"
+            ></select>
             <a
               class="hud-fold-btn github-star-btn"
               id="btn-github-link"
@@ -193,20 +190,18 @@
               <i class="privacy-dot" aria-hidden="true"></i>
               <span data-i18n="onboardPrivacyPill">100% Local Inference · Zero Video Uploaded</span>
             </span>
-            <button
-              type="button"
+            <select
               class="onboarding-lang-btn"
               id="btn-onboard-lang"
               data-i18n-title="langToggleTitle"
-            >
-              中文
-            </button>
+              data-i18n-aria="langToggleTitle"
+            ></select>
           </div>
 
           <div class="onboarding-hero">
             <div class="onboarding-logo">
               <span class="fluffy-dot lg" aria-hidden="true"></span>
-              <span class="onboarding-brand">FLUFFYLAND</span>
+              <span class="onboarding-brand" data-i18n="cabinetTitle">FLUFFYLAND</span>
             </div>
             <h1 id="onboarding-title" data-i18n="onboardTitle">Pick your first plushie</h1>
             <p class="onboarding-sub" data-i18n="onboardSubtitle">
@@ -233,7 +228,7 @@
               <span class="onboard-step-icon">⚔️</span>
               <div>
                 <strong data-i18n="onboardStep3Title">1v1 Split-Cabinet</strong>
-                <span data-i18n="onboardStep3Desc">Press V to race AI or a friend & peek into Unit 02</span>
+                <span data-i18n="onboardStep3Desc">Press V to race a friend or the AI</span>
               </div>
             </div>
           </div>
@@ -259,7 +254,7 @@
 
           <div class="onboarding-footer">
             <p class="onboarding-privacy-note" data-i18n="onboardPrivacyNote">
-              MediaPipe FaceLandmarker runs entirely on-device in WebAssembly + WebGL. No camera frames ever leave your browser.
+              MediaPipe runs on your device. Camera images stay in your browser.
             </p>
           </div>
         </div>
@@ -280,36 +275,23 @@
 
       <!-- Persistent Fluffyland Collection Modal -->
       <div class="modal-backdrop" id="collection-modal" hidden>
-        <div class="modal-dialog collection-dialog">
+        <div class="modal-dialog collection-dialog" role="dialog" aria-modal="true" aria-labelledby="collection-title">
           <div class="modal-header">
             <div class="modal-title-group">
               <span class="fluffy-dot" aria-hidden="true"></span>
               <div>
-                <h2 data-i18n="collectionHeaderTitle">Fluffyland · Original Plush Collection</h2>
+                <h2 id="collection-title" data-i18n="collectionHeaderTitle">Plush Collection</h2>
                 <div class="modal-sub" id="collection-summary">Unlocked 0 / 9</div>
               </div>
             </div>
-            <div class="modal-header-actions">
-              <button
-                class="modal-ghost-btn"
-                id="btn-clear-collection"
-                data-i18n="collectionClearBtn"
-              >
-                Reset Progress
-              </button>
-              <button
-                class="panel-close"
-                id="btn-close-collection"
-                data-i18n-aria="collectionCloseAria"
-                aria-label="Close"
-              >
-                ✕
-              </button>
-            </div>
+            <button id="btn-close-collection" data-i18n-aria="collectionCloseAria" aria-label="Close">
+              ✕
+            </button>
           </div>
           <div class="collection-grid" id="collection-grid"></div>
-          <div class="modal-footer-hint" data-i18n="collectionFooterHint">
-            Click any unlocked plushie to replay its celebration fanfare & voice line 🎵
+          <div class="collection-footer">
+            <span></span>
+            <button id="btn-clear-collection" data-i18n="collectionClearBtn">Reset progress</button>
           </div>
         </div>
       </div>

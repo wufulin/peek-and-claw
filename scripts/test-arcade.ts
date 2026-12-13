@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { COIN_RULES, CoinPlay, stickInput } from '../src/arcade/CoinPlay';
+import { detectInitialLocale, setLocale, t } from '../src/i18n';
+import { plushText } from '../src/i18n/plush';
+import { FLUFFYLAND_CAST } from '../src/scene/FluffylandPlushies';
 import { OffAxisCamera } from '../src/camera/OffAxisCamera';
 import { cabinetViewport } from '../src/scene/CabinetViewport';
 import { ClawPhysicsWorld } from '../src/physics/ClawPhysicsWorld';
@@ -9,6 +12,59 @@ import {
   CHUTE_CENTER_X, CHUTE_CENTER_Z, CHUTE_DROP_X, CHUTE_HALF_W, CLAW_BOUNDS,
   OPENING_DISPLAY, PILE_MAX_ALLOWED_PENETRATION, TOTAL_PILE_COUNT,
 } from '../src/physics/PhysicsConfig';
+
+test('English is the default even in a Chinese browser, with explicit link and saved preferences taking priority', (ctx) => {
+  ctx.mock.getter(navigator, 'language', () => 'zh-CN');
+  const location = { search: '' };
+  const storage = new Map<string, string>();
+  const localStorage = {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  };
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location, localStorage } });
+  ctx.after(() => {
+    setLocale('en');
+    Reflect.deleteProperty(globalThis, 'window');
+  });
+
+  assert.equal(detectInitialLocale(), 'en');
+  setLocale('zh');
+  assert.equal(detectInitialLocale(), 'zh');
+  location.search = '?lang=EN-US';
+  assert.equal(detectInitialLocale(), 'en');
+  location.search = '?lang=ja-JP';
+  assert.equal(detectInitialLocale(), 'ja');
+  location.search = '?lang=ko-KR';
+  assert.equal(detectInitialLocale(), 'ko');
+  location.search = '?lang=unknown';
+  assert.equal(detectInitialLocale(), 'zh');
+  setLocale('ja');
+  assert.equal(detectInitialLocale(), 'ja');
+  localStorage.getItem = () => { throw new Error('storage disabled'); };
+  assert.equal(detectInitialLocale(), 'en');
+  location.search = '?lang=zh-CN';
+  assert.equal(detectInitialLocale(), 'zh');
+});
+
+test('switching locale updates the cabinet, controls and collectible descriptions together', (ctx) => {
+  ctx.after(() => setLocale('en'));
+  for (const [locale, title, move, drop, bear] of [
+    ['zh', '绒绒屋', '移动', '抓取', '蜂蜜小熊'],
+    ['ja', 'ふわふわランド', '移動', 'つかむ', 'はちみつベア'],
+    ['ko', '플러피랜드', '이동', '잡기', '허니 베어'],
+    ['en', 'Fluffyland', 'Move', 'Drop', 'Honey Bear'],
+  ] as const) {
+    setLocale(locale);
+    assert.deepEqual([t('cabinetTitle'), t('stickLabel'), t('dropLabel')], [title, move, drop]);
+    const { name, voiceLine } = plushText(FLUFFYLAND_CAST[0]);
+    assert.equal(name, bear);
+    assert.ok(voiceLine.includes(bear));
+    assert.ok(t('toastCaptured', { name, unique: 1, total: 9 }).includes(bear));
+    const summary = t('collectionSummaryHtml', { unique: 1, total: 9, pct: 11, catches: 2 });
+    assert.match(summary, /1 \/ 9/);
+    assert.doesNotMatch(summary, /\{\w+\}/);
+  }
+});
 
 test('portrait keeps the controls and a larger cabinet in view, including the claw stops and prize chute', () => {
   for (const [w, h] of [[320, 568], [375, 667], [390, 844], [430, 932], [768, 1024]]) {

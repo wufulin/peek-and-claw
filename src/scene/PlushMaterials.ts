@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { subscribeLocale, t } from '../i18n';
 
 export type PlushFabricKind = 'velboa' | 'sherpa' | 'knit' | 'plaid' | 'satin';
 
@@ -797,18 +798,22 @@ export function createChuteBadgeTexture(): THREE.CanvasTexture {
   }
   ctx.restore();
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font =
-    'bold 44px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('PRIZE DROP', 132, 82);
-
-  ctx.fillStyle = '#fff5cf';
-  ctx.font =
-    '600 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('取物口 · 带我回家!', 134, 128);
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  const drawLabel = () => {
+    ctx.fillStyle = grad;
+    ctx.fillRect(124, 28, 356, 118);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 44px system-ui, sans-serif';
+    ctx.fillText(t('chuteLabel'), 132, 82, 344);
+    ctx.fillStyle = '#fff5cf';
+    ctx.font = '600 26px system-ui, sans-serif';
+    ctx.fillText(t('chuteHint'), 134, 128, 342);
+    tex.needsUpdate = true;
+  };
+  drawLabel();
+  const unsubscribe = subscribeLocale(drawLabel);
+  tex.addEventListener('dispose', unsubscribe);
   return tex;
 }
 

@@ -1,5 +1,6 @@
+import { plushText } from '../i18n/plush';
 import type { ArcadeAudioEngine } from '../audio/ArcadeAudioEngine';
-import { getLocale, subscribeLocale, t } from '../i18n';
+import { subscribeLocale, t } from '../i18n';
 import {
   RoomTransport,
   type RoomScorePayload,
@@ -117,11 +118,11 @@ export function getRarityPoints(rarity: PlushRarity): number {
 function localizedPlushName(id?: string | null, fallbackName?: string): string {
   if (id) {
     const meta = FLUFFYLAND_CAST.find((m) => m.id === id);
-    if (meta) return getLocale() === 'zh' ? meta.nameCn : meta.nameEn;
+    if (meta) return plushText(meta).name;
   }
   if (fallbackName) {
     const byCn = FLUFFYLAND_CAST.find((m) => m.nameCn === fallbackName);
-    if (byCn) return getLocale() === 'zh' ? byCn.nameCn : byCn.nameEn;
+    if (byCn) return plushText(byCn).name;
     return fallbackName;
   }
   return t('raceStatusPlushFallback');

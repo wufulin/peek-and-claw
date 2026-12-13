@@ -12,10 +12,11 @@ import {
   setLocale,
   subscribeLocale,
   t,
-  toggleLocale,
+  LANGUAGES,
   type Locale,
   type MessageKey,
 } from './i18n';
+import { plushText } from './i18n/plush';
 import {
   ArcadeAudioEngine,
   type AudioSettings,
@@ -294,12 +295,14 @@ function bootstrap(): void {
   const topHudMiniDex = document.getElementById(
     'top-hud-mini-dex'
   ) as HTMLElement;
-  const toggleLangBtn = document.getElementById(
-    'btn-toggle-lang'
-  ) as HTMLButtonElement | null;
-  const onboardLangBtn = document.getElementById(
-    'btn-onboard-lang'
-  ) as HTMLButtonElement | null;
+  const languageMenus = document.querySelectorAll<HTMLSelectElement>('#btn-toggle-lang, #btn-onboard-lang');
+  for (const menu of languageMenus) {
+    for (const [locale, { name, tag }] of Object.entries(LANGUAGES)) {
+      const option = new Option(name, locale);
+      option.lang = tag;
+      menu.add(option);
+    }
+  }
   const openGuideBtn = document.getElementById(
     'btn-open-guide'
   ) as HTMLButtonElement | null;
@@ -331,9 +334,7 @@ function bootstrap(): void {
       const key = el.dataset.i18nAria as MessageKey | undefined;
       if (key) el.setAttribute('aria-label', t(key));
     });
-    const switchLabel = getLocale() === 'en' ? '中文' : 'EN';
-    if (toggleLangBtn) toggleLangBtn.textContent = switchLabel;
-    if (onboardLangBtn) onboardLangBtn.textContent = switchLabel;
+    for (const menu of languageMenus) menu.value = getLocale();
   };
   applyStaticI18n();
 
@@ -535,21 +536,13 @@ function bootstrap(): void {
         return;
       }
 
-      if (meta) {
-        const voiceLine =
-          getLocale() === 'zh' ? meta.voiceLine : meta.voiceLineEn;
-        audioEngine.speakCapture(voiceLine);
-      }
-      const displayName = meta
-        ? getLocale() === 'zh'
-          ? meta.nameCn
-          : meta.nameEn
-        : nameCn;
+      const plush = meta && plushText(meta);
+      if (plush) audioEngine.speakCapture(plush.voiceLine);
       collectionUI.showCaptureCard(id, record);
       celebratePrize();
       showGameToast(
         t('toastCaptured', {
-          name: displayName,
+          name: plush?.name ?? nameCn,
           unique: record.uniqueCount,
           total: record.totalCast,
         }),
@@ -562,11 +555,7 @@ function bootstrap(): void {
       audioEngine.playSlipSigh();
       if (!raceController.isRaceInProgress()) {
         const meta = FLUFFYLAND_CAST.find((m) => m.id === id);
-        const displayName = meta
-          ? getLocale() === 'zh'
-            ? meta.nameCn
-            : meta.nameEn
-          : nameCn;
+        const displayName = meta ? plushText(meta).name : nameCn;
         showGameToast(t('toastSlip', { name: displayName }), true);
       }
     },
@@ -781,17 +770,13 @@ function bootstrap(): void {
     }
   };
 
-  toggleLangBtn?.addEventListener('click', () => {
-    audioEngine.unlock();
-    audioEngine.playUiClick();
-    toggleLocale();
-  });
-
-  onboardLangBtn?.addEventListener('click', () => {
-    audioEngine.unlock();
-    audioEngine.playUiClick();
-    toggleLocale();
-  });
+  for (const menu of languageMenus) {
+    menu.addEventListener('change', () => {
+      audioEngine.unlock();
+      audioEngine.playUiClick();
+      setLocale(menu.value as Locale);
+    });
+  }
 
   openGuideBtn?.addEventListener('click', () => {
     audioEngine.unlock();
@@ -986,7 +971,7 @@ function bootstrap(): void {
   // Keyboard shortcuts & arcade claw controls
   window.addEventListener('keydown', (e) => {
     const targetTag = (e.target as HTMLElement | null)?.tagName;
-    if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') {
+    if (targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT') {
       if (e.key === 'Escape') {
         (e.target as HTMLElement).blur();
       }

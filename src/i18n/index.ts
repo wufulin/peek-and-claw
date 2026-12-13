@@ -1,4 +1,13 @@
-export type Locale = 'en' | 'zh';
+import { JA_MESSAGES } from './ja';
+import { KO_MESSAGES } from './ko';
+
+export const LANGUAGES = {
+  en: { name: 'English', tag: 'en-US' },
+  zh: { name: '简体中文', tag: 'zh-CN' },
+  ja: { name: '日本語', tag: 'ja-JP' },
+  ko: { name: '한국어', tag: 'ko-KR' },
+} as const;
+export type Locale = keyof typeof LANGUAGES;
 
 const LOCALE_STORAGE_KEY = 'fluffyland-claw:locale:v1';
 
@@ -9,7 +18,10 @@ const EN_MESSAGES = {
   pageTitle: 'Fluffyland · Glasses-Free 3D Physics Claw Machine',
   githubStarLabel: 'Star on GitHub',
   githubStarTitle: 'View source code & star on GitHub',
-  langToggleTitle: 'Switch language (EN / 中文)',
+  langToggleTitle: 'Language',
+  gameTitle: 'Peek & Claw',
+  chuteLabel: 'PRIZE DROP',
+  chuteHint: 'Take me home!',
 
   deckLabel: 'Arcade controls',
   stickLabel: 'Move',
@@ -117,7 +129,7 @@ const EN_MESSAGES = {
 
   // Onboarding Modal
   onboardPrivacyPill: '100% Local Inference · Zero Video Uploaded',
-  cabinetTitle: 'Peek & Claw',
+  cabinetTitle: 'Fluffyland',
   onboardTitle: 'Pick your first plushie',
   onboardSubtitle:
     'Each token gives you one grab. Aim for up to {seconds} seconds before the claw drops automatically.',
@@ -126,15 +138,18 @@ const EN_MESSAGES = {
   onboardStep2Title: 'Aim & Drop',
   onboardStep2Desc: 'Insert a coin, aim with the stick or arrows, then press Drop or Space',
   onboardStep3Title: '1v1 Split-Cabinet',
-  onboardStep3Desc: 'Press V to race AI or a friend & peek into Unit 02',
+  onboardStep3Desc: 'Press V to race a friend or the AI',
   onboardBtnCamera: '📷 Enable Webcam (Best 3D)',
   onboardBtnMouse: '🖱️ Play with Touch or Mouse',
   onboardPrivacyNote:
-    'MediaPipe FaceLandmarker runs entirely on-device in WebAssembly + WebGL. No camera frames ever leave your browser.',
+    'MediaPipe runs on your device. Camera images stay in your browser.',
 
   // Debug Panel
   debugTitle: '3D Projection & Physics',
   debugCloseAria: 'Collapse panel',
+  gripCasual: 'Casual (Generous)',
+  gripArcade: 'Authentic Arcade',
+  gripHardcore: 'Hardcore Realism',
   debugGripPresetLabel: 'Claw Grip Preset',
   debugResetDefaults: 'Reset Defaults',
   debugSliderParallax: 'Parallax Gain',
@@ -163,13 +178,13 @@ const EN_MESSAGES = {
   grabNone: 'Idle',
 
   // Collection Modal & Capture Card
-  collectionHeaderTitle: 'Fluffyland · Original Plush Collection',
-  collectionClearBtn: 'Reset Progress',
+  collectionHeaderTitle: 'Plush Collection',
+  collectionClearBtn: 'Reset progress',
   collectionCloseAria: 'Close',
   collectionFooterHint:
-    'Click any unlocked plushie to replay its celebration fanfare & voice line 🎵',
+    'Tap a collected plushie to hear its voice and music.',
   collectionSummaryHtml:
-    '<span>Unlocked <strong>{unique} / {total}</strong> ({pct}%)</span><span>Total Catches: <strong>{catches}</strong></span>',
+    '<span>Unlocked <strong>{unique} / {total}</strong> ({pct}%)</span><span>Catches <strong>{catches}</strong></span>',
   rarityCommon: 'COMMON · Classic Plush',
   rarityRare: 'RARE · Limited Edition ✨',
   rarityLegendary: 'LEGENDARY · Secret Nebula 🌟',
@@ -178,11 +193,12 @@ const EN_MESSAGES = {
   captureProgressLabel: 'Collection Progress',
   captureDismissHint: 'Click card or keep playing to dismiss',
   dexLocked: 'Locked',
-  dexLockedHint: 'Catch in the cabinet to unlock',
+  dexLockedHint: 'Catch a plushie to add it to your collection.',
   dexUnknownAlt: 'Locked plushie',
   dexReplayTitle: 'Click to replay {name} celebration voice & fanfare',
 
   // Vinyl Modal
+  vinylBlindTitle: 'Mystery Vinyl {code}',
   vinylHeaderTitle: 'Blind Vinyl BGM Selector',
   vinylHeaderSub:
     'Pick your favorite procedural arcade soundtrack by ear, then reveal the styles',
@@ -325,7 +341,10 @@ const ZH_MESSAGES: Record<MessageKey, string> = {
   pageTitle: '绒绒屋 Fluffyland · 裸眼3D真实物理抓娃娃机',
   githubStarLabel: 'GitHub',
   githubStarTitle: '查看开源仓库并点亮 Star',
-  langToggleTitle: '切换界面语言（EN / 中文）',
+  langToggleTitle: '切换语言',
+  gameTitle: '欢乐抓娃娃',
+  chuteLabel: '取物口',
+  chuteHint: '带我回家！',
 
   // Top HUD
   collectionPillLabel: '收藏册',
@@ -448,6 +467,9 @@ const ZH_MESSAGES: Record<MessageKey, string> = {
   // Debug Panel
   debugTitle: '透视与稳像参数',
   debugCloseAria: '收起',
+  gripCasual: '休闲畅抓',
+  gripArcade: '真实街机',
+  gripHardcore: '硬核拟真',
   debugGripPresetLabel: '抓力手感预设',
   debugResetDefaults: '恢复默认参数',
   debugSliderParallax: '视差增益 (Gain)',
@@ -476,10 +498,10 @@ const ZH_MESSAGES: Record<MessageKey, string> = {
   grabNone: '待机 (none)',
 
   // Collection Modal & Capture Card
-  collectionHeaderTitle: '绒绒屋 Fluffyland · 原创毛绒收藏册',
+  collectionHeaderTitle: '毛绒收藏册',
   collectionClearBtn: '清空记录',
   collectionCloseAria: '关闭',
-  collectionFooterHint: '点击已解锁的玩偶卡片可重播专属捕获庆祝旋律与语音 🎵',
+  collectionFooterHint: '点击已收藏的玩偶，重听专属语音和音乐。',
   collectionSummaryHtml:
     '<span>已解锁 <strong>{unique} / {total}</strong> ({pct}%)</span><span>累计捕获 <strong>{catches}</strong> 次</span>',
   rarityCommon: 'COMMON · 常驻毛绒款',
@@ -490,11 +512,12 @@ const ZH_MESSAGES: Record<MessageKey, string> = {
   captureProgressLabel: '收藏册收集进度',
   captureDismissHint: '点击卡片或继续操作即可收起',
   dexLocked: '未捕获',
-  dexLockedHint: '橱窗中捕获即可解锁',
+  dexLockedHint: '抓到的玩偶会自动加入收藏册。',
   dexUnknownAlt: '未知玩偶',
   dexReplayTitle: '点击重播 {name} 捕获语音与庆祝音效',
 
   // Vinyl Modal
+  vinylBlindTitle: '候选黑胶 {code}',
   vinylHeaderTitle: '隐名黑胶盲听选台',
   vinylHeaderSub: '先凭耳朵挑出最顺耳的抓娃娃配乐，再揭晓曲风',
   vinylRevealBtn: '👁️ 揭晓 3 套黑胶曲风',
@@ -632,31 +655,23 @@ const ZH_MESSAGES: Record<MessageKey, string> = {
 const DICTIONARIES: Record<Locale, Record<MessageKey, string>> = {
   en: EN_MESSAGES,
   zh: ZH_MESSAGES,
+  ja: JA_MESSAGES,
+  ko: KO_MESSAGES,
 };
 
-function detectInitialLocale(): Locale {
+export function detectInitialLocale(): Locale {
   if (typeof window === 'undefined') return 'en';
 
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const queryLang = params.get('lang')?.toLowerCase();
-    if (queryLang === 'en' || queryLang === 'en-us') return 'en';
-    if (queryLang === 'zh' || queryLang === 'zh-cn') return 'zh';
-  } catch {
-    // ignore
+  const query = new URLSearchParams(window.location.search).get('lang')?.toLowerCase();
+  for (const [locale, { tag }] of Object.entries(LANGUAGES)) {
+    if (query === locale || query === tag.toLowerCase()) return locale as Locale;
   }
 
   try {
     const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
-    if (saved === 'en' || saved === 'zh') return saved;
+    if (saved && Object.hasOwn(LANGUAGES, saved)) return saved as Locale;
   } catch {
-    // ignore
-  }
-
-  if (typeof navigator !== 'undefined' && navigator.language) {
-    if (navigator.language.toLowerCase().startsWith('zh')) {
-      return 'zh';
-    }
+    // A restricted browser can still switch languages for this session.
   }
   return 'en';
 }
@@ -682,12 +697,6 @@ export function setLocale(next: Locale): void {
   }
 }
 
-export function toggleLocale(): Locale {
-  const next: Locale = currentLocale === 'en' ? 'zh' : 'en';
-  setLocale(next);
-  return next;
-}
-
 export function subscribeLocale(fn: (locale: Locale) => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -705,6 +714,6 @@ export function t(key: MessageKey, params?: TranslationParams): string {
 
 export function applyDocumentLocaleMeta(): void {
   if (typeof document === 'undefined') return;
-  document.documentElement.lang = currentLocale === 'zh' ? 'zh-CN' : 'en';
+  document.documentElement.lang = currentLocale === 'zh' ? 'zh-CN' : currentLocale;
   document.title = t('pageTitle');
 }

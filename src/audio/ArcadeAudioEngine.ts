@@ -1,4 +1,4 @@
-import { getLocale } from '../i18n';
+import { getLocale, LANGUAGES, type Locale } from '../i18n';
 import type { PlushRarity } from '../scene/FluffylandPlushies';
 
 export type BgmTrackId = 'retro-8bit' | 'sunny-toybox' | 'ufo-kawaii';
@@ -6,11 +6,8 @@ export type BgmTrackId = 'retro-8bit' | 'sunny-toybox' | 'ufo-kawaii';
 export interface BgmTrackMeta {
   id: BgmTrackId;
   blindCode: 'A' | 'B' | 'C';
-  blindTitle: string;
-  blindTitleEn: string;
   revealedTitle: string;
-  revealedSubtitle: string;
-  revealedSubtitleEn: string;
+  revealedSubtitle: Record<Locale, string>;
   bpm: number;
   vinylAccent: string;
 }
@@ -19,33 +16,39 @@ export const BGM_TRACKS: BgmTrackMeta[] = [
   {
     id: 'retro-8bit',
     blindCode: 'A',
-    blindTitle: '候选黑胶 A',
-    blindTitleEn: 'Mystery Vinyl A',
     revealedTitle: 'Warm Plush 8-bit',
-    revealedSubtitle: '复古掌机 8-bit 暖绒像素风',
-    revealedSubtitleEn: 'Cozy retro handheld 8-bit chiptune',
+    revealedSubtitle: {
+      en: 'Cozy retro handheld 8-bit chiptune',
+      zh: '复古掌机 8-bit 暖绒像素风',
+      ja: '懐かしい携帯ゲーム機風の8ビットサウンド',
+      ko: '포근한 레트로 휴대용 게임기풍 8비트 음악',
+    },
     bpm: 126,
     vinylAccent: '#e69464',
   },
   {
     id: 'sunny-toybox',
     blindCode: 'B',
-    blindTitle: '候选黑胶 B',
-    blindTitleEn: 'Mystery Vinyl B',
     revealedTitle: 'Sunny Toybox',
-    revealedSubtitle: '轻快晴空木琴八音盒风',
-    revealedSubtitleEn: 'Breezy marimba & glockenspiel music box',
+    revealedSubtitle: {
+      en: 'Breezy marimba & glockenspiel music box',
+      zh: '轻快晴空木琴八音盒风',
+      ja: '軽やかなマリンバと鉄琴のオルゴール',
+      ko: '경쾌한 마림바와 글로켄슈필 오르골',
+    },
     bpm: 106,
     vinylAccent: '#eb8ca4',
   },
   {
     id: 'ufo-kawaii',
     blindCode: 'C',
-    blindTitle: '候选黑胶 C',
-    blindTitleEn: 'Mystery Vinyl C',
     revealedTitle: 'Fluffyland Arcade',
-    revealedSubtitle: '日系绒绒屋电玩城轻快电子风',
-    revealedSubtitleEn: 'Upbeat Japanese UFO-catcher synth pop',
+    revealedSubtitle: {
+      en: 'Upbeat Japanese UFO-catcher synth pop',
+      zh: '日系绒绒屋电玩城轻快电子风',
+      ja: 'ゲームセンター風のポップなシンセサウンド',
+      ko: '일본 오락실 분위기의 신나는 신스팝',
+    },
     bpm: 132,
     vinylAccent: '#f0c259',
   },
@@ -790,16 +793,15 @@ export class ArcadeAudioEngine {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       const locale = getLocale();
-      const targetLangPrefix = locale === 'zh' ? 'zh' : 'en';
-      utter.lang = locale === 'zh' ? 'zh-CN' : 'en-US';
+      utter.lang = LANGUAGES[locale].tag;
       utter.rate = locale === 'zh' ? 1.08 : 1.04;
       utter.pitch = 1.1;
       utter.volume = Math.min(1, Math.max(0.2, this.settings.sfxVolume));
       const voices = window.speechSynthesis.getVoices();
       const preferredVoice =
         voices.find(
-          (v) => v.lang.toLowerCase().startsWith(targetLangPrefix) && v.localService
-        ) ?? voices.find((v) => v.lang.toLowerCase().startsWith(targetLangPrefix));
+          (v) => v.lang.toLowerCase().startsWith(locale) && v.localService
+        ) ?? voices.find((v) => v.lang.toLowerCase().startsWith(locale));
       if (preferredVoice) utter.voice = preferredVoice;
       window.speechSynthesis.speak(utter);
     } catch {

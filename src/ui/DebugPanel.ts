@@ -1,11 +1,16 @@
-import { getLocale, subscribeLocale, t, type MessageKey } from '../i18n';
+import { subscribeLocale, t, type MessageKey } from '../i18n';
 import {
   DEFAULT_GRIP_PRESET,
-  GRIP_PRESETS,
   type GripPresetId,
 } from '../physics/PhysicsConfig';
 import type { ClawGrabTelemetry } from '../physics/ClawPhysicsWorld';
 import { DEFAULT_TRACKING_CONFIG, type RuntimeMetrics, type TrackingConfig } from '../types';
+
+const GRIP_LABELS: Record<GripPresetId, MessageKey> = {
+  casual: 'gripCasual',
+  arcade: 'gripArcade',
+  hardcore: 'gripHardcore',
+};
 
 interface SliderDef {
   key: keyof TrackingConfig;
@@ -81,7 +86,6 @@ export class DebugPanel {
   }
 
   private refreshLocaleLabels(): void {
-    const isZh = getLocale() === 'zh';
     for (const def of TOGGLES) {
       const entry = this.toggleInputs.get(def.key);
       if (entry) entry.labelEl.textContent = t(def.labelKey);
@@ -95,8 +99,7 @@ export class DebugPanel {
     }
     if (this.gripPresetSelect) {
       for (const opt of Array.from(this.gripPresetSelect.options)) {
-        const preset = GRIP_PRESETS[opt.value as GripPresetId];
-        if (preset) opt.textContent = isZh ? preset.labelCn : preset.labelEn;
+        opt.textContent = t(GRIP_LABELS[opt.value as GripPresetId]);
       }
     }
     if (this.resetBtnEl) {
@@ -105,7 +108,6 @@ export class DebugPanel {
   }
 
   private buildControls(): void {
-    const isZh = getLocale() === 'zh';
     const toggleSection = document.createElement('div');
     toggleSection.className = 'panel-section';
     for (const def of TOGGLES) {
@@ -146,9 +148,7 @@ export class DebugPanel {
     for (const key of ['casual', 'arcade', 'hardcore'] as GripPresetId[]) {
       const opt = document.createElement('option');
       opt.value = key;
-      opt.textContent = isZh
-        ? GRIP_PRESETS[key].labelCn
-        : GRIP_PRESETS[key].labelEn;
+      opt.textContent = t(GRIP_LABELS[key]);
       if (key === DEFAULT_GRIP_PRESET) opt.selected = true;
       presetSelect.appendChild(opt);
     }

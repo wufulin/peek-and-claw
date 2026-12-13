@@ -112,7 +112,7 @@ export class VinylPlayerUI {
   }
 
   private render(): void {
-    const isZh = getLocale() === 'zh';
+    const locale = getLocale();
     const s = this.audio.getSettings();
     const isActivelySpinning = s.bgmPlaying && !s.muted;
 
@@ -145,12 +145,8 @@ export class VinylPlayerUI {
 
       const title = s.stylesRevealed
         ? track.revealedTitle
-        : isZh
-          ? track.blindTitle
-          : track.blindTitleEn;
-      const revealedSub = isZh
-        ? track.revealedSubtitle
-        : track.revealedSubtitleEn;
+        : t('vinylBlindTitle', { code: track.blindCode });
+      const revealedSub = track.revealedSubtitle[locale];
       const subtitle = s.stylesRevealed
         ? `${revealedSub} · ${track.bpm} BPM`
         : t('vinylBlindSub', { bpm: track.bpm });
