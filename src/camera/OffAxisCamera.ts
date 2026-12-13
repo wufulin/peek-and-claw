@@ -4,7 +4,7 @@ import * as THREE from 'three';
  * Robert Kooima's Generalized Perspective Projection (Off-Axis Projection).
  *
  * The virtual screen (front glass of the claw machine) is fixed on the z = 0 plane,
- * centered at (0, 0, 0) with physical dimensions (screenWidth, screenHeight) in cm.
+ * centered at (centerX, 0, 0) with physical dimensions (screenWidth, screenHeight) in cm.
  *
  * The camera moves to the viewer's physical eye coordinates (ex, ey, ez) while
  * keeping its orientation locked straight along -Z, shearing the viewing frustum
@@ -28,10 +28,10 @@ export class OffAxisCamera extends THREE.PerspectiveCamera {
   /**
    * Updates camera position and asymmetric projection matrix for the given eye pose (cm).
    */
-  updateOffAxis(eyeX: number, eyeY: number, eyeZ: number): void {
+  updateOffAxis(eyeX: number, eyeY: number, eyeZ: number, centerX = 0): void {
     const safeZ = Math.max(this.near + 8, eyeZ);
 
-    this.position.set(eyeX, eyeY, safeZ);
+    this.position.set(centerX + eyeX, eyeY, safeZ);
     this.quaternion.identity();
     this.updateMatrixWorld();
 

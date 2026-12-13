@@ -28,7 +28,7 @@ export function renderFluffylandPortraits(
 ): Map<string, string> {
   const portraits = new Map<string, string>();
   const ssSize = 384;
-  const outSize = 192;
+  const outSize = 288;
 
   const rt = new THREE.WebGLRenderTarget(ssSize, ssSize, {
     format: THREE.RGBAFormat,

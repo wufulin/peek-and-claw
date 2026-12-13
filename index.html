@@ -46,9 +46,8 @@
         <div class="crown">
           <div class="welcome">
             <strong data-i18n="cabinetTitle"></strong>
-            <span data-i18n="cabinetTip"></span>
+            <div class="cast" id="arcade-cast"></div>
           </div>
-          <div class="cast" id="arcade-cast"></div>
           <div class="marquee"><i></i><strong>FLUFFYLAND</strong><i></i></div>
         </div>
         <div class="bezel"></div>
@@ -96,7 +95,7 @@
           </button>
         </div>
         <div class="hud-top-tray collapsed" id="hud-top-tray">
-          <div class="hud-pills" id="hud-top-items">
+          <div class="hud-pills arcade-menu" id="hud-top-items">
             <div class="metric-pill" id="claw-state-pill">
               Claw: <strong>Loading physics...</strong>
             </div>
@@ -109,7 +108,7 @@
               data-i18n-title="muteBtnTitle"
               title="Shortcut M: Mute / unmute audio"
             >
-              🔊
+              Mute (M)
             </button>
             <button
               class="hud-btn"
@@ -118,7 +117,7 @@
               data-i18n-title="calibrateBtnTitle"
               title="Shortcut C: Zero-calibrate to your current posture"
             >
-              🎯 Recenter (C)
+              Recenter (C)
             </button>
             <button
               class="hud-btn secondary"
@@ -127,7 +126,7 @@
               data-i18n-title="panelBtnTitle"
               title="Shortcut H: Toggle off-axis & physics tuning panel"
             >
-              ⚙️ Tune
+              Tune
             </button>
             <button
               class="hud-btn secondary"
@@ -136,7 +135,7 @@
               data-i18n-title="helpBtnTitle"
               title="Open quick start guide & camera setup"
             >
-              ❔ Guide
+              Guide
             </button>
             <button
               class="hud-fold-btn lang-toggle-btn"
@@ -173,7 +172,7 @@
           </button>
           <button
             class="hud-fold-btn"
-            id="btn-toggle-top-hud"
+            id="btn-toggle-top-hud" aria-controls="hud-top-items"
             aria-expanded="false"
             data-i18n-title="topFoldTitle"
             title="Expand / collapse top toolbar (Shortcut U toggles all)"
@@ -375,20 +374,20 @@
         </div>
       </div>
 
-      <!-- Bottom controls hint / arcade drop trigger (collapsible) -->
+      <!-- View controls and shortcuts -->
       <footer class="hud-bottom">
         <div class="controls-bar collapsed" id="hud-bottom-tray">
           <button
             class="hud-fold-btn bottom-fold-btn"
-            id="btn-toggle-bottom-hud"
+            id="btn-toggle-bottom-hud" aria-controls="hud-bottom-items"
             aria-expanded="false"
             data-i18n-title="bottomFoldTitle"
             title="Expand / collapse bottom controls (Shortcut U toggles all)"
           >
-            <span class="fold-when-collapsed" data-i18n="bottomFoldControls">🕹️ Controls ▸</span>
-            <span class="fold-when-expanded" data-i18n="bottomFoldCollapse">◂ Hide</span>
+            <span class="fold-when-collapsed" data-i18n="bottomFoldControls">☰ Controls</span>
+            <span class="fold-when-expanded" data-i18n="bottomFoldCollapse">Hide</span>
           </button>
-          <div class="controls-items" id="hud-bottom-items">
+          <div class="controls-items arcade-menu" id="hud-bottom-items">
             <button
               class="mode-chip"
               id="btn-reset-plush"
@@ -396,14 +395,13 @@
               data-i18n-title="resetPlushTitle"
               title="Shortcut R: Reset & pour a fresh plushie pile"
             >
-              🔄 Refill (R)
+              Refill (R)
             </button>
-            <span class="divider"></span>
             <button class="mode-chip active" data-source="camera" id="src-camera" data-i18n="srcCamera">
-              📷 Webcam
+              Webcam
             </button>
             <button class="mode-chip" data-source="drag" id="src-drag" data-i18n="srcDrag">
-              🖱️ Mouse Drag
+              Mouse Drag
             </button>
             <button
               class="mode-chip"
@@ -411,7 +409,7 @@
               id="src-dummy-sweep"
               data-i18n="srcDummySweep"
             >
-              🤖 Auto Sweep
+              Auto Sweep
             </button>
             <button
               class="mode-chip"
@@ -419,9 +417,8 @@
               id="src-dummy-static"
               data-i18n="srcDummyStatic"
             >
-              🧪 Jitter Test
+              Jitter Test
             </button>
-            <span class="divider"></span>
             <span class="hint-text" data-i18n-html="bottomHintHtml">
               <strong>WASD</strong> / Arrows move claw · <strong>Space</strong> drop · <strong>C</strong> recenter
             </span>

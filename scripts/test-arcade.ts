@@ -2,8 +2,45 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { COIN_RULES, CoinPlay, stickInput } from '../src/arcade/CoinPlay';
+import { OffAxisCamera } from '../src/camera/OffAxisCamera';
+import { cabinetViewport } from '../src/scene/CabinetViewport';
 import { ClawPhysicsWorld } from '../src/physics/ClawPhysicsWorld';
-import { OPENING_DISPLAY, PILE_MAX_ALLOWED_PENETRATION, TOTAL_PILE_COUNT } from '../src/physics/PhysicsConfig';
+import {
+  CHUTE_CENTER_X, CHUTE_CENTER_Z, CHUTE_DROP_X, CHUTE_HALF_W, CLAW_BOUNDS,
+  OPENING_DISPLAY, PILE_MAX_ALLOWED_PENETRATION, TOTAL_PILE_COUNT,
+} from '../src/physics/PhysicsConfig';
+
+test('portrait keeps the controls and a larger cabinet in view, including the claw stops and prize chute', () => {
+  for (const [w, h] of [[320, 568], [375, 667], [390, 844], [430, 932], [768, 1024]]) {
+    const view = cabinetViewport(w, h, 29, 22, false);
+    const race = cabinetViewport(w, h, 29, 22, true);
+    assert.equal(view.deck + view.glass + view.sky, h);
+    assert.ok(view.glass > h * 0.6 && view.sky <= h * 0.16);
+    assert.ok(view.deck >= 112 && view.deck === race.deck);
+    assert.ok(race.sky >= 170 && race.glass > h * 0.48);
+    const camera = new OffAxisCamera(22, w / view.glass);
+    const visible = (x: number, z: number) => {
+      const px = camera.projectToScreenPx(new Vector3(x, 0, z), w, view.glass).x;
+      assert.ok(px > w * 0.036 && px < w * 0.964, `${w}x${h}: (${x}, ${z}) at ${px}px`);
+    };
+    for (const sign of [-1, 1]) {
+      for (const eye of [-0.32, 0, 0.32]) {
+        camera.updateOffAxis(eye * camera.screenWidth, 0, 56, sign * view.travel);
+        for (const z of [CLAW_BOUNDS.minZ, CLAW_BOUNDS.maxZ]) {
+          visible(sign * CLAW_BOUNDS.maxX - 2, z);
+          visible(sign * CLAW_BOUNDS.maxX + 2, z);
+        }
+      }
+    }
+    camera.updateOffAxis(0, 0, 56, view.travel * CHUTE_DROP_X / CLAW_BOUNDS.maxX);
+    visible(CHUTE_CENTER_X - CHUTE_HALF_W, CHUTE_CENTER_Z);
+    visible(CHUTE_CENTER_X + CHUTE_HALF_W, CHUTE_CENTER_Z);
+  }
+  const desktop = cabinetViewport(1440, 820, 29, 22, false);
+  assert.equal(desktop.travel, 0);
+  assert.equal(desktop.sky, 0);
+  assert.equal(desktop.bay, Math.round(desktop.glass * 29 / 22));
+});
 
 function cabinet() {
   const wallet = new Map<string, string>();
